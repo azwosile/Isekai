@@ -3,6 +3,7 @@
 <p align="center"><strong>3D ↔ 2D　·　HTML5 跨次元冒险游戏</strong></p>
 
 <p align="center">
+  <a href="docs/06-相纸之间-拍立得跨维方案.md">相纸之间</a> ·
   <a href="docs/01-游戏总策划案-GDD.md">游戏总策划案</a> ·
   <a href="docs/02-跨次元交互系统设计.md">跨次元交互</a> ·
   <a href="docs/00-项目总览与70小时冲刺路线图.md">70 小时路线图</a> ·
@@ -29,41 +30,29 @@ npm run dev
 | `npm run preview` | 在本地预览构建后的 `dist/` |
 | `npm test` | 运行 `src/` 下的 Node 测试 |
 
-## 项目简介
+## 相纸之间
 
-**Isekai** 是一款面向浏览器的**二次元画风跨次元冒险游戏**。
+主角被困在一张自拍里。她敲不开正面，却看见隔壁森林的一片叶子飘进来。玩家从侧面走出相片，伸出去的手先变成插画。松开按键，身体可以停在两种画风之间。向左退一步，立体光影又回来了。
 
-- **主角与视角**：主角为二次元美少女，3D 侧采用第三人称视角，整体保持二次元美术画风（具体参考游戏与画风细则 `TBD`）。
-- **开场设定**：游戏开场位于**现实世界（3D）**，主角因意外/抽象事件（如大运、压路机等）进入 **2D 异世界**。
-- **跨维推进**：在 2D 世界进行探索、解密与战斗的过程中，遇到仅靠 2D 规则难以解决的阻碍，需借助特定媒介（如 **3D 打印机** 等）切入或回到 **3D 世界**。
-- **双向跨次元闭环**：3D 世界同样包含探索、解密与战斗，两个维度之间形成双向交互闭环：
-  - **3D → 2D**：在 3D 世界获取工具或直接干预场景，辅助 2D 世界的探索与推进；
-  - **2D → 3D**：在 2D 世界触发机关、处理蓝图或改变局部状态，反过来协助 3D 世界的解密与探索。
-- **最终目标**：在双世界之间交互推进，最终**返回现实世界**。
+[![从立体书房跨入平面森林的玩法示意](docs/figures/passage.svg)](docs/06-相纸之间-拍立得跨维方案.md)
 
-> **暂缓与雏形说明**：参考游戏清单、剧情细节、跨次元交互清单目前均处于雏形 / `TBD` 状态；音效与音乐在 70 小时冲刺中暂不制作，仅在架构层预留 `AudioHook` 接口。
+[分镜与操作规格](docs/06-相纸之间-拍立得跨维方案.md) · [原型讨论 #32](https://github.com/azwosile/Isekai/discussions/32) · [主线接入 #34](https://github.com/azwosile/Isekai/issues/34)
 
----
+**当前进度**　独立样例已验证四张相片、双向跨缝和 15 枚星光。仓库内运行的是前述双画布预览。M1 先用授权占位角色完成书房与森林的双向通行。
 
 ## 核心跨次元循环
 
 ```mermaid
 flowchart LR
-    R(["现实世界 · 3D"]) -->|"意外降维"| W2D["2D 异世界"]
-    W2D -->|"遇阻"| M["3D 打印机"]
-    M -->|"切维"| W3D["3D 世界"]
-    W3D -->|"工具投放 · 场景干预"| W2D
-    W2D -->|"蓝图打印 · 机关联动"| W3D
-    W3D -->|"返乡条件 (TBD)"| HOME(["返回现实"])
-    classDef reality fill:#fef3c7,stroke:#d97706,color:#78350f
-    classDef flat fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95
-    classDef space fill:#cffafe,stroke:#0891b2,color:#164e63
-    classDef printer fill:#ffe4e6,stroke:#f43f5e,color:#881337
-    class R,HOME reality
-    class W2D flat
-    class W3D space
-    class M printer
+    A["书房自拍"] --> B["第一张相片 · 3D 书房"]
+    B <-->|"玩家横移过缝"| C["第二张相片 · 2D 森林"]
+    B -->|"操作实物改变通路"| D["风景画片中的探索与战斗"]
+    C --> D
+    D -->|"画中机关改变书房"| B
+    B -->|"完成返乡条件"| E["回到现实"]
 ```
+
+[完整关卡提案](docs/01-游戏总策划案-GDD.md)包括接桥、供电与返乡。后半段机制和世界数量仍在 [#4](https://github.com/azwosile/Isekai/discussions/4)、[#5](https://github.com/azwosile/Isekai/discussions/5) 和 [#31](https://github.com/azwosile/Isekai/discussions/31) 讨论。
 
 ---
 
@@ -99,12 +88,13 @@ Discussions (讨论与 TBD 决策)
 | [`docs/03-双世界探索与战斗解密设计.md`](docs/03-双世界探索与战斗解密设计.md) | 2D 与 3D 双世界操作、探索、解密、战斗规则与体验对比 | 草案 / TBD |
 | [`docs/04-二次元美术风格与主角设定.md`](docs/04-二次元美术风格与主角设定.md) | 美少女主角设定雏形、三渲二与 2D 衔接、参考游戏清单、AudioHook | 草案 / TBD |
 | [`docs/05-HTML5技术架构与多引擎评估.md`](docs/05-HTML5技术架构与多引擎评估.md) | 引擎实测、双画布架构、适配器与并行开发目录 | M0 已选型 |
+| [`docs/06-相纸之间`](docs/06-相纸之间-拍立得跨维方案.md) | 拍立得分镜、侧向过缝、双向联动提案与验收清单 | 独立原型已验证 · 待接入 |
 
 ---
 
 ## GitHub 协作入口
 
-- **开放讨论与 TBD 决策**：[GitHub Discussions](https://github.com/azwosile/Isekai/discussions) — 引擎选型投票、跨次元交互点子、参考游戏收集、剧情讨论。
+- **开放讨论与 TBD 决策**：[GitHub Discussions](https://github.com/azwosile/Isekai/discussions) — 跨缝反馈、世界数量、正式角色与返乡结局。
 - **任务单与策划单**：[GitHub Issues](https://github.com/azwosile/Isekai/issues) — 使用模板创建 Agent 开发工序单或策划提案。
 - **70h 冲刺看板** · 在[开发流转看板](https://github.com/users/azwosile/projects/2/views/3)认领 `Ready` 任务，在[70h 看板](https://github.com/users/azwosile/projects/2/views/1)查看分工与依赖。
 - **代码与文档评审**：[Pull Requests](https://github.com/azwosile/Isekai/pulls) — 所有改动通过 PR 合入 `main`。
