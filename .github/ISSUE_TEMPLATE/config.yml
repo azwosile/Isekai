@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "💡 开放性脑洞 / TBD 决策 / 引擎投票 (Discussions)"
+    url: "https://github.com/azwosile/Isekai/discussions"
+    about: "关于 HTML5 引擎选型、跨次元交互点子、参考游戏收集、剧情脑洞与待定事项，请先在 GitHub Discussions 讨论，达成共识后再建 Issue。"
