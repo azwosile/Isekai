@@ -1,4 +1,5 @@
 import { createStage } from './bridge/runtime.ts'
+import { createDimensionStore, type DimensionState } from './shared/state/index.ts'
 import './ui/preview.css'
 
 const host = document.querySelector<HTMLElement>('#world')!
@@ -22,7 +23,8 @@ const views = {
 } as const
 type World = keyof typeof views
 
-const stage = createStage<World>(
+const game = createDimensionStore<World>('world_2d')
+const stage = createStage<World, DimensionState<World>>(
   {
     world_2d: async (canvas) => (await import('./world2d/preview.ts')).mount(canvas),
     world_3d: async (canvas) => (await import('./world3d/preview.ts')).mount(canvas),
@@ -34,7 +36,7 @@ const stage = createStage<World>(
     host.append(canvas)
     return canvas
   },
-  () => {},
+  game.read.getState,
 )
 const lifetime = new AbortController()
 const { signal } = lifetime
@@ -112,17 +114,31 @@ screenButton.addEventListener(
   { signal },
 )
 
+function showWorld(state: DimensionState<World>) {
+  const view = views[state.activeDimension]
+  document.querySelector('h1')!.textContent = view.title
+  document.querySelector('#medium')!.textContent = view.label
+}
+game.read.subscribe(showWorld, signal)
 async function change() {
   if (toggle.disabled && stage.current) return
-  const target = stage.current ? views[stage.current].target : 'world_2d'
-  const view = views[target]
+  const initial = game.read.getState()
+  const target = stage.current ? views[initial.activeDimension].target : initial.activeDimension
   toggle.disabled = true
   notice.textContent = ''
   toggle.querySelector('span')!.textContent = '载入中…'
   try {
-    if (!(await stage.activate(target))) return
-    document.querySelector('h1')!.textContent = view.title
-    document.querySelector('#medium')!.textContent = view.label
+    if (stage.current) {
+      if (
+        !(await game.switchTo(target, 'preview', (request, load) =>
+          stage.activate(request.to, load),
+        ))
+      )
+        return
+    } else {
+      if (!(await stage.activate(target))) return
+      showWorld(initial)
+    }
     pointer.x = pointer.y = 0
     refresh()
   } catch (error) {
