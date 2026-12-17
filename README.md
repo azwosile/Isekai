@@ -9,8 +9,25 @@
   <a href="https://github.com/users/azwosile/projects/2/views/3">开发流转看板</a>
 </p>
 
-> **当前阶段** · [M0 想法与文档阶段](https://github.com/azwosile/Isekai/milestone/1) · 5 人协作 · 70 小时 Vibe Coding（多 AI Agent 并行开发）<br>
-> **技术路线** · HTML5 Web 引擎组合 `TBD` · [多引擎评估](docs/05-HTML5技术架构与多引擎评估.md) · [选型讨论](https://github.com/azwosile/Isekai/discussions/2)
+> **当前阶段** · [M0 双世界框架验证](https://github.com/azwosile/Isekai/milestone/1) · 5 人协作 · 70 小时 Vibe Coding（多 AI Agent 并行开发）<br>
+> **技术路线** · Three.js + Canvas 2D · Vite + TypeScript · [多引擎评估](docs/05-HTML5技术架构与多引擎评估.md) · [选型讨论](https://github.com/azwosile/Isekai/discussions/2)
+
+## 本地运行
+
+使用 Node.js 24.12+ 和 npm，在仓库根目录运行：
+
+```sh
+npm ci
+npm run dev
+```
+
+打开终端显示的地址，按 **空格** 或点击切维按钮，在「暮色山径」和「浮空神社」之间往返。移动指针可改变视角，右上角可暂停画面或切换全屏。
+
+| 命令 | 用途 |
+| :--- | :--- |
+| `npm run check` | 依次执行类型检查、无头测试和生产构建，与 PR 检查一致 |
+| `npm run preview` | 在本地预览构建后的 `dist/` |
+| `npm test` | 运行 `src/` 下的 Node 测试 |
 
 ## 项目简介
 
@@ -24,7 +41,7 @@
   - **2D → 3D**：在 2D 世界触发机关、处理蓝图或改变局部状态，反过来协助 3D 世界的解密与探索。
 - **最终目标**：在双世界之间交互推进，最终**返回现实世界**。
 
-> **暂缓与雏形说明**：参考游戏清单、剧情细节、跨次元交互清单与引擎选型目前均处于雏形 / `TBD` 状态；音效与音乐在 70 小时冲刺中暂不制作，仅在架构层预留 `AudioHook` 接口。
+> **暂缓与雏形说明**：参考游戏清单、剧情细节、跨次元交互清单目前均处于雏形 / `TBD` 状态；音效与音乐在 70 小时冲刺中暂不制作，仅在架构层预留 `AudioHook` 接口。
 
 ---
 
@@ -81,7 +98,7 @@ Discussions (讨论与 TBD 决策)
 | [`docs/02-跨次元交互系统设计.md`](docs/02-跨次元交互系统设计.md) | `3D -> 2D` 与 `2D -> 3D` 交互矩阵、维度媒介、状态与事件总线草案 | 草案 / TBD |
 | [`docs/03-双世界探索与战斗解密设计.md`](docs/03-双世界探索与战斗解密设计.md) | 2D 与 3D 双世界操作、探索、解密、战斗规则与体验对比 | 草案 / TBD |
 | [`docs/04-二次元美术风格与主角设定.md`](docs/04-二次元美术风格与主角设定.md) | 美少女主角设定雏形、三渲二与 2D 衔接、参考游戏清单、AudioHook | 草案 / TBD |
-| [`docs/05-HTML5技术架构与多引擎评估.md`](docs/05-HTML5技术架构与多引擎评估.md) | HTML5 多引擎评估、单/双画布架构对比、并行开发目录解耦方案 | 草案 / TBD |
+| [`docs/05-HTML5技术架构与多引擎评估.md`](docs/05-HTML5技术架构与多引擎评估.md) | 引擎实测、双画布架构、适配器与并行开发目录 | M0 已选型 |
 
 ---
 

@@ -48,38 +48,20 @@
 
 ---
 
-## 4. 面向 5 人 Vibe Coding 的推荐目录结构
+## 4. 目录与扩展方式
 
-各模块按以下目录分工，与 `AGENTS.md` 中的 `Lock Path` 对应：
+| 目录或入口 | 分工 |
+| :--- | :--- |
+| `src/main.ts` | 注册各世界的异步工厂，统一处理 RAF、键盘、窗口与可见性 |
+| `src/bridge/runtime.ts` | `createStage` 管理画布、切换、视口和资源释放 |
+| `src/world3d/`、`src/world2d/` | 两套独立适配器，按需加载各自的渲染库 |
+| `src/shared/state/` | 共享状态、事件与无头回归测试（#10） |
+| `src/ui/`、`src/audio/`、`src/levels/` | 界面、音频挂点和关卡数据 |
+| `public/assets/` | 后续模型、贴图与精灵资源 |
 
-```text
-isekai/
-├── docs/                       # 策划、架构与路线图文档（本目录）
-├── public/
-│   └── assets/                 # 二次元模型、2D 精灵、贴图与 UI 素材（R4）
-├── src/
-│   ├── main.ts                 # 启动入口，仅负责装配 Bridge 与各维度（热点文件）
-│   ├── shared/                 # 【契约层】零引擎依赖的纯 TypeScript 类型与接口（R3）
-│   │   ├── state/              # DimensionState、事件类型与总线（#10）
-│   │   ├── inputActions.ts     # 3D/2D 统一抽象输入映射
-│   │   └── audioHook.ts        # 音频空壳钩子（暂缓制作）
-│   ├── bridge/                 # 【桥接层】维度切换控制器、转场特效与生命周期调度（R3）
-│   │   ├── dimensionBridge.ts
-│   │   └── transitionVfx.ts
-│   ├── world3d/                # 【3D 世界】独立目录，仅依赖 src/shared（R1）
-│   │   ├── scene3d.ts
-│   │   ├── heroineController.ts
-│   │   └── interactables3d.ts
-│   ├── world2d/                # 【2D 世界】独立目录，仅依赖 src/shared（R2）
-│   │   ├── scene2d.ts
-│   │   ├── player2d.ts
-│   │   └── interactables2d.ts
-│   ├── ui/                     # 【二次元 UI】HUD、跨次元背包、对话框、状态提示（R4）
-│   └── levels/                 # 【关卡数据】序幕、2D/3D 场景配置与双向谜题映射表（R5）
-└── tests/                      # 无头回归测试（验证 DimensionState 与双向事件闭环）
-```
+### 接入新世界
 
-### 并行解耦基本约定
-1. **单向依赖**：`world3d/` 与 `world2d/` **互相禁止 `import`**，两者均只依赖 `src/shared/` 和 `src/levels/` 的数据定义。
-2. **统一生命周期接口**：3D 与 2D 世界各自实现 `DimensionAdapter` 接口（`mount` / `enter(state)` / `update(dt)` / `exit()` / `dispose()`），便于 `DimensionBridge` 统一调度。
-3. **无头状态机优先**：核心跨次元状态流转（`src/shared/`）不依赖 DOM 或 WebGL，可在 Node 环境直接运行“开场意外 → 2D 遇阻 → 3D 打印机 → 双向解谜 → 返乡”的逻辑回归测试。
+1. 在对应模块实现 `Factory<S>`，接收独立的 canvas，返回 `DimensionAdapter<S>` 或其 Promise。DOM 和渲染资源由适配器持有。
+2. 在入口注册工厂，如 `world_2d: async canvas => (await import('./world2d/preview.ts')).mount(canvas)`。后续换用 Phaser 时可直接替换这一项，由工厂管理其内部循环和输入。
+3. `resize({width,height,dpr})` 传入 CSS 尺寸与像素比，`enter(state)` 读取快照，`update({dt,pointer})` 使用秒和归一化坐标。切出用 `exit()` 解除订阅，销毁用 `dispose()` 释放资源。
+4. 两个世界各自维护场景对象，通过共享状态与事件通信。适配器测试与源码放在一起，执行 `npm test` 可在 Node 下验证加载、切换与释放。
