@@ -1,7 +1,16 @@
-# Isekai — HTML5 跨次元冒险游戏（3D ↔ 2D）
+<h1 align="center">Isekai</h1>
 
-> **当前阶段**：想法与文档阶段（M0） · 5 人协作 · 70 小时 Vibe Coding（多 AI Agent 并行开发）  
-> **技术路线**：HTML5 Web 引擎组合（具体 3D / 2D 引擎选型 `TBD`，详见 [`docs/05-HTML5技术架构与多引擎评估.md`](docs/05-HTML5技术架构与多引擎评估.md)）
+<p align="center"><strong>3D ↔ 2D　·　HTML5 跨次元冒险游戏</strong></p>
+
+<p align="center">
+  <a href="docs/01-游戏总策划案-GDD.md">游戏总策划案</a> ·
+  <a href="docs/02-跨次元交互系统设计.md">跨次元交互</a> ·
+  <a href="docs/00-项目总览与70小时冲刺路线图.md">70 小时路线图</a> ·
+  <a href="https://github.com/users/azwosile/projects/2/views/3">开发流转看板</a>
+</p>
+
+> **当前阶段** · [M0 想法与文档阶段](https://github.com/azwosile/Isekai/milestone/1) · 5 人协作 · 70 小时 Vibe Coding（多 AI Agent 并行开发）<br>
+> **技术路线** · HTML5 Web 引擎组合 `TBD` · [多引擎评估](docs/05-HTML5技术架构与多引擎评估.md) · [选型讨论](https://github.com/azwosile/Isekai/discussions/2)
 
 ## 项目简介
 
@@ -23,19 +32,29 @@
 
 ```mermaid
 flowchart LR
-    R["现实世界 (3D 开场)"] -->|"意外/抽象事件: 大运 / 压路机等"| W2D["2D 异世界 (探索 / 解密 / 战斗)"]
-    W2D -->|"遇到阻碍 / 缺少条件"| M["维度媒介 (如 3D 打印机)"]
-    M -->|"切入 / 具象化"| W3D["3D 世界 (第三人称美少女 / 探索 / 解密 / 战斗)"]
-    W3D -->|"3D -> 2D: 获取工具 / 场景干预"| W2D
-    W2D -->|"2D -> 3D: 蓝图处理 / 机关联动"| W3D
-    W3D -->|"满足返乡条件 (TBD)"| END["返回现实世界"]
+    R(["现实世界 · 3D"]) -->|"意外降维"| W2D["2D 异世界"]
+    W2D -->|"遇阻"| M["3D 打印机"]
+    M -->|"切维"| W3D["3D 世界"]
+    W3D -->|"工具投放 · 场景干预"| W2D
+    W2D -->|"蓝图打印 · 机关联动"| W3D
+    W3D -->|"返乡条件 (TBD)"| HOME(["返回现实"])
+    classDef reality fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef flat fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95
+    classDef space fill:#cffafe,stroke:#0891b2,color:#164e63
+    classDef printer fill:#ffe4e6,stroke:#f43f5e,color:#881337
+    class R,HOME reality
+    class W2D flat
+    class W3D space
+    class M printer
 ```
 
 ---
 
 ## 70 小时 · 5 人协作流程
 
-本项目基于 **GitHub 原生机制**开展轻量化协作，便于 5 名成员各自驱动 AI Agent 在独立模块上并行开发：
+| [M0 · 定型](https://github.com/azwosile/Isekai/milestone/1) | [M1 · 双世界竖切](https://github.com/azwosile/Isekai/milestone/2) | [M2 · 双向联调](https://github.com/azwosile/Isekai/milestone/3) | [M3 · 关卡与表现](https://github.com/azwosile/Isekai/milestone/4) | [M4 · 封版交付](https://github.com/azwosile/Isekai/milestone/5) |
+| :---: | :---: | :---: | :---: | :---: |
+| 0–8h | 8–28h | 28–50h | 50–64h | 64–70h |
 
 ```text
 Discussions (讨论与 TBD 决策)
@@ -70,5 +89,5 @@ Discussions (讨论与 TBD 决策)
 
 - **开放讨论与 TBD 决策**：[GitHub Discussions](https://github.com/azwosile/Isekai/discussions) — 引擎选型投票、跨次元交互点子、参考游戏收集、剧情讨论。
 - **任务单与策划单**：[GitHub Issues](https://github.com/azwosile/Isekai/issues) — 使用模板创建 Agent 开发工序单或策划提案。
-- **70h 冲刺看板**：[GitHub Projects](https://github.com/azwosile/Isekai/projects) — 认领 `Ready for Agent` 任务并追踪依赖状态。
+- **70h 冲刺看板** · 在[开发流转看板](https://github.com/users/azwosile/projects/2/views/3)认领 `Ready` 任务，在[70h 看板](https://github.com/users/azwosile/projects/2/views/1)查看分工与依赖。
 - **代码与文档评审**：[Pull Requests](https://github.com/azwosile/Isekai/pulls) — 所有改动通过 PR 合入 `main`。

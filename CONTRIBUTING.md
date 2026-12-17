@@ -24,13 +24,15 @@
 - **[Discussions](https://github.com/azwosile/Isekai/discussions)**：开放性讨论的统一入口，用于 HTML5 引擎选型投票、跨次元交互构想、参考游戏收集、剧情讨论与需求裁减。未收敛的方向性讨论不在 Issue 中展开。
 - **[Issues](https://github.com/azwosile/Isekai/issues)**：可执行任务的统一入口。
   - 开发与架构任务使用 `Agent 开发工序单`（`agent_task.yml`），须填写所属维度、`Lock Path`、`Blocked By` 与验收标准。
+  - 有前置任务时，在 Issue 的 `Relationships` 中关联 `Blocked by`，看板 `Blocked By` 栏同步填写编号。
   - 玩法、美术与剧情收敛使用 `策划与设计提案`（`design_proposal.yml`）。
-- **[Projects](https://github.com/azwosile/Isekai/projects)**：推荐设置 5 列看板：
-  1. `Backlog`（待细化或等待前置依赖）
-  2. `Ready for Agent`（依赖已清空、Lock Path 明确，可随时认领）
-  3. `In Progress`（已指派 Assignee，分支开发中）
-  4. `In Review`（已提交 PR，等待审阅或合并）
-  5. `Done`（PR 已合并，Issue 自动关闭）
+- **[Projects](https://github.com/users/azwosile/projects/2/views/3)** · 开发流转看板按 6 个状态追踪任务进度。
+  1. `Inbox / TBD`（待细化或等待前置依赖）
+  2. `Spec / Spike`（方案讨论、契约设计或原型验证）
+  3. `Ready`（前置 Issue 已完成，Lock Path 明确，可认领）
+  4. `In Progress`（已设 Assignee，独立分支开发中）
+  5. `PR Review`（已提请审阅，等待合并）
+  6. `Done`（已完成验收，Issue 已关闭）
 
 ---
 
@@ -50,8 +52,8 @@
 
 ## 3. 70 小时冲刺协作约定
 
-1. **控制 PR 粒度**：单个 Issue 尽量控制在 **1–3 小时** 可闭环（Agent 1–2 轮可交付），避免长期不合入的大型 PR。
-2. **开工前先同步 `main`**：每次切分支前先执行 `git pull origin main`，并查看 `gh pr list --state open`，避免多人同时修改同一文件。
+1. **控制 PR 粒度** · 较大的 Issue 可按验收点拆成 **1–3 小时** 能交付的子任务，分别关联对应的 PR。
+2. **同步与认领** · 在 `main` 上执行 `git pull origin main`，用 `gh pr list --state open --json number,files` 查看开放 PR 的改动文件，与 `In Progress` 任务的 `Lock Path` 逐项核对。
 3. **契约先行，Mock 解耦**：3D 与 2D 模块不互相等待成品。在 M0/M1 尽早确定 `DimensionState` 与 `CrossDimEvent` 接口后，各方使用 Mock 数据独立推进，在 M2 集中联调。
 4. **同步节奏**：
    - 每个里程碑节点（M0 8h / M1 28h / M2 50h / M3 64h / M4 70h）进行一次 **10 分钟短同步**，核对接口变更与砍需求清单。
