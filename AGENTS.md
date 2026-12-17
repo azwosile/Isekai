@@ -29,10 +29,10 @@
 ```
 
 1. **需求来源**：开放性脑洞、引擎对比、参考游戏与未定机制先在 Discussions 讨论；进入执行前收敛为 Issue，写明目标、所属维度、`Lock Path`、`Blocked By` 与验收标准。
-2. **认领与防重**：仅认领看板 `Ready for Agent` 列或人类明确指派的 Issue。开工前检查：
-   - `Blocked By` 所列前置 Issue 均已 `CLOSED`；
-   - 将自己（或对应成员）设为 Issue **Assignee**；
-   - 若涉及共享契约或热点文件，先执行 `gh pr list --state open` 确认无其他在研 PR 修改同一路径。
+2. **认领与防重** · 在[开发流转看板](https://github.com/users/azwosile/projects/2/views/3)认领 `Ready` 列或人类明确指派的 Issue。
+   - 用 `gh issue view <编号> --json blockedBy,assignees` 核对认领人，确认 `Blocked By` 所列前置 Issue 均已 `CLOSED`。
+   - 对照 `In Progress` 任务的 `Lock Path` 与开放 PR 的改动文件，确认共享契约和热点文件的修改范围。
+   - 将自己（或对应成员）设为 Issue **Assignee**，看板转入 `In Progress`。
 3. **分支命名规范**（必须从最新 `main` 切出，禁止直推 `main`）：
    - `feat/<issue>-<slug>`：功能开发（3D / 2D / 跨次元 / 美术 UI）
    - `fix/<issue>-<slug>`：缺陷修复
@@ -40,7 +40,7 @@
    - `refactor/<issue>-<slug>`：契约调整与目录重构
    - `spike/<issue>-<slug>`：引擎 PoC、渲染实验与玩法原型（不直接合入 `main`）
 4. **文档同步（增 / 改 / 删）**：同一 PR 内对照第 5 节映射表同步更新受影响的 `docs/` 文档；若不影响文档，在 PR 说明中明确勾选“无文档影响”。
-5. **提 PR 与自动流转**：推送分支并使用 `gh pr create`，正文包含 `Closes #<编号>`（`spike/` 分支除外），触发 GitHub Projects 自动流转。
+5. **提 PR 与看板流转** · 使用 `gh pr create` 提交 PR，正文包含 `Closes #<编号>`（`spike/` 分支除外）。提请审阅时转入 `PR Review`，合入 `main` 并关闭 Issue 后转入 `Done`。
 
 ## 3. Lock Path 独占协议与跨次元契约边界
 
