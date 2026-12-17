@@ -10,7 +10,7 @@ export interface Frame {
   pointer: Readonly<{ x: number; y: number }>
 }
 
-export interface DimensionAdapter<S = void> {
+export interface DimensionAdapter<S = unknown> {
   enter?(state: S): void
   exit?(): void
   resize(view: Viewport): void
@@ -39,8 +39,8 @@ export function createStage<K extends string, S = void>(
   let disposed = false
   let view: Viewport | undefined
 
-  async function activate(key: K) {
-    if (disposed || switching || active === key) return false
+  async function activate(key: K, signal?: AbortSignal) {
+    if (disposed || switching || active === key || signal?.aborted) return false
     switching = true
     try {
       let next = worlds.get(key)
@@ -54,7 +54,7 @@ export function createStage<K extends string, S = void>(
           canvas.remove()
           throw error
         }
-        if (disposed) {
+        if (disposed || signal?.aborted) {
           canvas.remove()
           adapter.dispose()
           return false
