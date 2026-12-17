@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#151630" />
+    <title>Isekai · 双世界预览</title>
+  </head>
+  <body>
+    <main id="world" aria-label="双世界预览"></main>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 40 44" aria-hidden="true">
+          <path d="M20 2 37 22 20 42 3 22Z M20 2v40 M3 22l17-9 17 9-17 9Z" />
+        </svg>
+        ISEKAI
+      </div>
+      <div class="controls">
+        <button id="pause" aria-label="暂停画面" title="暂停画面">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 6v12m8-12v12" />
+            <path hidden d="M7 5v14l11-7Z" />
+          </svg>
+        </button>
+        <button id="screen" aria-label="进入全屏" title="进入全屏">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
+            <path hidden d="M4 10h6V4m4 0v6h6m0 4h-6v6m-4 0v-6H4" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <footer>
+      <div aria-live="polite">
+        <div id="medium"></div>
+        <h1></h1>
+      </div>
+      <button id="switch" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m12 2 10 6-10 6L2 8Z M2 12l10 6 10-6M2 16l10 6 10-6" />
+        </svg>
+        <span>载入中…</span><kbd>Space</kbd>
+      </button>
+    </footer>
+    <p id="notice" role="status"></p>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

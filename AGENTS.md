@@ -2,25 +2,22 @@
 
 本仓库为 **Isekai**（HTML5 二次元 3D ↔ 2D 跨次元冒险游戏），由 **5 人小队在 70 小时内** 驱动多款 AI 编码 Agent 并行开发。本文件为所有 Agent 的唯一执行契约；人类治理、看板流转与合并规则见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
 
-## 0. 当前阶段红线（M0：想法与文档阶段）
+## 0. 当前阶段（M0 · 双世界框架验证）
 
-- **当前仓库处于“想法与文档阶段”**，HTML5 引擎选型与核心目录尚未定案。
-- 在引擎选型 Issue/Discussion 正式定案并完成脚手架初始化前：
-  - 允许向 `main` 提交：策划与架构文档（`docs/`）、协作契约（`README.md`、`AGENTS.md`、`CONTRIBUTING.md`）、`.github/` 模板。
-  - 引擎验证代码（PoC / Demo）**一律放在 `spike/<issue>-<slug>` 分支**，不直接合入 `main`。
-- 严禁在文档或代码中编造尚未定案的结论；未定项统一标注 `TBD` 并引导至 [Discussions](https://github.com/azwosile/Isekai/discussions)。
+- 已选定 **Three.js + Canvas 2D 双画布**，引擎对比和接入方式见 [技术架构](docs/05-HTML5技术架构与多引擎评估.md)。
+- 引擎原型沿用 `spike/<issue>-<slug>` 分支。玩法与美术未定项标注 `TBD` 并关联 [Discussions](https://github.com/azwosile/Isekai/discussions)。
 
-## 1. 命令速查（脚手架落地后更新）
+## 1. 命令速查
 
-> 待 M0 引擎选型与 Vite/TypeScript 脚手架合并后，同步将 `TBD` 替换为真实命令。
+使用 Node.js 24.12+，在仓库根目录运行 `npm run check` 可复现 PR 检查。
 
 | 用途 | 命令 | 说明 |
 | :--- | :--- | :--- |
-| 安装依赖 | `TBD (预计 npm ci)` | 脚手架初始化后启用 |
-| 本地开发 | `TBD (预计 npm run dev)` | 启动本地开发服务器 |
-| 类型检查 | `TBD (预计 npx tsc --noEmit)` | 须零错误 |
-| 构建验证 | `TBD (预计 npm run build)` | 验证无打包与资源引用错误 |
-| 核心状态测试 | `TBD (预计 npm test)` | 验证跨次元状态机与事件总线无头回归 |
+| 安装依赖 | `npm ci` | 按锁文件安装 |
+| 本地开发 | `npm run dev` | 启动本地开发服务器 |
+| 类型检查 | `npm run typecheck` | 须零错误 |
+| 构建验证 | `npm run build` | 验证无打包与资源引用错误 |
+| 核心状态测试 | `npm test` | 验证跨次元状态机与事件总线无头回归 |
 
 ## 2. 端到端标准工作流
 
@@ -48,7 +45,7 @@
 
 5 人并行开发时，**每个开发类 Issue 必须声明 `Lock Path`**（允许修改的目录或文件范围），Agent 默认**只能编辑 `Lock Path` 内的文件**。
 
-推荐并行隔离边界（脚手架落地后正式生效）：
+推荐并行隔离边界（按任务划分）：
 - 3D 世界模块：`src/world3d/**`
 - 2D 世界模块：`src/world2d/**`
 - 跨次元桥接与共享状态：`src/bridge/**`、`src/shared/**`
@@ -58,7 +55,7 @@
 ### 3.2 跨次元共享状态契约变更规范
 
 以下文件属于**跨次元共享契约与单体热点文件**（建议同一时间仅单分支修改）：
-- 共享契约（预计路径）：`src/shared/dimensionState.ts`、`src/shared/crossDimEvents.ts`、`src/shared/audioHook.ts`
+- 共享契约（预计路径）：`src/shared/state/`、`src/shared/audioHook.ts`
 - 应用入口与配置：`src/main.ts`、`index.html`、`package.json`、`vite.config.ts`、`tsconfig.json`
 
 变更分层规则：
@@ -73,12 +70,12 @@
 
 ## 4. 完成定义（Definition of Done）
 
-**当前文档与原型阶段（M0）**：
+**文档与原型（M0）**：
 1. 文档中所有未决项清晰标注 `TBD`，并注明对应的讨论入口或决策条件。
 2. Mermaid 图表节点文本如包含括号 `()`、冒号 `:` 等特殊字符，一律使用双引号包裹。
 3. PR 正文包含 `Closes #<编号>`（`spike/` 除外）、变更摘要与文档同步状态。
 
-**进入代码阶段后（M1–M4）**：
+**代码交付（M0–M4）**：
 1. 通过项目配置的类型检查、无头测试与构建命令，退出码均为 `0`。
 2. 无多余临时文件或构建产物（`dist/`、`node_modules/`）混入 `git status`。
 3. 音频系统仅调用 `AudioHook` 空壳接口，不因缺失音频资源导致运行时报错。
