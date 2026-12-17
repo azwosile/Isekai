@@ -65,3 +65,9 @@
 2. 在入口注册工厂，如 `world_2d: async canvas => (await import('./world2d/preview.ts')).mount(canvas)`。后续换用 Phaser 时可直接替换这一项，由工厂管理其内部循环和输入。
 3. `resize({width,height,dpr})` 传入 CSS 尺寸与像素比，`enter(state)` 读取快照，`update({dt,pointer})` 使用秒和归一化坐标。切出用 `exit()` 解除订阅，销毁用 `dispose()` 释放资源。
 4. 两个世界各自维护场景对象，通过共享状态与事件通信。适配器测试与源码放在一起，执行 `npm test` 可在 Node 下验证加载、切换与释放。
+
+## 5. 相纸预览与输入（M1 设计）
+
+[相纸之间](06-相纸之间-拍立得跨维方案.md)在过缝时会同时看见两个画面。保持一个活动世界和一条更新循环，书房可用离屏 Canvas 2D 纹理展示相邻画片。预览不处理输入或计分。接缝两侧共享同一次姿态采样，控制器负责裁切。整个人通过后再由 `switchTo` 请求 `stage.activate`。
+
+[#15](https://github.com/azwosile/Isekai/issues/15) 负责演出并输出接手姿态，[#16](https://github.com/azwosile/Isekai/issues/16) 负责切换和取消，[#34](https://github.com/azwosile/Isekai/issues/34) 在入口串行组装。当前 `src/main.ts` 的空格切维只用于框架预览。正式场景接收跳跃时应解除该快捷键，避免双重触发。首次跨缝、反向走、缩放窗口和撤销加载均需独立回归。
