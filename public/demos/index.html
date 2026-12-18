@@ -123,6 +123,89 @@
         background: rgba(34, 41, 74, 0.72);
       }
 
+      .pill-link--primary {
+        border-color: rgba(255, 232, 185, 0.68);
+        background: linear-gradient(135deg, #fff5de 0%, #f1c77f 100%);
+        color: var(--btn-ink);
+        font-weight: 600;
+        box-shadow: 0 4px 16px rgba(241, 199, 127, 0.22);
+      }
+
+      .pill-link--primary:hover {
+        border-color: #ffffff;
+        color: #141024;
+        background: linear-gradient(135deg, #ffffff 0%, #f6d598 100%);
+      }
+
+      .main-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        margin: 0 0 24px;
+        padding: 16px 20px;
+        border-radius: var(--radius-lg);
+        border: 1px solid rgba(241, 199, 127, 0.36);
+        background:
+          radial-gradient(520px 180px at 0% 50%, rgba(126, 203, 192, 0.14), transparent 72%),
+          linear-gradient(135deg, rgba(30, 38, 69, 0.92), rgba(20, 25, 48, 0.92));
+      }
+
+      .main-banner__body {
+        min-width: 0;
+      }
+
+      .main-banner__badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        margin-bottom: 6px;
+        padding: 2px 9px;
+        border-radius: 999px;
+        border: 1px solid rgba(126, 203, 192, 0.42);
+        background: rgba(126, 203, 192, 0.12);
+        color: var(--celadon);
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.06em;
+      }
+
+      .main-banner__title {
+        margin: 0 0 4px;
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .main-banner__desc {
+        margin: 0;
+        font-size: 13px;
+        color: var(--ink-soft);
+      }
+
+      .main-banner__desc code {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--gold);
+        background: rgba(255, 244, 218, 0.07);
+        padding: 1px 5px;
+        border-radius: 4px;
+      }
+
+      .main-banner__cta {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 5px;
+        flex-shrink: 0;
+      }
+
+      .main-banner__hint {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--ink-muted);
+      }
+
       .pill-link:focus-visible,
       .btn-enter:focus-visible,
       .thumb-dot:focus-visible {
@@ -601,6 +684,13 @@
         .hero {
           grid-template-columns: 1fr;
         }
+        .main-banner {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+        .main-banner__cta {
+          align-items: flex-start;
+        }
         .cards,
         .cards--foundation,
         .cards-three {
@@ -630,7 +720,7 @@
           <span>ISEKAI</span>
         </a>
         <nav class="nav-actions" aria-label="快捷入口">
-          <a class="pill-link" href="../">返回双画布主框架</a>
+          <a class="pill-link pill-link--primary" href="../">← 进入一体化主工程（../）</a>
           <a class="pill-link" href="../assets/models/sylvia-q-ep4-web.glb" download>Q 版 GLB（4.08 MB）</a>
           <a class="pill-link" href="../assets/models/sylvia-full-high.glb" download>等身 GLB 高清（4.79 MB）</a>
           <a class="pill-link" href="../assets/models/sylvia-full-low.glb" download>等身 GLB 轻量（2.39 MB）</a>
@@ -639,30 +729,44 @@
 
       <section class="hero" aria-labelledby="hub-title">
         <div>
-          <div class="eyebrow">M1 竖切实机成果 · SHOWCASE HUB</div>
+          <div class="eyebrow">M1 一体化主工程 + 9 份离线包 · SHOWCASE HUB</div>
           <h1 id="hub-title">相纸之间 · 可玩实机演示合集</h1>
           <p class="hero-desc">
-            以下九份单页交互包涵盖两份<strong>跨维联调与过渡原型</strong>（<strong>四季回廊 v2 自拍入画与 6 段《汐》跳台</strong>、<strong>相纸升维蓝光云图 2D→3D 打印过渡</strong>）、三份<strong>基础模块验证</strong>（<strong>2D 异世界风铃连跳</strong>、<strong>3D 午夜公寓与客厅巨型相片桌</strong>、<strong>18.1 cm Q 版希尔薇娅绑骨试装</strong>）以及四份<strong>EP6 等身希尔薇娅演示</strong>（<strong>角色试光</strong>、<strong>早期公寓试装</strong>、<strong>白潮回廊</strong>、<strong>全屋客厅漫游</strong>）。全部为自包含离线 HTML，既可通过 <code>npm run dev</code> 访问
-            <code>/demos/</code>，也可直接双击本地文件打开。
+            本页归档 <strong>9 份零外链独立离线单页包</strong>，便于单独评审、对比或发给成员双击离线试玩（无需构建或服务器）；仓库根目录
+            <code>../</code>（<code>src/main.ts</code>）则已升级为<strong>源码级一体化跨维主工程</strong>，将白潮客厅、Q 版自拍入画、同客厅 EP6 等身漫游、手绘 2D 四季回廊与蓝光打印整合为统一运行闭环。
           </p>
         </div>
         <div class="hero-meta" aria-label="阶段指标">
           <div class="meta-cell">
-            <strong>9 份单页包</strong>
-            <span>零外链离线直开</span>
+            <strong>主工程 + 9 离线包</strong>
+            <span>源码整合版与独立包并存</span>
           </div>
           <div class="meta-cell">
             <strong>Q 版 + 等身双档</strong>
             <span>4.08 / 4.79 / 2.39 MB GLB</span>
           </div>
           <div class="meta-cell">
-            <strong>4.4 × 2.05 m</strong>
-            <span>客厅巨型相片桌基准</span>
+            <strong>66–77 FPS 实测</strong>
+            <span>D3D11 硬件加速 + 三档 AO</span>
           </div>
           <div class="meta-cell">
-            <strong>35 项单测</strong>
-            <span>状态机、2D 关卡与 3D 模块</span>
+            <strong>39 项单测</strong>
+            <span>状态机、桥接集成、2D 与 3D</span>
           </div>
+        </div>
+      </section>
+
+      <section class="main-banner" aria-label="一体化主工程直达入口">
+        <div class="main-banner__body">
+          <div class="main-banner__badge">MAIN APP · 源码直拼一体化闭环</div>
+          <h2 class="main-banner__title">一体化跨维主工程（白潮客厅 3D ↔ EP6 等身 ↔ 手绘 2D 四季回廊 ↔ 蓝光打印）</h2>
+          <p class="main-banner__desc">
+            由 <code>src/main.ts</code> 与 <code>DimensionStore</code> 统一调度：支持 <code>T</code> 同客厅瞬切 Q 版桌面 / EP6 1.72 m 等身、<code>G</code> 懒切 69k↔136k 释放旧显存、<code>L</code> 三档 GPU 接触 AO、<code>P</code> 实时 GPU 监控、进 2D 自动暂停 3D 渲染与终点 <code>E</code> 蓝光云图回桌（39/39 单测全通）。
+          </p>
+        </div>
+        <div class="main-banner__cta">
+          <a class="btn-enter" href="../">返回 / 进入一体化主工程 →</a>
+          <span class="main-banner__hint">需通过 npm run dev 或 npm run preview 访问 ../</span>
         </div>
       </section>
 
@@ -1311,11 +1415,11 @@
       <section class="companion" aria-label="配套框架与归档说明">
         <div class="note-box">
           <h3>
-            <span>双画布主框架预览</span>
+            <span>一体化跨维主工程（<code>src/main.ts</code>）</span>
             <a class="inline-link" href="../">打开 <code>../</code></a>
           </h3>
           <p>
-            仓库根目录入口（Three.js + Canvas 2D 运行时底座与跨次元共享状态机，按空格在「暮色山径」与「浮空神社」间往返）。需在 <code>npm run dev</code> 或 <code>npm run preview</code> 下运行。
+            仓库根入口已升级为源码直拼的一体化主工程：整合白潮客厅 3D Q 版桌、<code>T</code> 切 EP6 等身漫游、手绘 WebP 2D 四季回廊、5 层蓝光打印、<code>L</code> 三档 GPU AO、<code>P</code> 性能监控与 <code>F9</code> 切维（39/39 单测）。需经 <code>npm run dev</code> 或 <code>npm run preview</code> 运行，与上方 9 份独立离线包互补。
           </p>
         </div>
 
