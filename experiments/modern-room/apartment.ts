@@ -4,7 +4,13 @@ import {Builder, crown, petal} from './forms.ts'
 import {STONE as S, LIP as W, BRASS as A, TEAL as TQ, LEAF as L, BARK as B, GRASS as G, FAR, ROCK, CRYSTAL as C, GUIDE as K, INSET as I, EDGE as E, MIST, SHINE as H, DEEP} from './roomLight.ts'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 type V=[number,number,number]
-declare const raw:string, shots:string[], layout:{parts:[string,string,number,number,V][]}
+type RoomLayout={parts:[string,string,number,number,V][]}
+export interface RoomRuntimeSource{
+  readonly rawUrl:string
+  readonly layoutUrl:string
+  readonly shots:readonly string[]
+}
+declare const raw:string, shots:string[], layout:RoomLayout
 const rgb:Record<string,[number,number]>={
  'Monitor cyan':[C,0],'UI cyan':[H,0],'Curtain taupe':[W,.1],'Rainy night':[DEEP,0],
  'Glass rain sheen':[I,0],'Window city lights':[FAR,0],'Window amber lights':[H,2],
@@ -19,14 +25,37 @@ const PI=Math.PI,{cos,sin}=Math
 const point=([x,y,z]:V):V=>[x,z,-y]
 let seed=37124
 function rand(){return ((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296}
-async function decode(){
+async function decode(rawUrl?:string){
+ if(rawUrl){
+  const res=await fetch(rawUrl)
+  if(!res.ok)throw new Error(`Failed to fetch room geometry (${res.status}): ${rawUrl}`)
+  const buf=await res.arrayBuffer()
+  const head=new Uint8Array(buf,0,Math.min(2,buf.byteLength))
+  if(head[0]===0x1f&&head[1]===0x8b){
+   const decompressed=await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+   return new Float32Array(decompressed)
+  }
+  return new Float32Array(buf)
+ }
  const str=atob(raw)
  const data=Uint8Array.from(str,c=>c.charCodeAt(0))
  const buff=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
  return new Float32Array(buff)
 }
-export async function room(mat:T.Material){
- const [src,textures]=await Promise.all([decode(),Promise.all(shots.map(s=>new T.TextureLoader().loadAsync(s)))])
+export async function room(mat:T.Material, runtime?:RoomRuntimeSource){
+ seed=37124
+ const shotList=runtime?runtime.shots:shots
+ const layoutPromise:Promise<RoomLayout>=runtime
+  ? fetch(runtime.layoutUrl).then(async r=>{
+      if(!r.ok)throw new Error(`Failed to fetch room layout (${r.status}): ${runtime.layoutUrl}`)
+      return (await r.json()) as RoomLayout
+    })
+  : Promise.resolve(layout)
+ const [src,activeLayout,textures]=await Promise.all([
+  decode(runtime?.rawUrl),
+  layoutPromise,
+  Promise.all(shotList.map(s=>new T.TextureLoader().loadAsync(s)))
+ ])
  for(const tex of textures)tex.anisotropy=4
  const original=new Builder()
  const room=new Builder(),far=new Builder(),decor=new T.Group(),top=new Builder()
@@ -50,7 +79,7 @@ export async function room(mat:T.Material){
  const ring=(id:number,x:number,y:number,z:number,r:number,b:number,t=0)=>room.add(new T.TorusGeometry(r,b,8,48),id,x,z,-y,t)
  const skip=/^(Main back wall|Main left wall|Curtain |Glass rain|City |Skyline|Distant |Rain|Window water|Window plant|Abstract photo|Photo |Mirror reflected|Monitor UI|Monitor screen|Bed seam|Pillow piping|Blanket fold fine|Throw corner|Folded receipt|Sticky note text|Keyboard key|Headphone cable|Camera cable|Monitor cable|Chair leg|Desk wall|Outlet |Bedside lamp shade)/
  let imported=0
- for(const [name,material,offset,count,center] of layout.parts){
+ for(const [name,material,offset,count,center] of activeLayout.parts){
    const pv=new Float32Array(count*3),pn=new Float32Array(count*3)
    for(let j=0;j<count;j++){
     const a=offset+6*j

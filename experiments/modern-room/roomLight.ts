@@ -3,10 +3,21 @@ import {common,illumination,skyLight} from './roomSun.ts'
 import {halos} from './roomGlow.ts'
 import * as T from 'three'
 
+export interface RoomPalettes {
+  readonly slotOrder: readonly string[]
+  readonly themes: readonly {
+    readonly sky: readonly string[]
+    readonly key: string
+    readonly fill: string
+    readonly moon: number
+    readonly colors: Readonly<Record<string, { readonly lit: string; readonly dark: string }>>
+  }[]
+}
+
 // Every element has its own shadow and light pigments, in display RGB.
 export const STONE=0, LIP=1, BRASS=2, TEAL=3, LEAF=4, BARK=5, GRASS=6, FAR=7,
   ROCK=8, CRYSTAL=9, GUIDE=10, INSET=11, EDGE=12, MIST=13, SHINE=14, DEEP=15
-declare const palettes:{slotOrder:string[],themes:{sky:string[],key:string,fill:string,moon:number,colors:Record<string,{lit:string,dark:string}>}[]}
+declare const palettes:RoomPalettes
 const rgb=(n:number)=>new T.Vector3((n>>16)/255,(n>>8&255)/255,(n&255)/255)
 const code=(v:string)=>rgb(parseInt(v,16))
 const weather=common+`
@@ -137,7 +148,8 @@ const shades=weather+`
     gl_FragColor=vec4(mix(c,sky[1],min(1.,farFog)),1.);
   }`
 
-export function lighting(renderer:T.WebGLRenderer, scene:T.Scene){
+export function lighting(renderer:T.WebGLRenderer, scene:T.Scene, paletteSource?:RoomPalettes){
+  const activePalettes=paletteSource??palettes
   const sun=new T.OrthographicCamera(-9.4,9.4,9.4,-9.4,.1,40)
   const target=new T.WebGLRenderTarget(2048,2048,{depthTexture:new T.DepthTexture(2048,2048)})
   const depthTexture=target.depthTexture!
@@ -153,13 +165,15 @@ export function lighting(renderer:T.WebGLRenderer, scene:T.Scene){
     depthAtlas:{value:target.depthTexture},sunMatrix:{value:new T.Matrix4()}
   }
   let invalid=true
+  let shadowPassCount=0
+  let lastDynamicShadowClock=-10
   function set(index:number){
     invalid=true
-    const theme=palettes.themes[index]!
+    const theme=activePalettes.themes[index]!
     const parse=(v:string)=>code(v.slice(1))
     uniforms.sky.value=theme.sky.map(parse)
-    uniforms.darks.value=palettes.slotOrder.map(k=>parse(theme.colors[k]!.dark))
-    uniforms.lights.value=palettes.slotOrder.map(k=>parse(theme.colors[k]!.lit))
+    uniforms.darks.value=activePalettes.slotOrder.map(k=>parse(theme.colors[k]!.dark))
+    uniforms.lights.value=activePalettes.slotOrder.map(k=>parse(theme.colors[k]!.lit))
     uniforms.moon.value=theme.moon
     uniforms.keyColor.value.copy(parse(theme.key))
     uniforms.fillColor.value.copy(parse(theme.fill))
@@ -173,9 +187,9 @@ export function lighting(renderer:T.WebGLRenderer, scene:T.Scene){
   const radiance=halos(uniforms.clock,uniforms.moon)
   scene.add(skyMesh,radiance)
   const lastActor=new T.Vector3()
-  let oldSun=-100,prevShown=false,timeReflected=-1
+  let oldSun=-100,prevShown=false
   renderer.info.autoReset=false
-  function draw(cam:T.PerspectiveCamera,clock:number,pos:T.Vector3,shown:boolean,lit:boolean,angle:number,islands:T.Object3D,gem:T.Object3D,walking:boolean, output:T.WebGLRenderTarget|null){
+  function draw(cam:T.PerspectiveCamera,clock:number,pos:T.Vector3,shown:boolean,lit:boolean,angle:number,islands:T.Object3D,gem:T.Object3D,walking:boolean, output:T.WebGLRenderTarget|null, dynamicShadow=true){
     renderer.info.reset();uniforms.originalModel.value=scene.background!==null
     uniforms.clock.value=clock;uniforms.actor.value.copy(pos);uniforms.character.value=shown
     uniforms.enhanced.value=+lit
@@ -193,7 +207,8 @@ export function lighting(renderer:T.WebGLRenderer, scene:T.Scene){
     }
     // The emissive crystal is omitted from the caster pass. Idle frames reuse the depth map.
     const changed=sunChanged||shown!==prevShown||invalid
-    const updateShadow=changed||(shown&&(walking||!lastActor.equals(pos)))
+    const actorMoved=shown&&dynamicShadow&&(walking||!lastActor.equals(pos))&&(clock-lastDynamicShadowClock>=1/12)
+    const updateShadow=changed||actorMoved
     if(updateShadow){
       scene.overrideMaterial=depth
       skyMesh.visible=radiance.visible=islands.visible=gem.visible=false
@@ -201,11 +216,28 @@ export function lighting(renderer:T.WebGLRenderer, scene:T.Scene){
       renderer.render(scene,sun)
       scene.overrideMaterial=null
       skyMesh.visible=islands.visible=gem.visible=scene.background===null
-      lastActor.copy(pos);prevShown=shown
+      lastActor.copy(pos);prevShown=shown;shadowPassCount++
+      if(actorMoved)lastDynamicShadowClock=clock
     }
     invalid=false;radiance.visible=lit&&scene.background===null
     renderer.setRenderTarget(output)
     renderer.render(scene,cam)
   }
-  return {paint,set,draw,dispose(){depth.dispose();target.dispose();radiance.material.dispose();radiance.geometry.dispose();skyMesh.material.dispose();skyMesh.geometry.dispose()}}
+  return {
+    paint,
+    set,
+    draw,
+    invalidateShadow(){invalid=true},
+    get shadowPasses(){return shadowPassCount},
+    dispose(){
+      depth.dispose()
+      paint.dispose()
+      target.depthTexture?.dispose()
+      target.dispose()
+      radiance.material.dispose()
+      radiance.geometry.dispose()
+      skyMesh.material.dispose()
+      skyMesh.geometry.dispose()
+    },
+  }
 }
