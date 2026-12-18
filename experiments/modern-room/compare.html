@@ -1,0 +1,51 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>白潮公寓 · 光影对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d131d;color:#f3f6f7;font:14px "Microsoft YaHei UI",sans-serif}
+main{margin:0 auto;width:min(96vw,calc((100vh - 135px)*16/9),1920px);min-width:min(96vw,700px)}
+header,footer,nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+header{padding:19px 0 15px;justify-content:space-between}h1{display:flex;align-items:center;gap:12px;font-size:18px;margin:0;letter-spacing:.8px;font-weight:500}
+h1:before{content:"✦";color:#7fdfd0;font-size:28px}h1 span{font-size:13px;color:#a4b4c9}
+button,a{background:#1b2637;color:#dde6f0;border:none;border-radius:8px;font:inherit;padding:9px 13px;cursor:pointer;text-decoration:none}
+button:hover,a:hover{background:#2c3f55}button[aria-pressed=true]{background:#b3e7de;color:#0c2931}
+section{aspect-ratio:16/9;position:relative;--p:50%;border-radius:12px;isolation:isolate;overflow:hidden;background:#1d2633}
+img,input{position:absolute;inset:0;width:100%;height:100%;margin:0}img{pointer-events:none}input{opacity:0;cursor:ew-resize;touch-action:none}
+#left{clip-path:inset(0 calc(100% - var(--p)) 0 0)}div{position:absolute;left:var(--p);background:#fff;box-shadow:0 0 8px #0005;top:0;bottom:0;width:2px;pointer-events:none}
+div:before{content:"‹  ›";font:600 21px Arial;white-space:pre;position:absolute;border-radius:50%;color:#152031;left:1px;top:50%;display:grid;place-items:center;width:42px;height:42px;background:white;transform:translate(-50%,-50%);box-shadow:0 2px 18px #07172855}
+b{position:absolute;top:3%;left:2%;background:#0a1523c9;color:white;font-weight:400;padding:8px 13px;border-radius:7px;pointer-events:none}
+#r{left:auto;right:2%}section:focus-within{outline:1px solid #a7f7ed;outline-offset:3px}
+footer{justify-content:space-between;color:#9bafc4;font-size:13px;margin:12px 0 14px}a{color:#acf0df}
+@media(max-width:800px){header{gap:10px}button,b{font-size:12px;padding:6px 9px}div:before{width:30px;height:30px}}
+</style></head>
+<body><main><header><h1>白潮公寓<span>光影对照</span></h1><nav></nav></header>
+<section><img id="right" alt=""><img id="left" alt=""><b id="l"></b><b id="r"></b><div></div><input aria-label="左右分界线" type="range" min="0" max="1000" value="500"></section>
+<footer><span>拖动分界线，双击居中</span><a href="Apartment.html">进入实时场景 ↗</a></footer></main>
+<script>
+const pairs=[
+ ['昼夜','celadon','moon','青瓷 · 13°','月蓝 · 13°'],
+ ['暖色','amber','rose','琥珀 · 13°','蔷薇 · 13°'],
+ ['太阳高度','celadon','high','13°','42°'],
+ ['基础与增强','base','celadon','基础光 · 固定光向','增强光 · 13°'],
+ ['桌面','desk','desk-moon','青瓷','月蓝'],
+ ['床边','entry','entry-moon','青瓷','月蓝'],
+ ['原始网格','original','cutaway','原模型 · 白潮材质','室内调整版 · 同机位']
+]
+const $=s=>document.querySelector(s)
+const range=$('input')
+function slide(n){range.value=n;$('section').style.setProperty('--p',n/10+'%')}
+range.oninput=()=>slide(range.value)
+range.ondblclick=()=>slide(500)
+for(const [title,a,b,l,r] of pairs){
+ const btn=document.createElement('button')
+ btn.textContent=title
+ btn.onclick=()=>{
+   for(const o of $('nav').children)o.setAttribute('aria-pressed',String(o===btn))
+   $('#left').src='renders/'+a+'.png'
+   $('#right').src='renders/'+b+'.png'
+   $('#left').alt=$('#l').textContent=l
+   $('#right').alt=$('#r').textContent=r
+   slide(500)
+ }
+ $('nav').append(btn)
+}
+$('button').click()
+</script></body></html>

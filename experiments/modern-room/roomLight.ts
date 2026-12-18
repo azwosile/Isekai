@@ -1,0 +1,211 @@
+import {surfaceMap} from './surface-map.ts'
+import {common,illumination,skyLight} from './roomSun.ts'
+import {halos} from './roomGlow.ts'
+import * as T from 'three'
+
+// Every element has its own shadow and light pigments, in display RGB.
+export const STONE=0, LIP=1, BRASS=2, TEAL=3, LEAF=4, BARK=5, GRASS=6, FAR=7,
+  ROCK=8, CRYSTAL=9, GUIDE=10, INSET=11, EDGE=12, MIST=13, SHINE=14, DEEP=15
+declare const palettes:{slotOrder:string[],themes:{sky:string[],key:string,fill:string,moon:number,colors:Record<string,{lit:string,dark:string}>}[]}
+const rgb=(n:number)=>new T.Vector3((n>>16)/255,(n>>8&255)/255,(n&255)/255)
+const code=(v:string)=>rgb(parseInt(v,16))
+const weather=common+`
+  uniform vec3 sky[5];
+  uniform float clock,moon;
+  const vec3 solar=vec3(-.511,.183,-.842);
+  float sun(vec3 v){return length(v-(enhanced>.5?keyLight:normalize(solar)));}
+`
+const screen=`
+  varying vec3 look;
+  void main(){
+    look=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    gl_Position.z=gl_Position.w;
+  }`
+// The cloud shapes live on the sky sphere. No sprites, point sampling or dither.
+const skies=weather+`
+  varying vec3 look;
+  float lobe(vec2 uv, vec2 center, vec2 radius){
+    return length((uv-center)/radius)-1.;
+  }
+  float cloud(vec2 uv){
+    float body=lobe(uv,vec2(.01,.02),vec2(.53,.092));
+    body=min(body,lobe(uv,vec2(-.19,.09),vec2(.22,.166)));
+    body=min(body,lobe(uv,vec2(.06,.06),vec2(.23,.145)));
+    body=min(body,lobe(uv,vec2(.24,.045),vec2(.18,.11)));
+    body=min(body,lobe(uv,vec2(-.044,.114),vec2(.144,.197)));
+    body=min(body,lobe(uv,vec2(-.32,.053),vec2(.134,.124)));
+    return max(body,-uv.y*6.-.12);
+  }
+  void main(){
+    vec3 v=normalize(look);
+    float h=v.y;
+    float dist=sun(v);
+    vec3 c=mix(sky[1],sky[0],smoothstep(-.072,.34,h));
+    c=mix(c,sky[2],.55*exp(-dist*10.2));
+    c+=.056*(1.-smoothstep(.038,.072,dist));
+    c+=.057*(1.-smoothstep(.068,.069,dist))*(1.-moon);
+    c=mix(c,vec3(1.,1.,.925),1.-smoothstep(.037,.038,dist));
+    float a=atan(v.x,-v.z);
+    for(int i=0;i<7;i++){
+      float j=float(i);
+      float origin=j*.907+.286+clock*.0014;
+      float dx=atan(sin(a-origin),cos(a-origin));
+      float height=.112+.018*cos(14.*j);
+      vec2 uv=vec2(dx,(h-height)*1.99)/(.41+.136*cos(j*2.3));
+      float shape=cloud(uv);
+      float rim=cloud(uv+vec2(-.023,.076));
+      c=mix(c,mix(sky[2],sky[1],.52*(1.-smoothstep(-.02,.02,rim))),
+        (1.-smoothstep(-.011,.013,shape))*(.81-.59*moon)*smoothstep(.01,.08,h));
+      float line=lobe(uv,vec2(.497,-.054),vec2(.27,.01));
+      c=mix(c,sky[2],(1.-smoothstep(-.22,.22,line))*.65);
+    }
+    ${skyLight}
+    gl_FragColor=vec4(c,1.);
+  }`
+const vertex=`
+  attribute vec2 finish;
+  varying vec3 p,n;
+  varying vec2 surface;
+  void main(){
+    surface=finish;
+    p=(modelMatrix*vec4(position,1.)).xyz;
+    n=normalize(vec3(vec4(normalMatrix*normal,0.)*viewMatrix));
+    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+  }`
+const shades=weather+`
+  varying vec3 p,n;
+  varying vec2 surface;
+  uniform vec3 lights[16],darks[16],actor;
+  uniform bool character,originalModel;
+  uniform sampler2D swatch;
+  const vec3 beam=vec3(-.786,.83,.44);
+  void main(){
+    vec3 N=normalize(n);
+    if(dot(cameraPosition-p,N)<0.)N=-N;
+    int i=int(surface.x+.5);
+    float val=surface.y;
+    vec3 L=keyLight;
+    float dotP=dot(N,L);
+    float len=length(p-cameraPosition);
+    float tint=.115+.122*N.y+.11*dotP;
+    float ao=1.;
+    float exposed=1.;
+    if(i!=7&&i!=8&&i!=13&&i!=15&&i!=9&&i!=14&&dotP>-.19)exposed=visibility(p,N,1.026);
+    float day=smoothstep(-.06,.08,dotP)*exposed;
+    tint+=day*(.47+.3*dotP);
+    if(enhanced<.5&&i==4){
+      float leaf=sin(p.x*6.5+p.z*3.)*sin(p.y*9.5-p.z*1.7);
+      tint=.14+.26*dotP+.33*smoothstep(.06,.123,dotP+.116*leaf)+.29*N.y;
+      tint+=.26*smoothstep(.56,.61,dotP+.074*leaf);
+    }
+    if(i==7||i==13) tint=.44+.37*dotP+.12*N.y;
+    if(i==9) tint=.46+.39*dotP+.21*N.y;
+    if(i==10) tint=.14+.39*smoothstep(.14,.26,dotP)+.26*dotP;
+    if(i==14)tint=.63+.21*sin(clock*2.);
+    if(i==2)tint=.45+.38*dotP+.12*N.y;
+    if(i==3)tint=.32+.27*day+.15*dotP;
+    vec3 c=mix(darks[i],lights[i],clamp(tint+val,0.,1.));
+    if(i==2)c+=vec3(.22,.16,.074)*pow(max(0.,dot(reflect(-L,N),normalize(cameraPosition-p))),10.);
+    if(i==3||i==9)c+=vec3(.04,.08,.08)*moon;
+    if(i==0||i==1||i==12){
+      c*=1.-.052*(1.-smoothstep(-.54,.39,p.y))*(1.-max(0.,N.y));
+    }
+    if(i==4)c+=vec3(.018,.042,.066)*smoothstep(3.99,5.04,p.y);
+    if(i==9)c+=.115*pow(abs(dot(N,normalize(cameraPosition-p))),2.);
+    if(i==5)c=mix(c,darks[i],.38);
+    if(i==10&&val>.9)c=mix(vec3(.54,.71,.76),vec3(.97,.982,.96),smoothstep(.06,.16,dotP)*.7+.3*max(0.,N.y));
+    if(i==4)c=mix(c,lights[i],.045);
+    c=mix(darks[i]*.85,c,ao);
+    if(enhanced>.5 && character && i!=10 && abs(p.y-actor.y)<.05)ao*=1.-.35*exp(-sq(length(p.xz-actor.xz))*10.);
+    ${illumination}
+    float farFog=smoothstep(17.,94.,len);
+    if(i==7||i==13||i==8||i==15){
+      farFog=.064+.923*smoothstep(10.,70.,len);
+      farFog+=.21*(1.-smoothstep(-2.,6.7,p.y));
+      farFog+=.14;
+    }
+    if(i==10)farFog=0.;
+    if(enhanced>.5){
+      farFog*=.75;
+      float fogLight=pow(max(dot(normalize(p-cameraPosition),keyLight),0.),7.);
+      vec3 air=mix(sky[1]*vec3(.88,.95,1.),keyColor,fogLight*.81);
+      c=mix(c,air,min(1.,farFog));
+      c=mix(c,air,smoothstep(14.,58.,len)*.185);
+      gl_FragColor=vec4(c,1.);return;
+    }
+    gl_FragColor=vec4(mix(c,sky[1],min(1.,farFog)),1.);
+  }`
+
+export function lighting(renderer:T.WebGLRenderer, scene:T.Scene){
+  const sun=new T.OrthographicCamera(-9.4,9.4,9.4,-9.4,.1,40)
+  const target=new T.WebGLRenderTarget(2048,2048,{depthTexture:new T.DepthTexture(2048,2048)})
+  const depthTexture=target.depthTexture!
+  depthTexture.compareFunction=T.LessEqualCompare
+  depthTexture.minFilter=depthTexture.magFilter=T.LinearFilter
+  const depth=new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide})
+  const uniforms={
+    swatch:{value:surfaceMap()},enhanced:{value:1},
+    keyLight:{value:new T.Vector3()},keyColor:{value:rgb(0xfff3d5)},fillColor:{value:rgb(0xa4cde4)},
+    darks:{value:[] as T.Vector3[]},lights:{value:[] as T.Vector3[]},
+    sky:{value:[] as T.Vector3[]},clock:{value:0},moon:{value:0},
+    actor:{value:new T.Vector3()},character:{value:true},originalModel:{value:false},
+    depthAtlas:{value:target.depthTexture},sunMatrix:{value:new T.Matrix4()}
+  }
+  let invalid=true
+  function set(index:number){
+    invalid=true
+    const theme=palettes.themes[index]!
+    const parse=(v:string)=>code(v.slice(1))
+    uniforms.sky.value=theme.sky.map(parse)
+    uniforms.darks.value=palettes.slotOrder.map(k=>parse(theme.colors[k]!.dark))
+    uniforms.lights.value=palettes.slotOrder.map(k=>parse(theme.colors[k]!.lit))
+    uniforms.moon.value=theme.moon
+    uniforms.keyColor.value.copy(parse(theme.key))
+    uniforms.fillColor.value.copy(parse(theme.fill))
+  }
+  set(0)
+  const paint=new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:shades,side:T.DoubleSide})
+  const skyMesh=new T.Mesh(new T.SphereGeometry(175,48,32),new T.ShaderMaterial({
+    uniforms,vertexShader:screen,fragmentShader:skies,side:T.BackSide,depthWrite:false
+  }))
+  skyMesh.renderOrder=99
+  const radiance=halos(uniforms.clock,uniforms.moon)
+  scene.add(skyMesh,radiance)
+  const lastActor=new T.Vector3()
+  let oldSun=-100,prevShown=false,timeReflected=-1
+  renderer.info.autoReset=false
+  function draw(cam:T.PerspectiveCamera,clock:number,pos:T.Vector3,shown:boolean,lit:boolean,angle:number,islands:T.Object3D,gem:T.Object3D,walking:boolean, output:T.WebGLRenderTarget|null){
+    renderer.info.reset();uniforms.originalModel.value=scene.background!==null
+    uniforms.clock.value=clock;uniforms.actor.value.copy(pos);uniforms.character.value=shown
+    uniforms.enhanced.value=+lit
+    const L=uniforms.keyLight.value
+    if(lit){
+      const a=angle*Math.PI/180
+      L.set(-.574*Math.cos(a),Math.sin(a),-.819*Math.cos(a)).normalize()
+    }else L.set(-.786,.83,.44).normalize()
+    const sunChanged=oldSun!==(lit?angle:-1)
+    if(sunChanged){
+      sun.position.copy(L).multiplyScalar(18).add(new T.Vector3(.35,1.2,4.15))
+      sun.lookAt(.35,1.2,4.15);sun.updateMatrixWorld()
+      uniforms.sunMatrix.value.multiplyMatrices(sun.projectionMatrix,sun.matrixWorldInverse)
+      oldSun=lit?angle:-1
+    }
+    // The emissive crystal is omitted from the caster pass. Idle frames reuse the depth map.
+    const changed=sunChanged||shown!==prevShown||invalid
+    const updateShadow=changed||(shown&&(walking||!lastActor.equals(pos)))
+    if(updateShadow){
+      scene.overrideMaterial=depth
+      skyMesh.visible=radiance.visible=islands.visible=gem.visible=false
+      renderer.setRenderTarget(target)
+      renderer.render(scene,sun)
+      scene.overrideMaterial=null
+      skyMesh.visible=islands.visible=gem.visible=scene.background===null
+      lastActor.copy(pos);prevShown=shown
+    }
+    invalid=false;radiance.visible=lit&&scene.background===null
+    renderer.setRenderTarget(output)
+    renderer.render(scene,cam)
+  }
+  return {paint,set,draw,dispose(){depth.dispose();target.dispose();radiance.material.dispose();radiance.geometry.dispose();skyMesh.material.dispose();skyMesh.geometry.dispose()}}
+}

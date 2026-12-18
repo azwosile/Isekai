@@ -1,0 +1,350 @@
+{
+  "colorSpace": "display RGB, #RRGGBB, channels divided by 255",
+  "skyOrder": [
+    "zenith",
+    "horizon",
+    "highlight",
+    "deepWater",
+    "shallowWater"
+  ],
+  "slotOrder": [
+    "STONE",
+    "LIP",
+    "BRASS",
+    "TEAL",
+    "LEAF",
+    "BARK",
+    "GRASS",
+    "FAR",
+    "ROCK",
+    "CRYSTAL",
+    "GUIDE",
+    "INSET",
+    "EDGE",
+    "MIST",
+    "SHINE",
+    "DEEP"
+  ],
+  "themes": [
+    {
+      "index": 0,
+      "name": "青瓷",
+      "moon": 0,
+      "key": "#fff3d7",
+      "fill": "#99c9ee",
+      "sky": [
+        "#2d98cf",
+        "#c0eef3",
+        "#fffef2",
+        "#1f92b0",
+        "#67e1cc"
+      ],
+      "colors": {
+        "STONE": {
+          "dark": "#8bbfd1",
+          "lit": "#fff6e0"
+        },
+        "LIP": {
+          "dark": "#bcdfe2",
+          "lit": "#fffff1"
+        },
+        "BRASS": {
+          "dark": "#b77843",
+          "lit": "#ffdf83"
+        },
+        "TEAL": {
+          "dark": "#13768a",
+          "lit": "#30d0c0"
+        },
+        "LEAF": {
+          "dark": "#ce643d",
+          "lit": "#ffda62"
+        },
+        "BARK": {
+          "dark": "#6b5050",
+          "lit": "#985c39"
+        },
+        "GRASS": {
+          "dark": "#338783",
+          "lit": "#a6d772"
+        },
+        "FAR": {
+          "dark": "#428eb3",
+          "lit": "#b8dad2"
+        },
+        "ROCK": {
+          "dark": "#398bb3",
+          "lit": "#7ccacb"
+        },
+        "CRYSTAL": {
+          "dark": "#087f9d",
+          "lit": "#4ffcea"
+        },
+        "GUIDE": {
+          "dark": "#263b53",
+          "lit": "#627e91"
+        },
+        "INSET": {
+          "dark": "#69a8b1",
+          "lit": "#b0d9cf"
+        },
+        "EDGE": {
+          "dark": "#77b0c1",
+          "lit": "#e2f2e4"
+        },
+        "MIST": {
+          "dark": "#8ecedc",
+          "lit": "#ddf6eb"
+        },
+        "SHINE": {
+          "dark": "#ffe798",
+          "lit": "#fffff9"
+        },
+        "DEEP": {
+          "dark": "#387993",
+          "lit": "#73bfbc"
+        }
+      }
+    },
+    {
+      "index": 1,
+      "name": "琥珀",
+      "moon": 0,
+      "key": "#ffca92",
+      "fill": "#b492c5",
+      "sky": [
+        "#bd6b82",
+        "#ffe9b6",
+        "#fff7da",
+        "#588c98",
+        "#f3baa1"
+      ],
+      "colors": {
+        "STONE": {
+          "dark": "#cc9384",
+          "lit": "#ffeabe"
+        },
+        "LIP": {
+          "dark": "#efb292",
+          "lit": "#fff7d8"
+        },
+        "BRASS": {
+          "dark": "#b96438",
+          "lit": "#ffe39b"
+        },
+        "TEAL": {
+          "dark": "#14556a",
+          "lit": "#47bbc0"
+        },
+        "LEAF": {
+          "dark": "#b63d30",
+          "lit": "#ff9751"
+        },
+        "BARK": {
+          "dark": "#51384c",
+          "lit": "#85443b"
+        },
+        "GRASS": {
+          "dark": "#6b6c68",
+          "lit": "#e6bb67"
+        },
+        "FAR": {
+          "dark": "#b77470",
+          "lit": "#f7bb93"
+        },
+        "ROCK": {
+          "dark": "#9a6674",
+          "lit": "#e1a580"
+        },
+        "CRYSTAL": {
+          "dark": "#10799a",
+          "lit": "#69ffed"
+        },
+        "GUIDE": {
+          "dark": "#313553",
+          "lit": "#76576a"
+        },
+        "INSET": {
+          "dark": "#b07465",
+          "lit": "#fac493"
+        },
+        "EDGE": {
+          "dark": "#ab7575",
+          "lit": "#f5cfa3"
+        },
+        "MIST": {
+          "dark": "#df9480",
+          "lit": "#ffe3b1"
+        },
+        "SHINE": {
+          "dark": "#ffe59b",
+          "lit": "#fffff3"
+        },
+        "DEEP": {
+          "dark": "#694d61",
+          "lit": "#ca806d"
+        }
+      }
+    },
+    {
+      "index": 2,
+      "name": "月蓝",
+      "moon": 1,
+      "key": "#c0d6ff",
+      "fill": "#879ded",
+      "sky": [
+        "#0b1032",
+        "#6771b4",
+        "#c2cfff",
+        "#182d57",
+        "#35688a"
+      ],
+      "colors": {
+        "STONE": {
+          "dark": "#364577",
+          "lit": "#96bfe2"
+        },
+        "LIP": {
+          "dark": "#4a6090",
+          "lit": "#c3e5fa"
+        },
+        "BRASS": {
+          "dark": "#af6845",
+          "lit": "#ffdd89"
+        },
+        "TEAL": {
+          "dark": "#215282",
+          "lit": "#52d7d9"
+        },
+        "LEAF": {
+          "dark": "#54468d",
+          "lit": "#bc97f9"
+        },
+        "BARK": {
+          "dark": "#202349",
+          "lit": "#535181"
+        },
+        "GRASS": {
+          "dark": "#254977",
+          "lit": "#68baaf"
+        },
+        "FAR": {
+          "dark": "#36396c",
+          "lit": "#757fae"
+        },
+        "ROCK": {
+          "dark": "#242d61",
+          "lit": "#5d81ad"
+        },
+        "CRYSTAL": {
+          "dark": "#2bb8d3",
+          "lit": "#87fffe"
+        },
+        "GUIDE": {
+          "dark": "#101b33",
+          "lit": "#455171"
+        },
+        "INSET": {
+          "dark": "#345780",
+          "lit": "#678fbb"
+        },
+        "EDGE": {
+          "dark": "#2e4068",
+          "lit": "#7592bf"
+        },
+        "MIST": {
+          "dark": "#454d83",
+          "lit": "#8f94c2"
+        },
+        "SHINE": {
+          "dark": "#9ffbf1",
+          "lit": "#fffff8"
+        },
+        "DEEP": {
+          "dark": "#23345c",
+          "lit": "#4c6c98"
+        }
+      }
+    },
+    {
+      "index": 3,
+      "name": "蔷薇",
+      "moon": 0,
+      "key": "#ffe2df",
+      "fill": "#baa3e9",
+      "sky": [
+        "#7772b9",
+        "#ffdfdc",
+        "#fff5e8",
+        "#6b89b3",
+        "#f1c3d2"
+      ],
+      "colors": {
+        "STONE": {
+          "dark": "#b7a1c4",
+          "lit": "#fff0e9"
+        },
+        "LIP": {
+          "dark": "#d4bbd3",
+          "lit": "#fffff2"
+        },
+        "BRASS": {
+          "dark": "#b37168",
+          "lit": "#ffdf96"
+        },
+        "TEAL": {
+          "dark": "#43679b",
+          "lit": "#77d5ce"
+        },
+        "LEAF": {
+          "dark": "#d85282",
+          "lit": "#ffa6b6"
+        },
+        "BARK": {
+          "dark": "#604567",
+          "lit": "#94607a"
+        },
+        "GRASS": {
+          "dark": "#547a9b",
+          "lit": "#95d7bb"
+        },
+        "FAR": {
+          "dark": "#987dae",
+          "lit": "#e0b4cf"
+        },
+        "ROCK": {
+          "dark": "#7c6c9f",
+          "lit": "#b898cb"
+        },
+        "CRYSTAL": {
+          "dark": "#297dae",
+          "lit": "#8bfced"
+        },
+        "GUIDE": {
+          "dark": "#273052",
+          "lit": "#696b94"
+        },
+        "INSET": {
+          "dark": "#a681a9",
+          "lit": "#e2bdd4"
+        },
+        "EDGE": {
+          "dark": "#897ba5",
+          "lit": "#f6dae0"
+        },
+        "MIST": {
+          "dark": "#b496c7",
+          "lit": "#f5d4dc"
+        },
+        "SHINE": {
+          "dark": "#ffdca2",
+          "lit": "#fffef8"
+        },
+        "DEEP": {
+          "dark": "#5f658c",
+          "lit": "#b794b3"
+        }
+      }
+    }
+  ]
+}
