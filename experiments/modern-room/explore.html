@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>第一关 · 相纸之间</title>
+<style>
+:root{color-scheme:dark;--paper:#fffcf3;--mint:#a0f2da;--layer:rgba(15,31,42,.79);--g:clamp(14px,2.35vw,36px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{margin:0;overflow:hidden;background:#152a3a;color:var(--paper);font:14px/1.5 "Microsoft YaHei UI","PingFang SC",sans-serif;touch-action:none}
+button{cursor:pointer;font:inherit;color:inherit;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;background:none;gap:7px}
+button:focus-visible{outline:2px solid var(--mint)}
+button:hover{color:var(--mint)}button:active{transform:scale(.97)}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline:none}
+canvas:active{cursor:grabbing}
+#load{position:absolute;inset:0;display:grid;align-content:center;justify-content:center;letter-spacing:2px;gap:12px;background:#112635;color:var(--mint);text-align:center;z-index:5}
+#load:before{content:"✦";font-size:42px;animation:pulse 1.2s ease infinite alternate}
+@keyframes pulse{to{transform:scale(.7);opacity:.46}}
+header,nav,.dock,#guide,#stick,#run{position:absolute}
+header,nav{top:max(var(--g),env(safe-area-inset-top));display:flex;gap:8px;align-items:center}
+header{left:var(--g);padding:9px 18px 9px 11px;gap:11px;pointer-events:none}
+nav{right:var(--g)}
+.glass{background:var(--layer);border:1px solid #d1f5fb38;box-shadow:0 4px 17px #001d3329;backdrop-filter:blur(13px);border-radius:18px}
+header span{display:block;font-weight:600;letter-spacing:.15em;font-size:15px}
+small{display:block;color:#c1ddd7;font-size:10px;letter-spacing:.12em}
+#needle{width:37px;height:37px;position:relative;border:1px solid #a5ebd666;border-radius:50%;display:grid;place-items:center;background:#acd9da10}
+#needle:before{content:"";width:29px;height:29px;border:1px dashed #defbf869;border-radius:50%;position:absolute}
+#needle svg{width:21px;height:27px;display:block}
+nav button{height:42px;font-size:13px;padding:0 14px;gap:8px}
+nav button.glass{border-radius:16px}
+nav button#help{width:42px;padding:0}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7}
+#bulb{width:10px;height:10px;border-radius:50%;display:inline-block;background:#a0abff;box-shadow:0 0 9px #d0f8f93b}
+#guide{top:calc(max(var(--g),env(safe-area-inset-top)) + 52px);right:var(--g);width:min(320px,92vw);padding:17px 20px;max-height:calc(100dvh - 93px);overflow:auto;touch-action:pan-y;z-index:2}
+#guide h1{display:flex;font-size:16px;letter-spacing:.1em;align-items:center;justify-content:space-between;margin:0 0 12px}
+#guide p{display:flex;align-items:center;justify-content:space-between;font-size:13px;line-height:1.6;margin:7px 0}
+#guide em{color:var(--mint);font-style:normal;font-size:12px}
+#guide label{display:flex;align-items:center;justify-content:space-between;font-size:13px;gap:10px;padding-top:14px;margin-top:15px;border-top:1px solid #d2ecff30}
+#sun{width:136px;accent-color:var(--mint)}
+output{min-width:29px}
+#guide footer{display:flex;gap:9px;margin-top:16px}
+footer button{font-size:13px;border:1px solid #e2f9ff33;border-radius:9px;flex:1;padding:7px 4px}
+.dock{bottom:max(25px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);pointer-events:none;display:flex;gap:19px;align-items:center;width:max-content;font-size:12px;padding:10px 17px;transition:opacity .5s;letter-spacing:.04em}
+.dock span{display:flex;align-items:center;gap:6px}
+kbd{font:600 11px/21px "Segoe UI",sans-serif;color:#e6fff9;border-radius:6px;padding:0 6px;background:#d9fcff1a;border:1px solid #e5fdff4d;letter-spacing:.09em}
+.dock svg{width:17px;color:#bdecdc}
+#toast{pointer-events:none;position:absolute;top:18%;left:50%;transform:translateX(-50%);padding:7px 16px;transition:opacity .23s;opacity:0;font-size:13px;text-align:center}
+#stick,#run{display:none;bottom:max(26px,env(safe-area-inset-bottom));touch-action:none;border-radius:50%;place-items:center}
+#stick{left:max(26px,env(safe-area-inset-left));width:111px;height:111px;background:#132a3d66;border:1px solid #f3ffff88}
+#stick i{width:47px;height:47px;border-radius:50%;box-shadow:0 4px 8px #15345830;background:#edfffbcc;border:2px solid white}
+#run{height:58px;width:58px;right:28px;bottom:43px;background:#142938a6;border:1px solid #efffff88;color:#fff}
+#run[aria-pressed=true]{background:var(--mint);color:#142837}
+#aim{pointer-events:none;position:absolute;inset:50%;height:5px;width:5px;border-radius:50%;transform:translate(-50%,-50%);background:white;box-shadow:0 0 3px #0c2234}
+[hidden],.hidden header,.hidden nav,.hidden .dock,.hidden #guide,.hidden #aim,.hidden #toast{display:none!important}
+@media (any-pointer:coarse){#stick,#run{display:grid}.dock{display:none}}
+@media (max-width:700px),(max-height:500px){
+ header{gap:7px;padding:7px 10px}header span{font-size:13px}small{font-size:9px}nav button{font-size:12px;padding:0 11px;height:38px}nav button#help{width:38px}#needle{width:31px;height:31px}#needle:before{width:24px;height:24px}
+ .dock{gap:10px;padding:8px 10px}.dock span:nth-last-child(-n+2){display:none}
+}
+@media(max-width:495px){#view span,nav #palette svg,header small{display:none}nav{gap:5px}header{padding:4px 9px 4px 5px}.dock span:nth-child(3){display:none}}
+dialog{padding:0;background:none;border:none;overflow:visible;max-width:95vw;color:#203342}
+dialog::backdrop{background:#10181ebd;backdrop-filter:blur(8px)}
+figure{margin:0;padding:clamp(10px,2vw,22px);padding-bottom:8px;background:#f3ecda;box-shadow:0 20px 46px #0006;border-radius:2px}
+#print{width:min(76vw,88vh,720px);aspect-ratio:4/3;background-size:800% 800%;box-shadow:inset 0 0 12px #23201752}
+figcaption{display:flex;align-items:center;justify-content:space-between;gap:12px;font:14px/2 Georgia,serif;letter-spacing:.14em;padding-top:8px}
+figcaption button{font:14px "Microsoft YaHei UI",sans-serif;padding:8px 10px}
+figcaption button:hover{color:#b54521}
+#previous,#next{font-size:24px;padding:3px 5px}
+#putback{margin-left:auto}
+#area{font-size:15px}
+#aim{height:4px;width:4px;opacity:.7}
+.hidden #stick,.hidden #run{display:none}
+</style></head>
+<body>
+<canvas tabindex="0" aria-label="白潮公寓自由探索"></canvas>
+<div id="load">正在打开白潮公寓…</div>
+<header class="glass"><div id="needle"><svg id="arrow" viewBox="0 0 24 30" style="stroke:none"><path fill="#a4ffdf" d="M12 1 20 20 12 16 4 20Z"/><path fill="#fff8df" d="M12 28 6 20 12 18 18 20Z"/></svg></div>
+<div><span id="area">客厅</span><small>第一关 · 相纸之间</small></div></header>
+<nav>
+<button class="glass" id="palette" title="切换配色 1–4"><i id="bulb"></i><span>月蓝</span><svg viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 12-3l2 2m0-5v5h-5m5 5a7 7 0 0 1-12 3l-2-2m0 5v-5h5"/></svg></button>
+<button class="glass" id="view" title="切换视角 V" aria-label="切换视角"><svg viewBox="0 0 24 24"><path d="M4 6h4l2-3h4l2 3h4q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 2-2Z"/><circle cx="12" cy="13" r="4"/></svg><span>换机位</span></button>
+<button class="glass" id="help" aria-label="操作与设置" title="操作与设置" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg></button>
+</nav>
+<section id="guide" class="glass" hidden>
+<h1>自由探索 <button id="close" aria-label="关闭设置">✕</button></h1>
+<p>移动 / 加速<em>WASD 或方向键 / Shift</em></p>
+<p>自动走到目标<em>点击地面</em></p>
+<p>环顾四周<em>拖动画面或 Q / E</em></p>
+<p>调整视野<em>滚轮</em></p>
+<p>客厅 / 相片桌 / 门洞 / 卧室 / 玄关<em>V</em></p>
+<p>拿起相片<em>点击照片或对准按 F</em></p>
+<p>翻看 / 放回<em>← → / Esc</em></p>
+<p>青瓷 · 琥珀 · 月蓝 · 蔷薇<em>1 – 4</em></p>
+<p>隐藏 / 恢复界面<em>H 或双击</em></p>
+<p>回到起点<em>R</em></p>
+<label>光源高度<input id="sun" type="range" min="8" max="60" value="13"><output>13°</output></label>
+<footer><button id="quality" title="更改画质 L">标准画质</button><button id="reset">回到起点</button></footer>
+</section>
+<div id="aim"></div>
+<dialog aria-label="查看相片">
+ <figure><div id="print" role="img" aria-label="桌上的相片"></div>
+ <figcaption><button id="previous" aria-label="上一张">‹</button><span id="sequence"></span><button id="next" aria-label="下一张">›</button><button id="putback">放回桌上</button></figcaption></figure>
+</dialog>
+<div class="dock glass">
+ <span><kbd>WASD</kbd> 移动</span><span><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="6"/><path d="M12 2v7m-6 0h12"/></svg>拖动视角</span>
+ <span>点击相片查看</span><span><kbd>Shift</kbd> 跑步</span><span><kbd>V</kbd> 换机位</span>
+</div>
+<div class="glass" id="toast" role="status"></div>
+<div id="stick" aria-label="移动摇杆"><i></i></div><button id="run" aria-pressed="false">跑步</button>
+<!--APP-->
+</body></html>

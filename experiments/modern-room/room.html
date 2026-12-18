@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>雨后 · 白潮公寓</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#10172a;color:#f9fbff;font:14px/1.4 "Microsoft YaHei UI",sans-serif}
+canvas{display:block;position:absolute;touch-action:none;cursor:grab;inset:0;width:100%;height:100%}canvas:active{cursor:grabbing}
+aside{position:absolute;bottom:4%;left:50%;transform:translateX(-50%);width:max-content;max-width:96vw;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;padding:8px;background:#101932df;box-shadow:0 8px 30px #05142b2b;border:1px solid #e6f9ff40;border-radius:16px;backdrop-filter:blur(14px)}
+button{font:inherit;cursor:pointer;background:none;border:0;color:inherit;line-height:34px;padding:0 12px;border-radius:9px;white-space:nowrap}
+button:hover{background:#ffffff1c}button[aria-pressed=true]{color:#102039;background:#f0f7f8}
+i{width:10px;height:10px;display:inline-block;margin-right:7px;border-radius:50%;background:var(--ink);box-shadow:inset 0 0 0 1px #0001}
+label{display:flex;align-items:center;gap:5px;padding:0 12px;margin:0 2px;border-left:1px solid #fff3;border-right:1px solid #fff3}input{width:99px;accent-color:#a4ebdf}output{min-width:27px}
+nav{position:absolute;right:3%;top:4%;display:flex;gap:6px}nav button{background:#101932b8;border:1px solid #ffffff40}nav button:hover{background:#1d3556}
+#help{position:absolute;right:3%;top:calc(4% + 43px);background:#101932eb;padding:18px 23px;border-radius:12px;font-size:13px;line-height:2.1}b{color:#abeade;letter-spacing:1px}
+body.clean aside,body.clean nav,body.clean #help{display:none}
+@media(max-width:750px){button{font-size:12px;padding:0 7px}aside{gap:2px;bottom:2%}}
+</style></head>
+<body><canvas aria-label="白潮回廊渲染的卧室与书桌"></canvas>
+<nav><button id="toggle">操作</button><button id="hide">净屏 H</button></nav>
+<div id="help" hidden><b>雨后 · 白潮公寓</b><br>拖动转镜，滚轮推拉<br>1–4 换色　V 切换机位<br>方向键平移　R 重置视角<br>M 比例人形　L 对照光影<br>H 或双击画面恢复面板</div>
+<aside>
+<button data-p="0"><i style="--ink:#63cbbf"></i>青瓷</button>
+<button data-p="1"><i style="--ink:#ffb96f"></i>琥珀</button>
+<button data-p="2"><i style="--ink:#8a9bfe"></i>月蓝</button>
+<button data-p="3"><i style="--ink:#ffa6bf"></i>蔷薇</button>
+<label>光源<input id="sun" aria-label="光源高度" min="8" max="60" value="13" type="range"><output>13°</output></label>
+<button id="view">全景</button><button id="lit">增强光</button></aside>
+<!--APP--></body></html>
