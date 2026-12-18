@@ -1,0 +1,18 @@
+{
+  "name": "isekai-season-ac-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test season-course.test.ts",
+    "verify": "node verify-e2e.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.61.1"
+  }
+}

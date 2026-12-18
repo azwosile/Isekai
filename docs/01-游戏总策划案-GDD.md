@@ -67,10 +67,11 @@
 - **已收敛**：
   - **故事主题与背景（《试印版人生》，[#5](https://github.com/azwosile/Isekai/discussions/5) 已定稿）**：爱做手办的少女希尔薇娅发明了能将照片人物打印到现实的「造物相机」，穿魔法少女 cos 服试印自己手办时故障被捕获入画、卷入桌上参考用的 2D 绘本素材相片；数据不全导致小型打印机只能打出 15–20 cm Q 版试印样品，需回相片修复模型、找回缺失立体信息与 1:1 完整蓝图，终局经房角超大 3D 打印机进行 1:1 正式打印恢复原身，弹出提示「打印完成，请为本次服务评分。」。70h 内不设固定人形反派与复杂对话分支，全程保持清新轻快、零设定负担。
   - **世界结构与 3D 两阶段合一**（[#31](https://github.com/azwosile/Isekai/discussions/31)）：**2 个核心世界**（3D 现实房间 + 2D 绘本素材画片），砍掉独立 3D 异世界。3D 侧采用午夜单身公寓 + 扩展的**客厅巨型相片桌**（手办工作台），开场等身阶段为**第一人称**探索，试印 Q 版样品后切为**第三人称**控制轻量 15–20 cm 手办在桌面解谜。
-  - **2D 玩法方向（两者融合）**：核心行进采用《金叶回廊》原型的**《汐》风格空中砍风铃接力跳台**，同时保留 **1 种轻量机制守卫**（失控校验废稿，可用跨维日用品或挥击破除），3D 侧维持纯解谜无战斗。
+  - **2D 玩法方向（两者融合 · 严格无二段跳）**：核心行进采用**《汐》风格空中砍风铃接力跳台**，移动规格收敛为**严格无二段跳（精准单跳 + 1 次可充能空中冲刺 + 挥斩/下劈借力）**，同时保留 **1 种轻量机制守卫**（失控校验废稿，可用跨维日用品或挥击破除），3D 侧维持纯解谜无战斗。
+  - **已验证纵切原型（不膨胀 70h MVP 范围）**：[`public/demos/season-ac-demo.html`](../public/demos/season-ac-demo.html)（工程源码 [`experiments/season-ac-demo/`](../experiments/season-ac-demo/README.md)，模块 [`src/world2d/season-course.ts`](../src/world2d/season-course.ts)）验证了「拍立得拍空调 + 镜头前自拍入画」与 6 段四季《汐》关卡；[`public/demos/print-transition-demo.html`](../public/demos/print-transition-demo.html)（工程源码 [`experiments/print-transition-demo/`](../experiments/print-transition-demo/README.md)，可复用模块 [`src/world3d/print-fx.ts`](../src/world3d/print-fx.ts)）验证了 2D→3D 蓝光云图逐层打印过渡。两者均汇总于 [09 · 实机演示与阶段成果总览](09-实机演示与阶段成果总览.md)，70h MVP 仍聚焦上文单线闭环。
   - **主角身份**（[#3](https://github.com/azwosile/Isekai/discussions/3) / [#12](https://github.com/azwosile/Isekai/issues/12)）：**希尔薇娅（cos 魔法少女、喜欢制作手办的少女）**，轻量化 Q 版 Web GLB 已落地（[`public/assets/models/sylvia-q-ep4-web.glb`](../public/assets/models/sylvia-q-ep4-web.glb)），等身模型仅服务开场自拍/镜面与终局 1:1 打印。
   - **切维与返乡主线**（[#4](https://github.com/azwosile/Isekai/discussions/4) / [#5](https://github.com/azwosile/Isekai/discussions/5)）：开场保留侧边半身跨缝；日常为严格定点穿梭（2D 小型 3D 打印机出 Q 版试印样品 ↔ 3D 靠相片按 `E` 钻回 2D）；终局为房角超大 3D 打印机 1:1 正式打印恢复原身。
 - **仍为 TBD（待团队在 Discussions 收口）**：
   - **2D 绘本素材画片的数量、正式场景主题与具体地名**（当前验证原型含《金叶回廊》晴金/初雪等方向，正式版命名待定，见 [#1](https://github.com/azwosile/Isekai/discussions/1) / [#31](https://github.com/azwosile/Isekai/discussions/31)）。
-  - **从 [#36](https://github.com/azwosile/Isekai/discussions/36) 与 [#47](https://github.com/azwosile/Isekai/discussions/47) 中最终选定的 1–2 个 MVP 跨维日用品/纸面谜题**（当前优先候选：手表时停、3D 橡皮擦擦草稿墙、3D 空调切季、剪刀/磁铁）。
+  - **从 [#36](https://github.com/azwosile/Isekai/discussions/36) 与 [#47](https://github.com/azwosile/Isekai/discussions/47) 中最终选定的 1–2 个 MVP 跨维日用品/纸面谜题**（当前优先候选：手表时停、3D 橡皮擦擦草稿墙、3D 空调切季〔已在 `season-ac-demo` v2 完成原型验证〕、剪刀/磁铁）。
   - **极少量气泡提示文案及 `AudioHook` 最终事件名**（见 [#5](https://github.com/azwosile/Isekai/discussions/5) / [#6](https://github.com/azwosile/Isekai/discussions/6)）。

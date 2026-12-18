@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>四季回廊 · 拍立得自拍与空调跨维演示</title>
+<style>
+:root{
+  color-scheme:dark;
+  --ivory:#fffaf0;
+  --honey:#ffe6a3;
+  --glass:rgba(16,38,54,0.72);
+  --glass-border:rgba(255,248,224,0.34);
+  --serif:"Songti SC","STSong","SimSun",serif;
+  --sans:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+}
+*{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0e2233;color:var(--ivory);font:15px/1.4 var(--sans)}
+[hidden]{display:none!important}
+main{position:relative;width:100%;height:100%;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#world3d{cursor:grab}
+#world3d:active{cursor:grabbing}
+
+.hud{position:absolute;inset:0;pointer-events:none;z-index:2}
+.hud.snap-hidden{visibility:hidden;opacity:0;pointer-events:none}
+body.clean-ui .hud{opacity:0;pointer-events:none}
+.hud button{pointer-events:auto;font:inherit;color:inherit;cursor:pointer;border:1px solid var(--glass-border);background:var(--glass);backdrop-filter:blur(8px);transition:background .16s,border-color .16s,transform .12s}
+.hud button:focus{outline:none}
+.hud button:focus-visible{outline:2px solid #ffe9a8;outline-offset:2px}
+.hud button:hover{background:rgba(26,64,86,0.9);border-color:#ffeaaf}
+.hud button:active{transform:scale(.96)}
+
+kbd{display:inline-grid;place-items:center;min-width:1.6em;height:1.65em;padding:0 .42em;border-radius:5px;border:1px solid rgba(255,248,224,0.62);background:rgba(14,32,46,0.58);color:#fff7d6;font:600 .85em Georgia,var(--sans);margin-right:.32em}
+
+.header-box{position:absolute;top:20px;left:24px;max-width:min(620px,62vw);text-shadow:0 2px 10px rgba(8,22,36,0.75)}
+.header-box h1{margin:0;font:700 clamp(22px,2.4vw,30px)/1.2 var(--serif);letter-spacing:.14em;color:#fffce8}
+.roman{font:600 11px/1 Georgia,serif;letter-spacing:.32em;opacity:.84;margin:5px 0 8px}
+.goal-line{margin:0;font-size:13.5px;color:#fff9e6;background:rgba(14,34,50,0.58);backdrop-filter:blur(6px);padding:6px 12px;border-radius:10px;border:1px solid rgba(255,248,224,0.22);display:inline-block}
+
+.steps3d{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}
+.step-pill{font-size:12px;padding:4px 10px;border-radius:999px;background:rgba(14,30,44,0.62);border:1px solid rgba(255,248,224,0.22);color:rgba(255,250,238,0.72);backdrop-filter:blur(6px)}
+.step-pill[data-state="active"]{background:rgba(28,88,112,0.88);border-color:#8ef2ff;color:#ffffff;font-weight:600}
+.step-pill[data-state="done"]{background:rgba(36,104,84,0.84);border-color:#98f2c8;color:#eafff5}
+
+.top-right{position:absolute;top:20px;right:24px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-end}
+.pill-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:999px;font-size:13px;letter-spacing:.04em}
+.badge-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:999px;font-size:13px;background:rgba(14,32,48,0.74);border:1px solid rgba(255,248,224,0.28);backdrop-filter:blur(8px)}
+.badge-chip[data-state="held"]{border-color:#8ef2ff;color:#d6fbff;background:rgba(20,76,102,0.86)}
+.badge-chip[data-state="snapped"]{border-color:#ffe394;color:#fff7d1;background:rgba(34,94,88,0.88)}
+
+#prompt3d{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);padding:10px 22px;border-radius:999px;font-size:15px;font-weight:600;letter-spacing:.06em;background:rgba(18,64,86,0.92);border:1.5px solid #ffe9a8;box-shadow:0 8px 26px rgba(6,18,30,0.45);display:inline-flex;align-items:center;gap:6px}
+
+.footer-bar{position:absolute;left:24px;right:24px;bottom:18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.keys-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12.5px;background:rgba(12,30,44,0.62);backdrop-filter:blur(6px);padding:6px 13px;border-radius:999px;border:1px solid rgba(255,248,224,0.2)}
+.keys-row span{display:inline-flex;align-items:center;white-space:nowrap}
+
+.season-dock{display:flex;align-items:center;gap:5px;padding:5px 8px;border-radius:999px;background:rgba(12,32,46,0.78);border:1px solid rgba(255,248,224,0.3);backdrop-filter:blur(8px)}
+.season-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;font-size:13px;border:1px solid transparent!important;background:transparent!important;transition:none!important}
+.season-btn .dot{width:10px;height:10px;border-radius:50%;display:inline-block;box-shadow:0 0 0 1px rgba(255,255,255,0.6)}
+.season-btn[aria-pressed="true"]{background:rgba(255,248,224,0.22)!important;border-color:#ffebb0!important;color:#fffce6;font-weight:700}
+.season-btn.locked{opacity:.48}
+
+.meta-row{display:flex;align-items:center;gap:7px;margin-top:8px;flex-wrap:wrap}
+.meta-pill{font-size:12px;padding:4px 10px;border-radius:999px;background:rgba(14,34,48,0.68);border:1px solid rgba(255,248,224,0.26);backdrop-filter:blur(6px)}
+#dashPill[data-state="ready"]{border-color:#96f6ff;color:#d6fcff;background:rgba(18,78,96,0.82)}
+#dashPill[data-state="spent"]{opacity:.62;color:#cfdce4}
+#comboBadge[data-hot="true"]{border-color:#ffe38c;background:rgba(164,96,26,0.88);color:#fff9dc;font-weight:700}
+
+#lockBanner{display:inline-flex;align-items:center;gap:10px;margin-top:8px;padding:6px 12px;border-radius:10px;background:rgba(36,28,52,0.86);border:1px solid rgba(255,222,148,0.55);font-size:13px;backdrop-filter:blur(8px);pointer-events:auto;text-shadow:none}
+#lockBanner button{padding:4px 12px;border-radius:999px;background:rgba(228,158,62,0.95);border-color:#fff0ba;color:#1b1a14;font-weight:700;font-size:12px}
+
+/* Polaroid Viewfinder (supports both Wall-AC & SELFIE · 01 modes) */
+#viewfinder{position:absolute;inset:0;z-index:5;pointer-events:none;display:grid;place-items:center;background:radial-gradient(circle at center,transparent 42%,rgba(8,14,24,0.68) 100%)}
+.vf-frame{position:relative;width:min(60vw,580px);aspect-ratio:4/3;border:2px solid rgba(255,248,224,0.82);box-shadow:0 0 0 9999px rgba(8,14,24,0.28)}
+#viewfinder[data-mode="selfie"] .vf-frame{width:min(54vw,510px);aspect-ratio:1/1;border-color:#ffe8a3}
+.vf-frame::before{content:"";position:absolute;inset:14px;border:1px dashed rgba(142,245,255,0.6)}
+#vfTag{position:absolute;top:16px;left:18px;padding:3px 10px;border-radius:6px;background:rgba(14,34,50,0.84);border:1px solid #ffe9a8;color:#fff6d6;font:700 12px Georgia,var(--sans);letter-spacing:.14em}
+.vf-cross{position:absolute;left:50%;top:50%;width:48px;height:48px;transform:translate(-50%,-50%);border:2px solid #8ef5ff;border-radius:50%}
+#viewfinder[data-mode="selfie"] .vf-cross{top:42%;width:128px;height:122px;border-radius:14px;border-color:#ffe48e;box-shadow:0 0 18px rgba(255,232,148,0.35)}
+#vfStatus{position:absolute;bottom:-38px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:5px 14px;border-radius:999px;background:rgba(12,30,44,0.88);border:1px solid #8ef5ff;color:#d6fbff;font-size:13px;letter-spacing:.1em}
+
+#shutterFlash{position:absolute;inset:0;z-index:6;pointer-events:none;background:#fffef2;opacity:0}
+
+#toast{position:absolute;left:50%;bottom:140px;transform:translateX(-50%);z-index:7;pointer-events:none;padding:8px 18px;border-radius:999px;background:rgba(14,38,54,0.92);border:1px solid rgba(255,238,184,0.65);color:#fffce8;font-size:14px;letter-spacing:.05em;white-space:nowrap;opacity:0;box-shadow:0 8px 28px rgba(6,16,28,0.45)}
+#toast.show{opacity:1}
+#toast.suppressed{display:none}
+#loading{position:absolute;inset:0;z-index:10;display:grid;place-items:center;background:#102235;color:#fff6de;font:600 18px var(--serif);letter-spacing:.16em}
+</style>
+</head>
+<body>
+<main>
+  <canvas id="world3d" aria-label="3D 客厅巨型相片桌、拍立得自拍与 Q 版希尔薇娅"></canvas>
+  <canvas id="world2d" hidden aria-label="2D 四季回廊六段无二段跳风铃连击关卡"></canvas>
+
+  <!-- 3D Tabletop HUD -->
+  <section id="hud3d" class="hud">
+    <header class="header-box">
+      <h1>客厅 · 巨型相片桌</h1>
+      <div class="roman">WHITETIDE TABLETOP · 拍什么，什么就进画片</div>
+      <p id="goal3d" class="goal-line">步骤 1/3：走近桌上的「空调遥控器」，按 E 拿起遥控器</p>
+      <div class="steps3d">
+        <span id="step1" class="step-pill" data-state="active">① 拿空调遥控器</span>
+        <span id="step2" class="step-pill" data-state="wait">② 拍空调入画</span>
+        <span id="step3" class="step-pill" data-state="wait">③ 镜头前自拍入画</span>
+      </div>
+    </header>
+    <div class="top-right">
+      <div id="acBadge" class="badge-chip" data-state="idle">拍什么，什么就进画片</div>
+      <button id="quickTo2D" class="pill-btn" title="快速调试切换 2D/3D"><kbd>Q</kbd>快速切 2D</button>
+    </div>
+    <button id="prompt3d" hidden><kbd id="prompt3dKey">E</kbd><span id="prompt3dText">拿空调遥控器</span></button>
+    <footer class="footer-bar">
+      <div class="keys-row">
+        <span><kbd>WASD</kbd>移动</span>
+        <span><kbd>Space</kbd>轻跳</span>
+        <span><kbd>E</kbd>互动 / 自拍入画</span>
+        <span><kbd>Q</kbd>快速切换</span>
+        <span><kbd>C</kbd>光线氛围</span>
+        <span>鼠标拖拽旋转视角 · 滚轮缩放</span>
+      </div>
+    </footer>
+  </section>
+
+  <!-- 2D Four-Season Cloister HUD (Strictly NO Double-Jump!) -->
+  <section id="hud2d" class="hud" hidden>
+    <header class="header-box">
+      <h1 id="seasonTitle">四季回廊 · 秋 · 金叶</h1>
+      <div id="seasonRoman" class="roman">AUTUMN GINKGO</div>
+      <p id="seasonHint" class="goal-line">01/06 冰河与花风：按 4 切「冬」冰滑助跳越过冻溪，到花苞处按 1 切「春」踩或 ↓+J 强弹上高台</p>
+      <div class="meta-row">
+        <span id="sectionBadge" class="meta-pill">01/06 · 冰河与花风</span>
+        <span id="dashPill" class="meta-pill" data-state="ready">冲刺 就绪</span>
+        <span id="comboBadge" class="meta-pill" data-hot="false">单跳 · 精准切季</span>
+        <button id="retryBtn" class="pill-btn" style="padding:3px 10px;font-size:12px"><kbd>B</kbd>重试本段</button>
+      </div>
+      <div id="lockBanner">
+        <span>尚未将 3D 空调拍入相片 — 可回 3D 拍立得获取四季切换</span>
+        <button id="quickUnlockBtn">一键体验四季</button>
+      </div>
+    </header>
+
+    <div class="top-right">
+      <div class="badge-chip">四季金叶 <b id="leafCount" style="color:#ffe282;margin:0 2px">0</b> / 6</div>
+      <button id="feelBtn" class="pill-btn" title="切换操控手感 (Tab)"><kbd>Tab</kbd><span id="feelBtnText">疾行</span></button>
+      <button id="quickTo3D" class="pill-btn" title="返回 3D 客厅相片桌 (Q)"><kbd>Q</kbd>返回 3D 桌面</button>
+    </div>
+
+    <footer class="footer-bar">
+      <div class="keys-row">
+        <span><kbd>A</kbd><kbd>D</kbd>移动</span>
+        <span><kbd>Space</kbd>单跳</span>
+        <span><kbd>Shift</kbd>空中冲刺(×1)</span>
+        <span><kbd>J</kbd>挥斩 / <kbd>↓+J</kbd>下劈</span>
+        <span><kbd>1-4</kbd>切季 / <kbd>R</kbd>循环</span>
+        <span><kbd>E</kbd>打印机回 3D</span>
+      </div>
+      <div class="season-dock" role="group" aria-label="四季切换">
+        <button id="btn-spring" class="season-btn" aria-pressed="false"><kbd>1</kbd><i class="dot" style="background:#f4a8be"></i>春</button>
+        <button id="btn-summer" class="season-btn" aria-pressed="false"><kbd>2</kbd><i class="dot" style="background:#5dc2ec"></i>夏</button>
+        <button id="btn-autumn" class="season-btn" aria-pressed="true"><kbd>3</kbd><i class="dot" style="background:#f0b64e"></i>秋</button>
+        <button id="btn-winter" class="season-btn" aria-pressed="false"><kbd>4</kbd><i class="dot" style="background:#a9cef4"></i>冬</button>
+      </div>
+    </footer>
+  </section>
+
+  <!-- Polaroid Viewfinder Overlay (Wall-AC & SELFIE · 01) -->
+  <div id="viewfinder" hidden data-mode="ac">
+    <div class="vf-frame">
+      <div id="vfTag">AC · 四季温控</div>
+      <div class="vf-cross"></div>
+      <div id="vfStatus">LOCKED · 墙面空调已对焦</div>
+    </div>
+  </div>
+
+  <div id="shutterFlash"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="loading">正在加载白潮客厅、Q 版希尔薇娅与四季回廊…</div>
+</main>
+<!--APP-->
+</body>
+</html>
