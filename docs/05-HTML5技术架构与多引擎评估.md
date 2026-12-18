@@ -1,6 +1,6 @@
 # 05 — HTML5 技术架构与多引擎评估
 
-> **M0 技术选型** · 2026-12-17 · [Issue #8](https://github.com/azwosile/Isekai/issues/8) · [Discussion #2](https://github.com/azwosile/Isekai/discussions/2)
+> **M0 技术选型** · 2026-12-17（双阶段切维与资产接入补充：2026-12-18） · [Issue #8](https://github.com/azwosile/Isekai/issues/8) · [Discussion #2](https://github.com/azwosile/Isekai/discussions/2)
 >
 > **Three.js + Canvas 2D 双画布**。3D 与 2D 各自持有渲染上下文，桥接层调度当前世界。后续可按关卡需要引入 Phaser、PixiJS 等适配器。
 
@@ -10,7 +10,7 @@
 1. **AI Agent 熟悉度**：生态成熟、TypeScript 类型定义完善、常见 API 稳定，减少生成代码报错与返工。
 2. **3D / 2D 解耦程度**：3D 与 2D 模块可在独立目录下并行开发与调试，互不阻塞。
 3. **浏览器交付便利性**：基于 Vite + TypeScript 产出纯静态前端资源，打开浏览器即可运行。
-4. **二次元风格实现成本**：3D 侧便于实现 Toon 材质/描边与 glTF/VRM 加载，2D 侧便于渲染精灵与平面机关。
+4. **二次元风格实现成本**：3D 侧便于实现 Toon 材质/描边与 glTF（`.glb`）加载，2D 侧便于渲染绘本风精灵与平面机关。
 
 ---
 
@@ -20,10 +20,10 @@
 
 | 引擎 | JS / gzip（KiB） | 类型 | 二次元表现与接入成本 |
 | :--- | ---: | :--- | :--- |
-| Three.js 0.187 | 524.0 / 131.1 | @types/three | 样例直接使用 MeshToonMaterial，渲染循环交给桥接层 |
+| Three.js 0.187 | 524.0 / 131.1 | @types/three | 样例直接使用 MeshToonMaterial，原生支持 GLTFLoader，渲染循环交给桥接层 |
 | Babylon.js 9.40 | 1519.6 / 358.4 | 内置 | 可定制着色器，需接入 Engine、场景与相机体系 |
 | PlayCanvas 2.24 | 2056.6 / 532.1 | 内置 | 材质和光照按实体组件组织，适合组件化场景 |
-| Canvas 2D | 0.19 / 0.16 | DOM | 浏览器原生绘制，适合像素图和小地图，碰撞由玩法层处理 |
+| Canvas 2D | 0.19 / 0.16 | DOM | 浏览器原生绘制，适合绘本精灵与离屏相片纹理，碰撞由玩法层处理 |
 | PixiJS 8.23 | 532.1 / 154.8 | 内置 | 精灵和滤镜可复用，接入时由桥接层驱动渲染 |
 | Phaser 3.90 | 1181.6 / 325.2 | 内置 | 适合 Tilemap 与平台跳跃，需协调游戏循环和输入 |
 | Konva 10.14 | 189.2 / 58.6 | 内置 | 图层与矢量交互方便，实际场景需计入额外图层画布 |
@@ -52,22 +52,27 @@
 
 | 目录或入口 | 分工 |
 | :--- | :--- |
-| `src/main.ts` | 注册各世界的异步工厂，统一处理 RAF、键盘、窗口与可见性 |
+| `src/main.ts` | 注册 `reality_3d` 与 `world_2d` 异步工厂（及开发期框架预览入口），统一处理 RAF、键盘、窗口与可见性 |
 | `src/bridge/runtime.ts` | `createStage` 管理画布、切换、视口和资源释放 |
-| `src/world3d/`、`src/world2d/` | 两套独立适配器，按需加载各自的渲染库 |
+| `src/world3d/`、`src/world2d/` | 两套独立适配器，按需加载各自的渲染库与资产 |
 | `src/shared/state/` | 共享状态、事件与无头回归测试（#10） |
-| `src/ui/`、`src/audio/`、`src/levels/` | 界面、音频挂点和关卡数据 |
-| `public/assets/` | 后续模型、贴图与精灵资源 |
+| `src/ui/`、`src/audio/`、`src/levels/` | 共享 HUD、音频空壳挂点和单线关卡数据 |
+| `public/assets/` | 希尔薇娅原创等身与 Q 版 `.glb` 模型、2D 绘本精灵与场景贴图 |
 
-### 接入新世界
+### 接入世界与 `.glb` 资产
 
-1. 在对应模块实现 `Factory<S>`，接收独立的 canvas，返回 `DimensionAdapter<S>` 或其 Promise。DOM 和渲染资源由适配器持有。
-2. 在入口注册工厂，如 `world_2d: async canvas => (await import('./world2d/preview.ts')).mount(canvas)`。后续换用 Phaser 时可直接替换这一项，由工厂管理其内部循环和输入。
+1. 正式主线只注册 `reality_3d`（简化《米塔》风 3D 现实房间）与 `world_2d`（2D 异世界画片）；`DefaultWorld` 中的 `world_3d` 仅保留类型兼容，不破坏已有无头测试。
+2. 在对应模块实现 `Factory<S>`，接收独立的 canvas，返回 `DimensionAdapter<S>` 或其 Promise。DOM 和渲染资源由适配器持有。
 3. `resize({width,height,dpr})` 传入 CSS 尺寸与像素比，`enter(state)` 读取快照，`update({dt,pointer})` 使用秒和归一化坐标。切出用 `exit()` 解除订阅，销毁用 `dispose()` 释放资源。
-4. 两个世界各自维护场景对象，通过共享状态与事件通信。适配器测试与源码放在一起，执行 `npm test` 可在 Node 下验证加载、切换与释放。
+4. 3D 侧通过 Three.js `GLTFLoader` 按需异步加载原创希尔薇娅等身与 Q 版 `.glb`；M1 先用轻量程序化占位体并行推进，切维取消时通过 `AbortSignal` 丢弃晚到的加载结果，不污染当前场景。
 
-## 5. 相纸预览与输入（M1 设计）
+## 5. 双阶段切维、相片预览与输入（M1 设计）
 
-[相纸之间](06-相纸之间-拍立得跨维方案.md)在过缝时会同时看见两个画面。保持一个活动世界和一条更新循环，书房可用离屏 Canvas 2D 纹理展示相邻画片。预览不处理输入或计分。接缝两侧共享同一次姿态采样，控制器负责裁切。整个人通过后再由 `switchTo` 请求 `stage.activate`。
+主线运行时包含**两类切维路径**，均由同一 `createStage` + `DimensionStore` 驱动，始终只维持一个活动世界与一条主循环：
 
-[#15](https://github.com/azwosile/Isekai/issues/15) 负责演出并输出接手姿态，[#16](https://github.com/azwosile/Isekai/issues/16) 负责切换和取消，[#34](https://github.com/azwosile/Isekai/issues/34) 在入口串行组装。当前 `src/main.ts` 的空格切维只用于框架预览。正式场景接收跳跃时应解除该快捷键，避免双重触发。首次跨缝、反向走、缩放窗口和撤销加载均需独立回归。
+1. **开场一次性侧边半身跨缝（`medium: 'photo-seam'`）**：详见 [docs/06](06-相纸之间-拍立得跨维方案.md)。过缝期间书房适配器使用离屏 Canvas 2D 纹理绘制相邻画片预览（预览只绘制，不驱动物理、输入或计分），单一控制器更新横向坐标与两侧裁切，整个人完全过缝后再发起一次 `switchTo('world_2d', 'photo-seam', ...)` 交接画布。
+2. **日常严格定点穿梭（`medium: 'mini-printer'` / `'photo-enter'`）**：
+   - 2D 侧走到小型 3D 打印终端按 `E`，提交 2D 安全点快照并发起 `switchTo('reality_3d', 'mini-printer', ...)`，切回 3D 现实房间由 15–20 cm Q 版手办接管操控；3D 书桌上的 2D 相片同样通过离屏 Canvas 2D 纹理反映最新通路与光照状态。
+   - 3D 侧 Q 版手办走到桌上相片边缘按 `E`，提交 3D 安全点快照并发起 `switchTo('world_2d', 'photo-enter', ...)`，回到 2D 上次安全点继续探险。
+
+[#15](https://github.com/azwosile/Isekai/issues/15) 负责开场自拍连拍与探手演出，[#16](https://github.com/azwosile/Isekai/issues/16) 负责开场跨缝与日常定点穿梭控制器，[#34](https://github.com/azwosile/Isekai/issues/34) 在 `src/main.ts` 串行组装。当前 `src/main.ts` 的空格切维仅用于框架预览，正式玩法接收跳跃时须解除该快捷键绑定，避免双重触发。

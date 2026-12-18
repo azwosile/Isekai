@@ -2,10 +2,11 @@
 
 本仓库为 **Isekai**（HTML5 二次元 3D ↔ 2D 跨次元冒险游戏），由 **5 人小队在 70 小时内** 驱动多款 AI 编码 Agent 并行开发。本文件为所有 Agent 的唯一执行契约；人类治理、看板流转与合并规则见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
 
-## 0. 当前阶段（M0 · 双世界框架验证）
+## 0. 当前阶段（M0 收口 · M1 竖切准备）
 
 - 已选定 **Three.js + Canvas 2D 双画布**，引擎对比和接入方式见 [技术架构](docs/05-HTML5技术架构与多引擎评估.md)。
-- 引擎原型沿用 `spike/<issue>-<slug>` 分支。玩法与美术未定项标注 `TBD` 并关联 [Discussions](https://github.com/azwosile/Isekai/discussions)。
+- 主线已确定为 **2 个核心世界**（简化《米塔》风 3D 现实房间 `reality_3d` + 2D 异世界画片 `world_2d`）、主角 **希尔薇娅（cos 魔法少女）**、**开场保留侧边半身跨缝 + 日常经小型 3D 打印机打出 Q 版手办定点穿梭 + 终局超大 3D 打印机返乡**，详见 [GDD](docs/01-游戏总策划案-GDD.md)。
+- 引擎与画面原型沿用 `spike/<issue>-<slug>` 分支。未定项（如 2D 异世界画片数量与具体地名）标注 `TBD` 并关联 [Discussions](https://github.com/azwosile/Isekai/discussions)。
 
 ## 1. 命令速查
 
@@ -89,7 +90,7 @@
 | :--- | :--- |
 | 里程碑排期、人员分工、砍需求决策 | `docs/00-项目总览与70小时冲刺路线图.md` |
 | 核心玩法循环、剧情主线、MVP 范围变更 | `docs/01-游戏总策划案-GDD.md` |
-| `src/bridge/*`, `src/shared/*`, 跨次元交互规则 | `docs/02-跨次元交互系统设计.md` |
+| `src/bridge/*`, `src/shared/*`, 跨次元交互规则 | `docs/02-跨次元交互系统设计.md`, `docs/06-相纸之间-拍立得跨维方案.md` |
 | `src/world2d/*`, `src/world3d/*`, `src/levels/*`, 探索/战斗/解密 | `docs/03-双世界探索与战斗解密设计.md` |
 | `src/ui/*`, `public/assets/*`, 角色设定、着色器、AudioHook | `docs/04-二次元美术风格与主角设定.md` |
 | `package.json`, `vite.config.*`, 引擎选型、画布架构、目录结构 | `docs/05-HTML5技术架构与多引擎评估.md` |
