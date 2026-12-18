@@ -282,6 +282,39 @@
         font-size: 12.5px;
       }
 
+      .section-heading {
+        margin: 28px 0 14px;
+        padding-top: 18px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .section-heading h2 {
+        margin: 0;
+        font-family: var(--serif);
+        font-weight: 500;
+        font-size: 20px;
+        letter-spacing: 0.06em;
+        color: var(--ink);
+      }
+
+      .section-heading span {
+        font-size: 12.5px;
+        color: var(--ink-muted);
+      }
+
+      .cards-three {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .card[data-demo^='sylvia-full'] .card-media img {
+        object-position: center 20%;
+      }
+
       .card {
         display: flex;
         flex-direction: column;
@@ -569,7 +602,8 @@
           grid-template-columns: 1fr;
         }
         .cards,
-        .cards--foundation {
+        .cards--foundation,
+        .cards-three {
           grid-template-columns: 1fr;
         }
         .companion {
@@ -597,7 +631,9 @@
         </a>
         <nav class="nav-actions" aria-label="快捷入口">
           <a class="pill-link" href="../">返回双画布主框架</a>
-          <a class="pill-link" href="../assets/models/sylvia-q-ep4-web.glb" download>下载 Q 版 GLB（3.89 MB）</a>
+          <a class="pill-link" href="../assets/models/sylvia-q-ep4-web.glb" download>Q 版 GLB（4.08 MB）</a>
+          <a class="pill-link" href="../assets/models/sylvia-full-high.glb" download>等身 GLB 高清（4.79 MB）</a>
+          <a class="pill-link" href="../assets/models/sylvia-full-low.glb" download>等身 GLB 轻量（2.39 MB）</a>
         </nav>
       </header>
 
@@ -606,25 +642,25 @@
           <div class="eyebrow">M1 竖切实机成果 · SHOWCASE HUB</div>
           <h1 id="hub-title">相纸之间 · 可玩实机演示合集</h1>
           <p class="hero-desc">
-            以下五份单页交互包涵盖两份<strong>跨维联调与过渡原型</strong>（<strong>四季回廊 v2 自拍入画与 6 段《汐》跳台</strong>、<strong>相纸升维蓝光云图 2D→3D 打印过渡</strong>），以及三份<strong>基础模块验证</strong>（<strong>2D 异世界风铃连跳</strong>、<strong>3D 午夜公寓与客厅巨型相片桌</strong>、<strong>18.1 cm Q 版希尔薇娅绑骨试装</strong>）。全部为自包含离线 HTML，既可通过 <code>npm run dev</code> 访问
+            以下九份单页交互包涵盖两份<strong>跨维联调与过渡原型</strong>（<strong>四季回廊 v2 自拍入画与 6 段《汐》跳台</strong>、<strong>相纸升维蓝光云图 2D→3D 打印过渡</strong>）、三份<strong>基础模块验证</strong>（<strong>2D 异世界风铃连跳</strong>、<strong>3D 午夜公寓与客厅巨型相片桌</strong>、<strong>18.1 cm Q 版希尔薇娅绑骨试装</strong>）以及四份<strong>EP6 等身希尔薇娅演示</strong>（<strong>角色试光</strong>、<strong>早期公寓试装</strong>、<strong>白潮回廊</strong>、<strong>全屋客厅漫游</strong>）。全部为自包含离线 HTML，既可通过 <code>npm run dev</code> 访问
             <code>/demos/</code>，也可直接双击本地文件打开。
           </p>
         </div>
         <div class="hero-meta" aria-label="阶段指标">
           <div class="meta-cell">
-            <strong>5 份单页包</strong>
+            <strong>9 份单页包</strong>
             <span>零外链离线直开</span>
           </div>
           <div class="meta-cell">
-            <strong>3.89 MB GLB</strong>
-            <span>40 骨骼 · 18 弹簧骨</span>
+            <strong>Q 版 + 等身双档</strong>
+            <span>4.08 / 4.79 / 2.39 MB GLB</span>
           </div>
           <div class="meta-cell">
             <strong>4.4 × 2.05 m</strong>
             <span>客厅巨型相片桌基准</span>
           </div>
           <div class="meta-cell">
-            <strong>30 项单测</strong>
+            <strong>35 项单测</strong>
             <span>状态机、2D 关卡与 3D 模块</span>
           </div>
         </div>
@@ -649,7 +685,7 @@
               />
               <div class="media-badges">
                 <span class="tag"><i class="tag-dot" style="background: #f59bb5"></i>3D ↔ 2D 跨维联调 · v2</span>
-                <span class="size-badge" title="8,318,878 B（约 8.32 MB）">7.93 MiB · 离线包</span>
+                <span class="size-badge" title="8,318,878 B">8.32 MB · 离线包</span>
               </div>
             </div>
             <div class="strip" role="group" aria-label="四季回廊空调跨维演示 v2 画面切换">
@@ -729,7 +765,7 @@
               />
               <div class="media-badges">
                 <span class="tag"><i class="tag-dot" style="background: #6bdcff"></i>2D → 3D 打印过渡</span>
-                <span class="size-badge" title="8,596,691 B（约 8.60 MB）">8.20 MiB · 离线包</span>
+                <span class="size-badge" title="8,596,691 B">8.60 MB · 离线包</span>
               </div>
             </div>
             <div class="strip" role="group" aria-label="相纸升维蓝光打印过渡演示画面切换">
@@ -816,7 +852,7 @@
             />
             <div class="media-badges">
               <span class="tag"><i class="tag-dot" style="background: var(--celadon)"></i>2D 异世界玩法</span>
-              <span class="size-badge">3.61 MB · 离线包</span>
+              <span class="size-badge" title="3,780,884 B">3.78 MB · 离线包</span>
             </div>
           </div>
           <div class="strip" role="group" aria-label="金叶回廊画面切换">
@@ -885,7 +921,7 @@
             />
             <div class="media-badges">
               <span class="tag"><i class="tag-dot" style="background: var(--moon)"></i>3D 现实房间</span>
-              <span class="size-badge">4.77 MB · 离线包</span>
+              <span class="size-badge" title="4,998,545 B">5.00 MB · 离线包</span>
             </div>
           </div>
           <div class="strip" role="group" aria-label="午夜公寓画面切换">
@@ -965,7 +1001,7 @@
             />
             <div class="media-badges">
               <span class="tag"><i class="tag-dot" style="background: var(--gold)"></i>Q 版主角绑骨</span>
-              <span class="size-badge">8.00 MB · 离线包</span>
+              <span class="size-badge" title="8,392,955 B">8.39 MB · 离线包</span>
             </div>
           </div>
           <div class="strip" role="group" aria-label="Q 版希尔薇娅画面切换">
@@ -1018,7 +1054,7 @@
             <div class="card-kicker">05 / GLB 40 骨骼 · 18 弹簧骨 · 4 动作</div>
             <h2>Q 版希尔薇娅 · 18cm 试装</h2>
             <p class="card-summary">
-              轻量化 Web GLB（3.89 MB / 103,529 tris / WebP 贴图）在白潮公寓工作台上的实机检视，含 18.1 cm 桌面手办比例、4 条 glTF 动画与发丝/丝带弹簧物理。
+              轻量化 Web GLB（4.08 MB / 103,529 tris / WebP 贴图）在白潮公寓工作台上的实机检视，含 18.1 cm 桌面手办比例、4 条 glTF 动画与发丝/丝带弹簧物理。
             </p>
             <ul class="controls-list">
               <li><kbd>拖动 / 滚轮</kbd><span>旋转推拉镜头；<kbd>V</kbd> 切机位；<kbd>R</kbd> 复位</span></li>
@@ -1036,6 +1072,242 @@
         </div>
       </main>
 
+      <div class="section-heading">
+        <h2>等身希尔薇娅 EP6 · 角色与场景演示</h2>
+        <span>76 骨骼 · 13 形态键 + 视线控制 · Wave 2.5 s · Meshopt 双档 GLB（4.79 / 2.39 MB）</span>
+      </div>
+
+      <section class="cards" aria-label="等身希尔薇娅 EP6 实机演示列表">
+        <!-- Card 5: EP6 Full-Size Studio -->
+        <article class="card" data-demo="sylvia-full-studio">
+          <div class="card-media">
+            <img
+              id="hero-sylvia-full-studio"
+              src="./thumbs/sylvia-full-studio.jpg"
+              alt="等身希尔薇娅 EP6 角色试光月蓝半身挥手与眨眼"
+              width="640"
+              height="400"
+            />
+            <div class="media-badges">
+              <span class="tag"><i class="tag-dot" style="background: var(--moon)"></i>等身角色 · 试光</span>
+              <span class="size-badge">10.27 MB · 离线包</span>
+            </div>
+          </div>
+          <div class="strip" role="group" aria-label="角色试光画面切换">
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="true"
+              aria-label="月蓝半身挥手"
+              data-target="hero-sylvia-full-studio"
+              data-src="./thumbs/sylvia-full-studio.jpg"
+              data-alt="等身希尔薇娅 EP6 角色试光月蓝半身挥手与眨眼"
+            >
+              <img src="./thumbs/sylvia-full-studio.jpg" alt="" loading="lazy" />
+            </button>
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="false"
+              aria-label="青瓷面部特写"
+              data-target="hero-sylvia-full-studio"
+              data-src="./thumbs/sylvia-full-face.jpg"
+              data-alt="等身希尔薇娅 EP6 面部渐变虹膜与发卡特写"
+            >
+              <img src="./thumbs/sylvia-full-face.jpg" alt="" loading="lazy" />
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="card-kicker">06 / EP6 等身角色试光（双档内嵌）</div>
+            <h2>等身希尔薇娅 · 角色试光</h2>
+            <p class="card-summary">
+              检查正侧面轮廓、13 种表情与五元音口型、视线偏移、挥手动作、四套白潮色板及高清/轻量双档切换（支持 <code>?tier=low|high</code>）。
+            </p>
+            <ul class="controls-list">
+              <li><kbd>拖拽 / 滚轮</kbd><span>旋转与缩放；右键平移镜头</span></li>
+              <li><kbd>面板</kbd><span>切换镜头、表情、视线、口型、色板与画质档位</span></li>
+              <li><kbd>双档</kbd><span>高清 136k 面（4.79 MB） / 轻量 69k 面（2.39 MB）</span></li>
+            </ul>
+            <div class="card-footer">
+              <span class="file-note">./sylvia-full-studio.html</span>
+              <a class="btn-enter" href="./sylvia-full-studio.html">直接进入演示 →</a>
+            </div>
+          </div>
+        </article>
+
+        <!-- Card 6: EP6 Full-Size Room -->
+        <article class="card" data-demo="sylvia-full-room">
+          <div class="card-media">
+            <img
+              id="hero-sylvia-full-room"
+              src="./thumbs/sylvia-full-lifesize.jpg"
+              alt="等身希尔薇娅 EP6 1.72m 站立于早期白潮单身公寓"
+              width="640"
+              height="440"
+            />
+            <div class="media-badges">
+              <span class="tag"><i class="tag-dot" style="background: var(--gold)"></i>等身角色 · 早期公寓</span>
+              <span class="size-badge">14.66 MB · 离线包</span>
+            </div>
+          </div>
+          <div class="strip" role="group" aria-label="等身公寓试装画面切换">
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="true"
+              aria-label="房间 1.72 m 等身"
+              data-target="hero-sylvia-full-room"
+              data-src="./thumbs/sylvia-full-lifesize.jpg"
+              data-alt="等身希尔薇娅 EP6 1.72m 站立于早期白潮单身公寓"
+            >
+              <img src="./thumbs/sylvia-full-lifesize.jpg" alt="" loading="lazy" />
+            </button>
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="false"
+              aria-label="桌面 18.1 cm 尺度"
+              data-target="hero-sylvia-full-room"
+              data-src="./thumbs/sylvia-full-desk.jpg"
+              data-alt="等身希尔薇娅 EP6 缩至 18.1cm 置于早期书桌"
+            >
+              <img src="./thumbs/sylvia-full-desk.jpg" alt="" loading="lazy" />
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="card-kicker">07 / EP6 公寓试装（早期卧室/书桌快照）</div>
+            <h2>等身希尔薇娅 · 早期公寓试装</h2>
+            <p class="card-summary">
+              默认桌面 18.1 cm，可一键切至 1.72 m 房间等身比例验证室内光照。<strong>注：内嵌早期卧室/书桌快照，不含 04 号演示扩建的客厅巨型相片桌（完整客厅漫游请见下方 09 号演示）。</strong>
+            </p>
+            <ul class="controls-list">
+              <li><kbd>T</kbd><span>切换桌面 18.1 cm 与房间 1.72 m 等身比例</span></li>
+              <li><kbd>V / R</kbd><span>切换全身 / 面部 / 背面 / 工作台 / 全景机位</span></li>
+              <li><kbd>E / 1–4</kbd><span>挥手动作；切换四套配光；<kbd>H</kbd> 净屏</span></li>
+            </ul>
+            <div class="card-footer">
+              <span class="file-note">./sylvia-full-room.html</span>
+              <a class="btn-enter" href="./sylvia-full-room.html">直接进入演示 →</a>
+            </div>
+          </div>
+        </article>
+
+        <!-- Card 7: EP6 Full-Size WhiteTide -->
+        <article class="card" data-demo="sylvia-full-whitetide">
+          <div class="card-media">
+            <img
+              id="hero-sylvia-full-whitetide"
+              src="./thumbs/sylvia-full-tide.jpg"
+              alt="等身希尔薇娅 EP6 在青瓷白潮回廊实时行走演示"
+              width="640"
+              height="400"
+            />
+            <div class="media-badges">
+              <span class="tag"><i class="tag-dot" style="background: var(--celadon)"></i>等身角色 · 白潮回廊</span>
+              <span class="size-badge">10.33 MB · 离线包</span>
+            </div>
+          </div>
+          <div class="strip" role="group" aria-label="白潮回廊画面切换">
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="true"
+              aria-label="青瓷日景"
+              data-target="hero-sylvia-full-whitetide"
+              data-src="./thumbs/sylvia-full-tide.jpg"
+              data-alt="等身希尔薇娅 EP6 在青瓷白潮回廊实时行走演示"
+            >
+              <img src="./thumbs/sylvia-full-tide.jpg" alt="" loading="lazy" />
+            </button>
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="false"
+              aria-label="月蓝夜景"
+              data-target="hero-sylvia-full-whitetide"
+              data-src="./thumbs/sylvia-full-tide-moon.jpg"
+              data-alt="等身希尔薇娅 EP6 在月蓝白潮回廊夜景"
+            >
+              <img src="./thumbs/sylvia-full-tide-moon.jpg" alt="" loading="lazy" />
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="card-kicker">08 / EP6 白潮海滨回廊（实时行走与发带摆动）</div>
+            <h2>等身希尔薇娅 · 白潮回廊</h2>
+            <p class="card-summary">
+              独立美术参考场景中的实机试跑：程序化步态、裙摆联动、18 根后发与飘带阻尼摆动及共享阴影矩阵（关联 <code>docs/08</code>）。
+            </p>
+            <ul class="controls-list">
+              <li><kbd>WASD</kbd><span>行走移动；拖动转镜，滚轮缩放</span></li>
+              <li><kbd>V / E</kbd><span>切换镜头视角；触发挥手与眨眼</span></li>
+              <li><kbd>1–4 / H</kbd><span>青瓷 / 琥珀 / 月蓝 / 蔷薇四色板；净屏</span></li>
+            </ul>
+            <div class="card-footer">
+              <span class="file-note">./sylvia-full-whitetide.html</span>
+              <a class="btn-enter" href="./sylvia-full-whitetide.html">直接进入演示 →</a>
+            </div>
+          </div>
+        </article>
+
+        <!-- Card 9: EP6 Full-Size Living Room Roam -->
+        <article class="card" data-demo="sylvia-full-living-roam">
+          <div class="card-media">
+            <img
+              id="hero-sylvia-full-living-roam"
+              src="./thumbs/sylvia-full-living-roam.jpg"
+              alt="等身希尔薇娅 EP6 1.72m 在月蓝扩建客厅与巨型相片桌旁漫游"
+              width="640"
+              height="360"
+            />
+            <div class="media-badges">
+              <span class="tag"><i class="tag-dot" style="background: #f59bb5"></i>等身角色 · 全屋客厅漫游</span>
+              <span class="size-badge" title="11,685,567 B">11.69 MB · 离线包</span>
+            </div>
+          </div>
+          <div class="strip" role="group" aria-label="全屋客厅漫游画面切换">
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="true"
+              aria-label="1.72 m 全屋客厅漫游"
+              data-target="hero-sylvia-full-living-roam"
+              data-src="./thumbs/sylvia-full-living-roam.jpg"
+              data-alt="等身希尔薇娅 EP6 1.72m 在月蓝扩建客厅与巨型相片桌旁漫游"
+            >
+              <img src="./thumbs/sylvia-full-living-roam.jpg" alt="" loading="lazy" />
+            </button>
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="false"
+              aria-label="18.1 cm 巨桌微缩漫游"
+              data-target="hero-sylvia-full-living-roam"
+              data-src="./thumbs/sylvia-full-living-roam-desk.jpg"
+              data-alt="等身希尔薇娅 EP6 切至 18.1cm 站立于巨型相片桌迷你打印机旁"
+            >
+              <img src="./thumbs/sylvia-full-living-roam-desk.jpg" alt="" loading="lazy" />
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="card-kicker">09 / EP6 全屋扩建客厅 + 巨型相片桌（独立打包产物）</div>
+            <h2>等身希尔薇娅 · 全屋客厅漫游</h2>
+            <p class="card-summary">
+              EP6 等身模型接入完整扩建客厅与 4.4 × 2.05 m 巨型相片桌（区别于 07 号早期卧室快照）：支持全屋行走/寻路、<code>1.72 m ↔ 18.1 cm</code> 巨桌切换、64 相片检视与双档显存释放。<em>当前为独立打包产物，待后续抽离构建源码至 <code>experiments/</code>。</em>
+            </p>
+            <ul class="controls-list">
+              <li><kbd>WASD / 点击</kbd><span>全屋行走（<kbd>Shift</kbd> 加速）或点地/点桌自动寻路</span></li>
+              <li><kbd>T / E / B</kbd><span>切 1.72 m 等身 ↔ 18.1 cm 巨桌；挥手；切换表情</span></li>
+              <li><kbd>F / V / 1–4</kbd><span>检视 64 张相片（<kbd>← →</kbd>）；6 组机位；四色板与光源</span></li>
+              <li><kbd>L / G / P / H</kbd><span>AO 画质 / 懒加载切 69k·136k 档 / FPS 监控 / 净屏</span></li>
+            </ul>
+            <div class="card-footer">
+              <span class="file-note">./sylvia-full-living-roam.html</span>
+              <a class="btn-enter" href="./sylvia-full-living-roam.html">直接进入演示 →</a>
+            </div>
+          </div>
+        </article>
+      </section>
+
       <section class="companion" aria-label="配套框架与归档说明">
         <div class="note-box">
           <h3>
@@ -1049,11 +1321,11 @@
 
         <div class="note-box">
           <h3>
-            <span>Web 级 Q 版模型资产</span>
-            <a class="inline-link" href="../assets/models/sylvia-q-ep4-web.glb" download>GLB 原文件</a>
+            <span>Web 级角色模型资产（Q 版 + 等身）</span>
+            <a class="inline-link" href="../assets/models/README.md">规格与接入</a>
           </h3>
           <p>
-            <code>public/assets/models/sylvia-q-ep4-web.glb</code>（3.89 MB，WebP 内嵌贴图，零外部依赖），可配合 <code>src/world3d/tabletop-anchors.ts</code> 挂入巨型相片桌。
+            Q 版 <code>sylvia-q-ep4-web.glb</code>（4.08 MB，WebP 免解码器）与等身 EP6 双档 <code>sylvia-full-high/low.glb</code>（4.79 / 2.39 MB，Meshopt 压缩，经 <code>src/world3d/sylvia-full.ts</code> 加载白潮 sRGB NPR 着色器）。
           </p>
         </div>
 
