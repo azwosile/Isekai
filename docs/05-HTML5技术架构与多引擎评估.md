@@ -61,7 +61,7 @@
 
 ### 接入世界与 `.glb` 资产
 
-1. 正式主线只注册 `reality_3d`（简化《米塔》风 3D 现实房间）与 `world_2d`（2D 异世界画片）；`DefaultWorld` 中的 `world_3d` 仅保留类型兼容，不破坏已有无头测试。
+1. 正式主线只注册 `reality_3d`（午夜公寓与客厅巨型相片桌，开场第一人称 / 打印后第三人称 Q 版两阶段合一）与 `world_2d`（2D 异世界画片）；`DefaultWorld` 中的 `world_3d` 仅保留类型兼容，不破坏已有无头测试。
 2. 在对应模块实现 `Factory<S>`，接收独立的 canvas，返回 `DimensionAdapter<S>` 或其 Promise。DOM 和渲染资源由适配器持有。
 3. `resize({width,height,dpr})` 传入 CSS 尺寸与像素比，`enter(state)` 读取快照，`update({dt,pointer})` 使用秒和归一化坐标。切出用 `exit()` 解除订阅，销毁用 `dispose()` 释放资源。
 4. 3D 侧通过 Three.js `GLTFLoader` 按需异步加载原创希尔薇娅等身与 Q 版 `.glb`；M1 先用轻量程序化占位体并行推进，切维取消时通过 `AbortSignal` 丢弃晚到的加载结果，不污染当前场景。
@@ -70,9 +70,9 @@
 
 主线运行时包含**两类切维路径**，均由同一 `createStage` + `DimensionStore` 驱动，始终只维持一个活动世界与一条主循环：
 
-1. **开场一次性侧边半身跨缝（`medium: 'photo-seam'`）**：详见 [docs/06](06-相纸之间-拍立得跨维方案.md)。过缝期间书房适配器使用离屏 Canvas 2D 纹理绘制相邻画片预览（预览只绘制，不驱动物理、输入或计分），单一控制器更新横向坐标与两侧裁切，整个人完全过缝后再发起一次 `switchTo('world_2d', 'photo-seam', ...)` 交接画布。
+1. **开场一次性侧边半身跨缝（`medium: 'photo-seam'`）**：详见 [docs/06](06-相纸之间-拍立得跨维方案.md)。过缝期间 `reality_3d` 房间适配器使用离屏 Canvas 2D 纹理绘制相邻画片预览（预览只绘制，不驱动物理、输入或计分），单一控制器更新横向坐标与两侧裁切，整个人完全过缝后再发起一次 `switchTo('world_2d', 'photo-seam', ...)` 交接画布。
 2. **日常严格定点穿梭（`medium: 'mini-printer'` / `'photo-enter'`）**：
-   - 2D 侧走到小型 3D 打印终端按 `E`，提交 2D 安全点快照并发起 `switchTo('reality_3d', 'mini-printer', ...)`，切回 3D 现实房间由 15–20 cm Q 版手办接管操控；3D 书桌上的 2D 相片同样通过离屏 Canvas 2D 纹理反映最新通路与光照状态。
-   - 3D 侧 Q 版手办走到桌上相片边缘按 `E`，提交 3D 安全点快照并发起 `switchTo('world_2d', 'photo-enter', ...)`，回到 2D 上次安全点继续探险。
+   - 2D 侧走到小型 3D 打印终端按 `E`，提交 2D 安全点快照并发起 `switchTo('reality_3d', 'mini-printer', ...)`，切回 3D 客厅巨型相片桌由第三人称 15–20 cm Q 版手办接管操控；桌上的 2D 相片同样通过离屏 Canvas 2D 纹理反映最新通路与光照状态。
+   - 3D 侧 Q 版手办走到巨型相片桌的相片边缘按 `E`，提交 3D 安全点快照并发起 `switchTo('world_2d', 'photo-enter', ...)`，回到 2D 上次安全点继续探险。
 
 [#15](https://github.com/azwosile/Isekai/issues/15) 负责开场自拍连拍与探手演出，[#16](https://github.com/azwosile/Isekai/issues/16) 负责开场跨缝与日常定点穿梭控制器，[#34](https://github.com/azwosile/Isekai/issues/34) 在 `src/main.ts` 串行组装。当前 `src/main.ts` 的空格切维仅用于框架预览，正式玩法接收跳跃时须解除该快捷键绑定，避免双重触发。
