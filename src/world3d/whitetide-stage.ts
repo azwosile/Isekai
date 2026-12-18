@@ -1,0 +1,2657 @@
+import * as T from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import type { DimensionAdapter, Frame, Viewport } from '../bridge/runtime.ts'
+import type { DimensionState, PlayerSnapshot } from '../shared/state/types.ts'
+import {
+  consumePendingPrintFx,
+  readIntegrationSnapshot,
+  recordAcSnapped,
+  recordAvatarMode,
+  recordEp6Tier,
+  recordRemotePicked,
+  recordSelfieCompleted,
+  type AvatarMode,
+  type GpuQualityTier,
+  type MainStore,
+  type MainWorld,
+} from '../bridge/integration.ts'
+import type { SoundKit } from '../shared/audio/sound-kit.ts'
+import { SEASON_META, type SeasonId } from '../world2d/season-course.ts'
+import { TABLETOP_ANCHORS, TABLETOP_BOUNDS } from './tabletop-anchors.ts'
+import {
+  BlueCloudPrintFX,
+  createPrintUniforms,
+  makePrintableSylviaNPRMaterial,
+} from './print-fx.ts'
+import type { SylviaFullTier } from './sylvia-full.ts'
+import {
+  EP6_EXPRESSION_PRESETS,
+  createEp6RoamingActor,
+  type Ep6RoamingActor,
+} from './ep6-actor.ts'
+import {
+  QUALITY_LABELS,
+  QUALITY_MAX_DPR,
+  QUALITY_PIXEL_BUDGETS,
+  createGpuAoPass,
+  detectHardwareGpu,
+  type GpuAoPass,
+  type GpuHardwareInfo,
+} from './gpu-ao.ts'
+import {
+  BRASS,
+  GUIDE,
+  LIP,
+  TEAL,
+  lighting,
+  type RoomPalettes,
+} from '../../experiments/modern-room/roomLight.ts'
+import { common as roomSunCommon } from '../../experiments/modern-room/roomSun.ts'
+import { room } from '../../experiments/modern-room/apartment.ts'
+import { livingRoom } from '../../experiments/modern-room/living-room.ts'
+import { returnWall } from '../../experiments/modern-room/walk-decor.ts'
+import { Builder } from '../../experiments/modern-room/forms.ts'
+import { ground as roomGround, slide as roomSlide } from '../../experiments/modern-room/walk-space.ts'
+import { livingSolids, type Block } from '../../experiments/modern-room/living-solids.ts'
+
+export type AnimName = 'Idle' | 'Walk' | 'Jump' | 'Interact'
+export type InteractTarget = 'ac' | 'polaroid' | 'selfie' | null
+export type SnapPhase =
+  | 'idle'
+  | 'viewfinder'
+  | 'flash'
+  | 'flying'
+  | 'merged'
+  | 'selfie-viewfinder'
+  | 'selfie-flash'
+  | 'selfie-eject'
+  | 'selfie-seam'
+  | 'selfie-dive'
+
+export interface TabletopPrompt {
+  readonly kind: Exclude<InteractTarget, null>
+  readonly key: string
+  readonly text: string
+}
+
+export interface GpuPerfSnapshot {
+  readonly rendererRaw: string
+  readonly rendererShort: string
+  readonly vendorRaw: string
+  readonly isSoftware: boolean
+  readonly quality: GpuQualityTier
+  readonly qualityLabel: string
+  readonly aoTaps: 0 | 12 | 24
+  readonly msaaSamples: number
+  readonly fps: number
+  readonly frameMs: number
+  readonly drawCalls: number
+  readonly triangles: number
+  readonly dpr: number
+  readonly shadowPasses: number
+}
+
+export interface WhiteTideRuntimeInfo {
+  readonly ready: boolean
+  readonly loadMs: number
+  readonly avatarMode: AvatarMode
+  readonly paletteIdx: number
+  readonly paletteName: string
+  readonly glbLoaded: boolean
+  readonly boneCount: number
+  readonly springBoneCount: number
+  readonly activeAnim: AnimName
+  readonly position: readonly [number, number, number]
+  readonly yaw: number
+  readonly acAcquired: boolean
+  readonly acSnapped: boolean
+  readonly selfieCompleted: boolean
+  readonly snapActive: boolean
+  readonly selfieActive: boolean
+  readonly printFxActive: boolean
+  readonly printProgress: number
+  readonly printPhaseLabel: string
+  readonly nearbyTarget: InteractTarget
+  readonly ep6Loaded: boolean
+  readonly ep6Tier: SylviaFullTier
+  readonly ep6Loading: boolean
+  readonly ep6Waving: boolean
+  readonly ep6ExpressionId: string
+  readonly ep6ExpressionLabel: string
+  readonly ep6Pos: readonly [number, number, number]
+  readonly ep6DisposeCount: number
+  readonly gpu: GpuPerfSnapshot
+}
+
+export interface WhiteTideStageOptions {
+  readonly store: MainStore
+  readonly sfx: SoundKit
+  readonly source2DCanvas: HTMLCanvasElement
+  readonly onRefresh2DPhoto: (dt: number, showAnchor: boolean) => boolean
+  readonly onRequestEnter2D: (snapshot: PlayerSnapshot) => void
+  readonly onPromptChange: (prompt: TabletopPrompt | null) => void
+  readonly onSnapPhase: (phase: SnapPhase, progress: number) => void
+  readonly onPrintStatusChange: (status: { active: boolean; progress: number; label: string }) => void
+  readonly onPerfUpdate?: (perf: GpuPerfSnapshot, info: WhiteTideRuntimeInfo) => void
+}
+
+export interface WhiteTideStageAdapter extends DimensionAdapter<DimensionState<MainWorld>> {
+  readonly ready: Promise<void>
+  readonly getRuntimeInfo: () => WhiteTideRuntimeInfo
+  readonly setAvatarMode: (mode: AvatarMode) => Promise<boolean>
+  readonly toggleAvatarMode: () => Promise<boolean>
+  readonly toggleEp6Wave: () => boolean
+  readonly cycleEp6Expression: () => string | null
+  readonly switchEp6Tier: (nextTier?: SylviaFullTier) => Promise<SylviaFullTier | null>
+  readonly cycleQuality: () => GpuQualityTier
+  readonly setQuality: (q: GpuQualityTier) => GpuQualityTier
+  readonly cyclePalette: () => number
+  readonly triggerInteraction: (target?: Exclude<InteractTarget, null>) => boolean
+  readonly isTransitionBusy: () => boolean
+  readonly mark2DDirty: () => void
+  readonly resetLocal: () => void
+}
+
+const PI = Math.PI
+const { sin, cos, abs, hypot, min, max, atan2 } = Math
+const clamp = T.MathUtils.clamp
+const lerp = T.MathUtils.lerp
+const smooth = (e0: number, e1: number, x: number): number => {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1)
+  return t * t * (3 - 2 * t)
+}
+
+const FIGURINE_SCALE = 0.1223
+const SURFACE_Y = TABLETOP_BOUNDS.surfaceY // 0.827 m
+const PALETTE_NAMES: readonly [string, string, string, string] = ['青瓷', '琥珀', '月蓝', '蔷薇']
+
+const HERO_PHOTO_ANCHOR = { x: 0.18, y: SURFACE_Y + 0.032, z: 7.46, w: 0.88, d: 0.54 } as const
+const SELFIE_PRINT_REST = {
+  x: HERO_PHOTO_ANCHOR.x - (HERO_PHOTO_ANCHOR.w + 0.09) * 0.5 - 0.165,
+  y: HERO_PHOTO_ANCHOR.y + 0.002,
+  z: HERO_PHOTO_ANCHOR.z + 0.028,
+} as const
+const AC_REMOTE_ANCHOR = { x: 1.08, y: SURFACE_Y, z: 7.3, radius: 0.13 } as const
+const WALL_AC_ANCHOR = { x: 0.22, y: 2.53, z: 4.24 } as const
+const POLAROID_ANCHOR = TABLETOP_ANCHORS.polaroidCamera
+const SELFIE_SPOT_ANCHOR = { x: 1.54, y: SURFACE_Y, z: 6.72, radius: 0.22 } as const
+const SYLVIA_INITIAL = { x: 0.84, y: SURFACE_Y, z: 7.56, yaw: 0.65 } as const
+const EP6_INITIAL = { x: 0.72, z: 5.55, yaw: 1.92, camYaw: 1.8, camPitch: 0.13, dist: 2.85 } as const
+
+const PROP_COLLIDERS: readonly (readonly [number, number, number])[] = [
+  [TABLETOP_ANCHORS.miniPrinter.base.x, TABLETOP_ANCHORS.miniPrinter.base.z, 0.23],
+  [TABLETOP_ANCHORS.adjustableLamp.base.x, TABLETOP_ANCHORS.adjustableLamp.base.z, 0.17],
+  [POLAROID_ANCHOR.x, POLAROID_ANCHOR.z, 0.18],
+  [AC_REMOTE_ANCHOR.x, AC_REMOTE_ANCHOR.z, 0.11],
+]
+
+const SPRING_DEFS: readonly (readonly [string, number, number, number])[] = [
+  ['Hair1_L', 26, 6.8, 0.55],
+  ['Hair2_L', 22, 6.0, 0.85],
+  ['Hair3_L', 18, 5.4, 1.15],
+  ['Hair1_C', 26, 6.8, 0.5],
+  ['Hair2_C', 22, 6.0, 0.8],
+  ['Hair3_C', 18, 5.4, 1.1],
+  ['Hair1_R', 26, 6.8, 0.55],
+  ['Hair2_R', 22, 6.0, 0.85],
+  ['Hair3_R', 18, 5.4, 1.15],
+  ['Curl1', 32, 5.8, 0.7],
+  ['Curl2', 26, 5.2, 1.05],
+  ['Curl3', 21, 4.8, 1.35],
+  ['Ribbon1_L', 24, 6.4, 0.65],
+  ['Ribbon2_L', 20, 5.8, 0.95],
+  ['Ribbon3_L', 17, 5.2, 1.2],
+  ['Ribbon1_R', 24, 6.4, 0.65],
+  ['Ribbon2_R', 20, 5.8, 0.95],
+  ['Ribbon3_R', 17, 5.2, 1.2],
+]
+
+const CAMERA_SOLIDS: readonly Block[] = [
+  [-4, -3.31, -3, 4.02, 3.2],
+  [-3.42, 3.5, -3, -2.48, 3.2],
+  [3.31, 3.57, -2.7, -0.769, 3.1],
+  [3.31, 3.57, 0.535, 4.05, 3.1],
+  [3.3, 3.6, -0.81, 0.59, 3.1, 2.186],
+  [3.49, 6, 0.78, 4.1, 3.1],
+  [3.5, 6, -3, -1.62, 3.1],
+  [5.68, 6, -1.8, 1, 3.1],
+  [-3.18, -0.925, -1.98, -0.82, 1.52],
+  [-3.36, -1.86, 3.322, 4, 2.58],
+  ...livingSolids,
+]
+
+function wrapAngle(a: number): number {
+  let r = a
+  while (r > PI) r -= PI * 2
+  while (r < -PI) r += PI * 2
+  return r
+}
+
+function clampCameraRay(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  maxDist: number,
+  pad: number,
+): number {
+  let best = maxDist
+  for (let i = 0; i < CAMERA_SOLIDS.length; i++) {
+    const b = CAMERA_SOLIDS[i]!
+    const minX = b[0] - pad
+    const maxX = b[1] + pad
+    const minZ = b[2] - pad
+    const maxZ = b[3] + pad
+    const maxY = b[4] + pad
+    const minY = (b[5] ?? -0.5) - pad
+    let tMin = 0
+    let tMax = best
+    if (abs(dx) < 1e-6) {
+      if (ox < minX || ox > maxX) continue
+    } else {
+      const inv = 1 / dx
+      let t1 = (minX - ox) * inv
+      let t2 = (maxX - ox) * inv
+      if (t1 > t2) [t1, t2] = [t2, t1]
+      if (t1 > tMin) tMin = t1
+      if (t2 < tMax) tMax = t2
+      if (tMin > tMax) continue
+    }
+    if (abs(dy) < 1e-6) {
+      if (oy < minY || oy > maxY) continue
+    } else {
+      const inv = 1 / dy
+      let t1 = (minY - oy) * inv
+      let t2 = (maxY - oy) * inv
+      if (t1 > t2) [t1, t2] = [t2, t1]
+      if (t1 > tMin) tMin = t1
+      if (t2 < tMax) tMax = t2
+      if (tMin > tMax) continue
+    }
+    if (abs(dz) < 1e-6) {
+      if (oz < minZ || oz > maxZ) continue
+    } else {
+      const inv = 1 / dz
+      let t1 = (minZ - oz) * inv
+      let t2 = (maxZ - oz) * inv
+      if (t1 > t2) [t1, t2] = [t2, t1]
+      if (t1 > tMin) tMin = t1
+      if (t2 < tMax) tMax = t2
+      if (tMin > tMax) continue
+    }
+    if (tMin > 0.02 && tMin < best) best = tMin
+  }
+  return best
+}
+
+function makeMiniBedroomShot(a: string, b: string, c: string): string {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100">` +
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${a}"/>` +
+    `<stop offset="100%" stop-color="${b}"/></linearGradient></defs>` +
+    `<rect width="160" height="100" fill="url(#g)"/>` +
+    `<path d="M0 68 Q45 50 90 64 T160 58 L160 100 L0 100 Z" fill="${c}" opacity=".85"/>` +
+    `<circle cx="118" cy="28" r="11" fill="#fff7dc" opacity=".82"/></svg>`
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+const BEDROOM_MINI_SHOTS: readonly string[] = [
+  makeMiniBedroomShot('#8fd1c8', '#efe6d0', '#386362'),
+  makeMiniBedroomShot('#f5c67a', '#e89364', '#4e5d64'),
+  makeMiniBedroomShot('#263d73', '#6b85be', '#1b2b52'),
+  makeMiniBedroomShot('#5a4e88', '#c693b3', '#2e335c'),
+]
+
+function makeUnlitDisplayMat(map: T.Texture, opacity = 1, transparent = false): T.ShaderMaterial {
+  map.colorSpace = T.NoColorSpace
+  return new T.ShaderMaterial({
+    transparent,
+    depthWrite: !transparent,
+    side: T.DoubleSide,
+    uniforms: { map: { value: map }, opacity: { value: opacity } },
+    vertexShader:
+      'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader:
+      'uniform sampler2D map; uniform float opacity; varying vec2 vUv; void main(){ vec4 t = texture2D(map, vUv); gl_FragColor = vec4(t.rgb, t.a * opacity); }',
+  })
+}
+
+function makeCanvasTexture(
+  w: number,
+  h: number,
+  paint: (g: CanvasRenderingContext2D, w: number, h: number) => void,
+): T.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  paint(c.getContext('2d')!, w, h)
+  const tex = new T.CanvasTexture(c)
+  tex.colorSpace = T.NoColorSpace
+  tex.minFilter = T.LinearFilter
+  tex.magFilter = T.LinearFilter
+  return tex
+}
+
+function disposeObjectTree(root: T.Object3D, seen = new Set<object>()): void {
+  const disposeOnce = (res: unknown): void => {
+    if (!res || typeof res !== 'object' || seen.has(res)) return
+    seen.add(res)
+    if ('dispose' in res && typeof (res as { dispose: unknown }).dispose === 'function') {
+      ;(res as { dispose: () => void }).dispose()
+    }
+  }
+  root.traverse((o) => {
+    if (o instanceof T.SkinnedMesh && o.skeleton) {
+      disposeOnce(o.skeleton)
+    }
+    if (o instanceof T.Mesh || o instanceof T.Points || o instanceof T.Line) {
+      disposeOnce(o.geometry)
+      const mats = Array.isArray(o.material) ? o.material : [o.material]
+      for (const mat of mats) {
+        if (!mat) continue
+        if (mat instanceof T.ShaderMaterial) {
+          for (const u of Object.values(mat.uniforms)) {
+            if (u && u.value instanceof T.Texture) disposeOnce(u.value)
+          }
+        } else {
+          for (const val of Object.values(mat as unknown as Record<string, unknown>)) {
+            if (val instanceof T.Texture) disposeOnce(val)
+          }
+        }
+        disposeOnce(mat)
+      }
+    }
+  })
+}
+
+function drawACPolaroidPrint(g: CanvasRenderingContext2D, w: number, h: number, develop: number): void {
+  g.fillStyle = '#fcf7eb'
+  g.fillRect(0, 0, w, h)
+  const px = 22
+  const py = 20
+  const pw = w - 44
+  const ph = h - 78
+  const sky = g.createLinearGradient(px, py, px, py + ph)
+  sky.addColorStop(0, '#325a94')
+  sky.addColorStop(0.55, '#77a4d6')
+  sky.addColorStop(1, '#d8ecfa')
+  g.fillStyle = sky
+  g.fillRect(px, py, pw, ph)
+  g.fillStyle = '#f8f9fc'
+  g.beginPath()
+  g.roundRect(px + 28, py + 44, pw - 56, 74, 14)
+  g.fill()
+  g.strokeStyle = '#c8d7e6'
+  g.lineWidth = 3
+  g.stroke()
+  g.fillStyle = '#25394f'
+  g.fillRect(px + 42, py + 94, pw - 84, 12)
+  g.fillStyle = '#6ce2ff'
+  g.font = 'bold 18px Georgia,sans-serif'
+  g.fillText('24°C', px + pw - 92, py + 76)
+  const cols = ['#ffa6c5', '#ffd86b', '#f2a44c', '#9ee6ff']
+  for (let i = 0; i < 4; i++) {
+    g.strokeStyle = cols[i]!
+    g.lineWidth = 5
+    g.beginPath()
+    const sx = px + 56 + i * 44
+    g.moveTo(sx, py + 114)
+    g.quadraticCurveTo(sx + 16, py + 148, sx - 10, py + 178)
+    g.stroke()
+  }
+  if (develop < 1) {
+    g.fillStyle = `rgba(28, 48, 62, ${(1 - develop) * 0.85})`
+    g.fillRect(px, py, pw, ph)
+  }
+  g.fillStyle = '#334c5e'
+  g.font = 'bold 21px "Microsoft YaHei",sans-serif'
+  g.textAlign = 'center'
+  g.fillText('四季空调 · 已拍入', w * 0.5, h - 22)
+  g.textAlign = 'left'
+}
+
+function drawSelfiePolaroidCanvas(
+  g: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  capturedCanvas: HTMLCanvasElement | null,
+  emptyAfterExit: boolean,
+  develop: number,
+): void {
+  g.fillStyle = '#fdf8ed'
+  g.fillRect(0, 0, w, h)
+  g.strokeStyle = '#d9ccb4'
+  g.lineWidth = 3
+  g.strokeRect(1.5, 1.5, w - 3, h - 3)
+  const px = 20
+  const py = 20
+  const pw = w - 40
+  const ph = h - 78
+
+  if (emptyAfterExit) {
+    const bg = g.createLinearGradient(px, py, px, py + ph)
+    bg.addColorStop(0, '#364d75')
+    bg.addColorStop(0.55, '#596d8c')
+    bg.addColorStop(1, '#9c7d62')
+    g.fillStyle = bg
+    g.fillRect(px, py, pw, ph)
+    g.strokeStyle = 'rgba(255, 232, 162, 0.55)'
+    g.lineWidth = 2.5
+    g.setLineDash([7, 7])
+    g.beginPath()
+    g.moveTo(px + pw * 0.45, py + ph * 0.68)
+    g.quadraticCurveTo(px + pw * 0.72, py + ph * 0.58, px + pw - 6, py + ph * 0.54)
+    g.stroke()
+    g.setLineDash([])
+    g.fillStyle = 'rgba(255, 248, 224, 0.82)'
+    g.font = '600 17px "Microsoft YaHei",sans-serif'
+    g.textAlign = 'center'
+    g.fillText('空相纸 · 已跨入画中', px + pw * 0.5, py + ph * 0.45)
+  } else if (capturedCanvas) {
+    const cw = capturedCanvas.width
+    const ch = capturedCanvas.height
+    const cropSize = min(cw, ch) * 0.86
+    const sx = (cw - cropSize) * 0.5
+    const sy = (ch - cropSize) * 0.48
+    g.drawImage(capturedCanvas, sx, sy, cropSize, cropSize, px, py, pw, ph)
+  } else {
+    const bg = g.createLinearGradient(px, py, px, py + ph)
+    bg.addColorStop(0, '#3d5886')
+    bg.addColorStop(1, '#9b7b5f')
+    g.fillStyle = bg
+    g.fillRect(px, py, pw, ph)
+  }
+
+  if (develop < 1 && !emptyAfterExit) {
+    g.fillStyle = `rgba(26, 44, 58, ${(1 - develop) * 0.75})`
+    g.fillRect(px, py, pw, ph)
+  }
+
+  g.strokeStyle = 'rgba(28, 42, 56, 0.25)'
+  g.lineWidth = 2
+  g.strokeRect(px, py, pw, ph)
+  g.fillStyle = '#2d4558'
+  g.font = 'bold 21px "Songti SC","Microsoft YaHei",serif'
+  g.textAlign = 'left'
+  g.fillText('01', px + 4, h - 22)
+  g.font = '600 18px "Microsoft YaHei",sans-serif'
+  g.textAlign = 'right'
+  g.fillStyle = emptyAfterExit ? '#786c5a' : '#1d6b80'
+  g.fillText(emptyAfterExit ? '已入画片' : '自拍入画', w - px - 4, h - 23)
+  g.textAlign = 'left'
+}
+
+function resolvePrintPhaseLabel(p: number): string {
+  if (p < 0.22) return '相片拉远 · 蓝光点云升起'
+  if (p < 0.45) return '逐层实化 · 鞋靴与脚踝'
+  if (p < 0.68) return '逐层实化 · 百褶裙摆'
+  if (p < 0.88) return '逐层实化 · 银发与面容'
+  if (p < 0.995) return '呆毛收敛 · 星芒定型'
+  return '成型完成 · 3D 自由移动'
+}
+
+export function mountWhiteTideStage(
+  canvas: HTMLCanvasElement,
+  options: WhiteTideStageOptions,
+): WhiteTideStageAdapter {
+  const {
+    store,
+    sfx,
+    source2DCanvas,
+    onRefresh2DPhoto,
+    onRequestEnter2D,
+    onPromptChange,
+    onSnapPhase,
+    onPrintStatusChange,
+    onPerfUpdate,
+  } = options
+
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: false,
+    powerPreference: 'high-performance',
+    preserveDrawingBuffer: false,
+    stencil: false,
+  })
+  renderer.shadowMap.enabled = false
+  renderer.toneMapping = T.NoToneMapping
+
+  const gpuInfo: GpuHardwareInfo = detectHardwareGpu(renderer)
+  const scene = new T.Scene()
+  const cam = new T.PerspectiveCamera(42, 16 / 9, 0.02, 220)
+  const aoPass: GpuAoPass = createGpuAoPass(renderer, cam)
+
+  let quality: GpuQualityTier = gpuInfo.recommendedQuality
+  let light: ReturnType<typeof lighting> | null = null
+  let apt: Awaited<ReturnType<typeof room>> | null = null
+  let lounge: Awaited<ReturnType<typeof livingRoom>> | null = null
+  let retWallMesh: T.Mesh | null = null
+
+  const baseUrl = import.meta.env.BASE_URL ?? './'
+  const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`
+
+  // Q-Sylvia state
+  let sylviaQ: T.Group | null = null
+  let mixerQ: T.AnimationMixer | null = null
+  const actionsQ = new Map<string, T.AnimationAction>()
+  let activeActionQ: T.AnimationAction | null = null
+  let activeAnimQ: AnimName = 'Idle'
+  let boneCount = 0
+  let glbLoaded = false
+  const sBones: T.Bone[] = []
+  const sRest: T.Quaternion[] = []
+  const sStiff: number[] = []
+  const sDamp: number[] = []
+  const sGain: number[] = []
+  const sPhase: number[] = []
+  const sKind: ('hair' | 'curl' | 'ribbon')[] = []
+  const sSide: number[] = []
+  const angX: number[] = []
+  const velX: number[] = []
+  const angZ: number[] = []
+  const velZ: number[] = []
+  let headBone: T.Bone | null = null
+  const prevHeadPos = new T.Vector3()
+  const curHeadPos = new T.Vector3()
+  const headVel = new T.Vector3()
+  let hasHeadPrev = false
+  const tmpEuler = new T.Euler(0, 0, 0, 'XYZ')
+  const tmpQ = new T.Quaternion()
+
+  // Blue-cloud print FX (Layer 1-5 from src/world3d/print-fx.ts)
+  const printUniforms = createPrintUniforms()
+  let printFx: BlueCloudPrintFX | null = null
+  let printFxActive = false
+  let printProgress = 1
+  let printDuration = 2.2
+  let printCountRef = 0
+  let printPhaseLabel = '3D 桌面就绪'
+  const printAnchor = new T.Vector3(HERO_PHOTO_ANCHOR.x, HERO_PHOTO_ANCHOR.y + 0.0025, HERO_PHOTO_ANCHOR.z - 0.01)
+
+  // Story props mounted inside real WhiteTide room
+  let contactShadow: T.Mesh | null = null
+  let live2DTexture: T.CanvasTexture | null = null
+  let heroCaptionTex: T.CanvasTexture | null = null
+  let heroBorderMat: T.ShaderMaterial | null = null
+  let remoteGroup: T.Group | null = null
+  let carriedRemoteCharm: T.Group | null = null
+  let wallACVane: T.Mesh | null = null
+  let wallACLedTex: T.CanvasTexture | null = null
+  const acAirRibbons: T.Mesh[] = []
+  let flyingPolaroid: T.Mesh | null = null
+  let flyingPolaroidTex: T.CanvasTexture | null = null
+  let selfieSpotMesh: T.Mesh | null = null
+  let selfiePrintMesh: T.Mesh | null = null
+  let selfiePrintTex: T.CanvasTexture | null = null
+  let seamHighlightMesh: T.Mesh | null = null
+  let beaconRing: T.Mesh | null = null
+  let beaconBeam: T.Mesh | null = null
+  let polaroidFlashLight: T.Mesh | null = null
+
+  const capturedSelfieBuffer = document.createElement('canvas')
+  capturedSelfieBuffer.width = 256
+  capturedSelfieBuffer.height = 256
+
+  // EP6 life-size roaming actor state (lazy-loaded on first T switch)
+  let avatarMode: AvatarMode = 'tabletop-q'
+  let ep6Actor: Ep6RoamingActor | null = null
+  let ep6Tier: SylviaFullTier = 'low'
+  let ep6Loading = false
+  let ep6ExprIdx = 0
+  let ep6DisposeCount = 0
+  const ep6Pos = new T.Vector3(EP6_INITIAL.x, roomGround(EP6_INITIAL.x, EP6_INITIAL.z), EP6_INITIAL.z)
+  let ep6Yaw: number = EP6_INITIAL.yaw
+  let ep6PrevYaw: number = EP6_INITIAL.yaw
+  let ep6CamYaw: number = EP6_INITIAL.camYaw
+  let ep6CamPitch: number = EP6_INITIAL.camPitch
+  let ep6CamDist: number = EP6_INITIAL.dist
+  let ep6SmoothDist: number = EP6_INITIAL.dist
+  let ep6TargetY = 0.94
+  let ep6WalkPhase = 0
+  let ep6MoveWeight = 0
+  let ep6Moving = false
+
+  // Tabletop Q gameplay state
+  const pos = new T.Vector3(SYLVIA_INITIAL.x, SYLVIA_INITIAL.y, SYLVIA_INITIAL.z)
+  const vel = new T.Vector3()
+  let yaw: number = SYLVIA_INITIAL.yaw
+  let onGround = true
+  let interactTimer = 0
+  let orbitYaw = 0.05
+  let orbitPitch = 0.27
+  let orbitDist = 1.64
+  let paletteIdx = 2
+
+  let acAcquired = false
+  let acSnapped = false
+  let selfieCompleted = false
+  let currentSeason: SeasonId = 'autumn'
+  let collectedLeaves = 0
+
+  let snapActive = false
+  let snapTimer = 0
+  let snapFlashFired = false
+
+  let selfieActive = false
+  let selfieTimer = 0
+  let selfieCapturePending = false
+  let selfieFlashFired = false
+
+  let diveState: '3d' | 'entering2d' = '3d'
+  let diveProgress = 0
+
+  // Runtime lifecycle & telemetry
+  let stageReady = false
+  let loadMs = 0
+  let disposed = false
+  let isActive = false
+  let clock = 0
+  let live2DTimer = 0
+  let viewportW = 1280
+  let viewportH = 720
+  let activePrompt: TabletopPrompt | null = null
+
+  let perfFrames = 0
+  let perfElapsed = 0
+  let measuredFps = 60
+  let measuredFrameMs = 16.6
+
+  const keys = new Set<string>()
+  let dragging = false
+  let dragId = -1
+  let dragX = 0
+  let dragY = 0
+
+  // Reusable scratch vectors (avoid per-frame allocations)
+  const lookTarget = new T.Vector3()
+  const baseTargetVec = new T.Vector3()
+  const baseEyeVec = new T.Vector3()
+  const scratchA = new T.Vector3()
+  const scratchB = new T.Vector3()
+  const ep6LookVec = new T.Vector3()
+  const ep6DirVec = new T.Vector3()
+
+  const ac = new AbortController()
+  const { signal } = ac
+
+  function mark2DDirty(): void {
+    if (live2DTexture) live2DTexture.needsUpdate = true
+  }
+
+  function applyRendererSizing(): void {
+    const w = max(1, viewportW || canvas.clientWidth || window.innerWidth)
+    const h = max(1, viewportH || canvas.clientHeight || window.innerHeight)
+    const pixelBudget = QUALITY_PIXEL_BUDGETS[quality]
+    const maxDpr = QUALITY_MAX_DPR[quality]
+    const dpr = max(0.75, min(window.devicePixelRatio || 1, maxDpr, Math.sqrt(pixelBudget / (w * h))))
+    renderer.setPixelRatio(dpr)
+    renderer.setSize(w, h, false)
+    aoPass.configure(quality)
+    cam.aspect = w / h
+    const baseFov = avatarMode === 'ep6-full' ? 44 : 42
+    cam.fov = T.MathUtils.radToDeg(
+      2 * Math.atan(Math.tan(T.MathUtils.degToRad(baseFov) * 0.5) * min(1.35, max(1, 1.05 / cam.aspect))),
+    )
+    cam.near = avatarMode === 'ep6-full' ? 0.03 : 0.02
+    cam.updateProjectionMatrix()
+  }
+
+  function setAnimQ(name: AnimName, immediate = false): void {
+    const next = actionsQ.get(name)
+    if (!next) return
+    activeAnimQ = name
+    if (activeActionQ === next) return
+    next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play()
+    if (activeActionQ && !immediate) {
+      activeActionQ.crossFadeTo(next, 0.16, false)
+    } else if (activeActionQ) {
+      activeActionQ.stop()
+    }
+    activeActionQ = next
+  }
+
+  function impulseSpringWakeup(): void {
+    for (let i = 0; i < velX.length; i++) {
+      velX[i] = (velX[i] ?? 0) + (i % 2 === 0 ? 1.8 : -1.5)
+      velZ[i] = (velZ[i] ?? 0) + (i % 3 === 0 ? 1.4 : -1.2)
+    }
+  }
+
+  function stepSpringsQ(dt: number): void {
+    if (!sylviaQ) return
+    const invScale = 1 / max(0.05, sylviaQ.scale.y)
+    let vy = 0
+    let vx = 0
+    if (headBone) {
+      headBone.getWorldPosition(curHeadPos)
+      if (hasHeadPrev && dt > 0.0005) {
+        headVel.subVectors(curHeadPos, prevHeadPos).multiplyScalar(invScale / dt)
+        vy = clamp(headVel.y, -3.5, 3.5)
+        vx = clamp(headVel.x, -3.0, 3.0)
+      }
+      prevHeadPos.copy(curHeadPos)
+      hasHeadPrev = true
+    }
+    const motionBoost =
+      activeAnimQ === 'Walk' ? 1.55 : activeAnimQ === 'Jump' ? 2.1 : activeAnimQ === 'Interact' ? 1.25 : 0.78
+    const windFreq = activeAnimQ === 'Walk' ? 4.8 : activeAnimQ === 'Jump' ? 3.6 : 1.8
+    for (let i = 0; i < sBones.length; i++) {
+      const g = sGain[i]!
+      const ph = sPhase[i]!
+      const kind = sKind[i]!
+      let tx = 0
+      let tz = 0
+      if (kind === 'curl') {
+        tx = (-vy * 0.055 + sin(clock * windFreq * 1.2 + ph) * 0.042 * motionBoost) * g
+        tz = (vx * 0.04 + cos(clock * windFreq + ph) * 0.075 * motionBoost) * g
+      } else if (kind === 'ribbon') {
+        const outBias = sSide[i]! * 0.045
+        tx =
+          (abs(vy) * 0.04 + (activeAnimQ === 'Walk' ? 0.08 : 0) + sin(clock * windFreq + ph) * 0.045 * motionBoost) *
+          g
+        tz = (outBias + sin(clock * windFreq * 0.9 + ph) * 0.055 * motionBoost) * g
+      } else {
+        tx =
+          (max(0, -vy * 0.04) +
+            (activeAnimQ === 'Walk' ? 0.075 : activeAnimQ === 'Jump' ? 0.095 : 0.015) +
+            sin(clock * windFreq * 0.85 + ph) * 0.032 * motionBoost) *
+          g
+        tz = (vx * 0.035 + sin(clock * windFreq + ph) * 0.058 * motionBoost) * g
+      }
+      const k = sStiff[i]!
+      const d = sDamp[i]!
+      velX[i]! += ((tx - angX[i]!) * k - velX[i]! * d) * dt
+      velZ[i]! += ((tz - angZ[i]!) * k - velZ[i]! * d) * dt
+      angX[i] = clamp(angX[i]! + velX[i]! * dt, -0.26, 0.28)
+      angZ[i] = clamp(angZ[i]! + velZ[i]! * dt, -0.26, 0.26)
+      tmpEuler.set(angX[i]!, 0, angZ[i]!, 'XYZ')
+      tmpQ.setFromEuler(tmpEuler)
+      sBones[i]!.quaternion.copy(sRest[i]!).multiply(tmpQ)
+    }
+  }
+
+  function refreshHeroCaption(): void {
+    if (!heroCaptionTex) return
+    const c = heroCaptionTex.image as HTMLCanvasElement
+    const g = c.getContext('2d')!
+    g.clearRect(0, 0, c.width, c.height)
+    const meta = SEASON_META[currentSeason]
+    g.fillStyle = '#2d4454'
+    g.font = 'bold 42px "Songti SC","SimSun",serif'
+    g.fillText('四 季 回 廊', 16, 62)
+    g.fillStyle = acSnapped ? '#1d768e' : '#7b6852'
+    g.font = '600 30px "Microsoft YaHei",sans-serif'
+    g.textAlign = 'right'
+    const tag = acSnapped
+      ? `空调已拍入 · ${meta.name} · 金叶 ${collectedLeaves}/6`
+      : '秋 · 金叶（待拍入空调解锁四季）'
+    g.fillText(tag, c.width - 16, 60)
+    g.textAlign = 'left'
+    heroCaptionTex.needsUpdate = true
+  }
+
+  function refreshWallACLed(): void {
+    if (!wallACLedTex) return
+    const c = wallACLedTex.image as HTMLCanvasElement
+    const g = c.getContext('2d')!
+    g.clearRect(0, 0, c.width, c.height)
+    g.fillStyle = acAcquired ? 'rgba(16, 36, 52, 0.92)' : 'rgba(22, 32, 44, 0.72)'
+    g.beginPath()
+    g.roundRect(4, 4, 248, 64, 12)
+    g.fill()
+    g.strokeStyle = acAcquired ? '#7be6ff' : '#586d7d'
+    g.lineWidth = 3
+    g.stroke()
+    g.fillStyle = acAcquired ? '#88f4ff' : '#96aab8'
+    g.font = 'bold 30px Georgia,sans-serif'
+    g.fillText(acAcquired ? '24°C' : 'OFF', 18, 46)
+    const dots = ['#ffa8c6', '#67d2f5', '#f6bf52', '#c8ecff']
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = acAcquired ? dots[i]! : '#465866'
+      g.beginPath()
+      g.arc(132 + i * 28, 36, 8, 0, PI * 2)
+      g.fill()
+    }
+    wallACLedTex.needsUpdate = true
+  }
+
+  function buildStoryProps(): void {
+    if (!apt || !lounge || !light) return
+    const paint = light.paint
+
+    // Contact shadow under Q-Sylvia
+    const shadowTex = makeCanvasTexture(96, 96, (g) => {
+      const rad = g.createRadialGradient(48, 48, 4, 48, 48, 46)
+      rad.addColorStop(0, 'rgba(18, 20, 38, 0.65)')
+      rad.addColorStop(0.5, 'rgba(18, 22, 40, 0.28)')
+      rad.addColorStop(1, 'rgba(18, 22, 40, 0)')
+      g.fillStyle = rad
+      g.fillRect(0, 0, 96, 96)
+    })
+    contactShadow = new T.Mesh(
+      new T.PlaneGeometry(0.16, 0.16).rotateX(-PI / 2),
+      makeUnlitDisplayMat(shadowTex, 0.9, true),
+    )
+    contactShadow.position.set(pos.x, SURFACE_Y + 0.004, pos.z)
+    apt.decor.add(contactShadow)
+
+    // Hero live 2D photo frame on the giant oak table
+    const { x, y, z, w, d } = HERO_PHOTO_ANCHOR
+    const borderW = w + 0.09
+    const borderD = d + 0.16
+    const photoBase = new Builder()
+    photoBase.add(new RoundedBoxGeometry(borderW, 0.026, borderD, 2, 0.005), LIP, x, y - 0.013, z + 0.032, 0.36)
+    lounge.root.add(photoBase.build(paint))
+
+    heroBorderMat = new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      uniforms: { uTime: { value: 0 }, uUnlocked: { value: 0 } },
+      vertexShader:
+        'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `
+        uniform float uTime, uUnlocked;
+        varying vec2 vUv;
+        void main(){
+          vec2 d = abs(vUv - 0.5) * 2.0;
+          float edge = max(d.x, d.y);
+          float ring = smoothstep(0.84, 0.96, edge) * (1.0 - smoothstep(0.97, 1.0, edge));
+          float ang = atan(vUv.y - 0.5, vUv.x - 0.5) + uTime * 1.4;
+          vec3 c1 = vec3(0.98, 0.68, 0.80);
+          vec3 c2 = vec3(0.45, 0.86, 0.98);
+          vec3 c3 = vec3(0.99, 0.78, 0.36);
+          vec3 c4 = vec3(0.75, 0.90, 1.00);
+          float t = fract(ang / 6.2831853);
+          vec3 rainbow = t < 0.25 ? mix(c1, c2, t * 4.0) :
+                         t < 0.50 ? mix(c2, c3, (t - 0.25) * 4.0) :
+                         t < 0.75 ? mix(c3, c4, (t - 0.50) * 4.0) :
+                                    mix(c4, c1, (t - 0.75) * 4.0);
+          vec3 col = mix(vec3(0.98, 0.86, 0.58), rainbow, uUnlocked);
+          float alpha = ring * mix(0.32, 0.88, uUnlocked) * (0.82 + 0.18 * sin(uTime * 3.5));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    })
+    const rimMesh = new T.Mesh(new T.PlaneGeometry(borderW + 0.08, borderD + 0.08).rotateX(-PI / 2), heroBorderMat)
+    rimMesh.position.set(x, y + 0.002, z + 0.032)
+    apt.decor.add(rimMesh)
+
+    live2DTexture = new T.CanvasTexture(source2DCanvas)
+    live2DTexture.colorSpace = T.NoColorSpace
+    live2DTexture.generateMipmaps = false
+    live2DTexture.minFilter = T.LinearFilter
+    live2DTexture.magFilter = T.LinearFilter
+    const liveMesh = new T.Mesh(
+      new T.PlaneGeometry(w, d).rotateX(-PI / 2),
+      makeUnlitDisplayMat(live2DTexture, 1, false),
+    )
+    liveMesh.position.set(x, y + 0.002, z - 0.01)
+    apt.decor.add(liveMesh)
+
+    heroCaptionTex = makeCanvasTexture(1024, 96, () => {})
+    const capMesh = new T.Mesh(
+      new T.PlaneGeometry(w, 0.085).rotateX(-PI / 2),
+      makeUnlitDisplayMat(heroCaptionTex, 1, true),
+    )
+    capMesh.position.set(x, y + 0.003, z + d * 0.5 + 0.045)
+    apt.decor.add(capMesh)
+    refreshHeroCaption()
+
+    // Wall Air Conditioner
+    const acB = new Builder()
+    acB.add(new RoundedBoxGeometry(1.28, 0.31, 0.24, 3, 0.042), LIP, WALL_AC_ANCHOR.x, WALL_AC_ANCHOR.y, WALL_AC_ANCHOR.z, 0.36)
+    acB.add(new RoundedBoxGeometry(1.14, 0.075, 0.05, 2, 0.012), GUIDE, WALL_AC_ANCHOR.x, WALL_AC_ANCHOR.y - 0.095, WALL_AC_ANCHOR.z + 0.102, -0.25)
+    acB.add(new RoundedBoxGeometry(1.22, 0.018, 0.22, 2, 0.006), TEAL, WALL_AC_ANCHOR.x, WALL_AC_ANCHOR.y + 0.146, WALL_AC_ANCHOR.z, -0.05)
+    acB.add(new RoundedBoxGeometry(1.26, 0.012, 0.012, 2, 0.003), BRASS, WALL_AC_ANCHOR.x, WALL_AC_ANCHOR.y + 0.015, WALL_AC_ANCHOR.z + 0.12, 0.18)
+    acB.add(new RoundedBoxGeometry(0.08, 0.07, 0.18, 2, 0.014), LIP, WALL_AC_ANCHOR.x + 0.68, WALL_AC_ANCHOR.y - 0.02, WALL_AC_ANCHOR.z - 0.04, 0.24)
+    lounge.root.add(acB.build(paint))
+
+    wallACVane = new T.Mesh(
+      new RoundedBoxGeometry(1.1, 0.014, 0.075, 2, 0.004),
+      new T.MeshBasicMaterial({ color: 0xebf2f7 }),
+    )
+    wallACVane.position.set(WALL_AC_ANCHOR.x, WALL_AC_ANCHOR.y - 0.115, WALL_AC_ANCHOR.z + 0.115)
+    wallACVane.rotation.x = 0.05
+    apt.decor.add(wallACVane)
+
+    wallACLedTex = makeCanvasTexture(256, 72, () => {})
+    const ledMesh = new T.Mesh(
+      new T.PlaneGeometry(0.32, 0.086),
+      makeUnlitDisplayMat(wallACLedTex, 1, true),
+    )
+    ledMesh.position.set(WALL_AC_ANCHOR.x + 0.34, WALL_AC_ANCHOR.y + 0.045, WALL_AC_ANCHOR.z + 0.123)
+    apt.decor.add(ledMesh)
+    refreshWallACLed()
+
+    const ribbonColors = [0xffb7d1, 0x8be2ff, 0xffd578, 0xc9f2ff]
+    for (let i = 0; i < 4; i++) {
+      const rTex = makeCanvasTexture(128, 32, (ctx) => {
+        const grd = ctx.createLinearGradient(0, 16, 128, 16)
+        grd.addColorStop(0, 'rgba(255,255,255,0)')
+        grd.addColorStop(0.5, 'rgba(255,255,255,0.85)')
+        grd.addColorStop(1, 'rgba(255,255,255,0)')
+        ctx.fillStyle = grd
+        ctx.fillRect(0, 10, 128, 12)
+      })
+      const mat = new T.MeshBasicMaterial({
+        map: rTex,
+        color: ribbonColors[i]!,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        side: T.DoubleSide,
+      })
+      const mesh = new T.Mesh(new T.PlaneGeometry(0.38, 0.045), mat)
+      mesh.position.set(WALL_AC_ANCHOR.x - 0.36 + i * 0.24, WALL_AC_ANCHOR.y - 0.24, WALL_AC_ANCHOR.z + 0.36)
+      mesh.rotation.y = PI * 0.5
+      mesh.rotation.z = -0.55
+      apt.decor.add(mesh)
+      acAirRibbons.push(mesh)
+    }
+
+    // Tabletop AC Remote + floating carried charm
+    const cradle = new Builder()
+    cradle.add(new RoundedBoxGeometry(0.12, 0.022, 0.13, 2, 0.006), BRASS, AC_REMOTE_ANCHOR.x, AC_REMOTE_ANCHOR.y + 0.011, AC_REMOTE_ANCHOR.z, 0.16)
+    cradle.add(new RoundedBoxGeometry(0.095, 0.045, 0.022, 2, 0.005), GUIDE, AC_REMOTE_ANCHOR.x, AC_REMOTE_ANCHOR.y + 0.032, AC_REMOTE_ANCHOR.z - 0.045, -0.18)
+    lounge.root.add(cradle.build(paint))
+
+    const buildRemoteModel = (scale: number): T.Group => {
+      const grp = new T.Group()
+      grp.add(
+        new T.Mesh(
+          new RoundedBoxGeometry(0.088 * scale, 0.155 * scale, 0.024 * scale, 2, 0.008 * scale),
+          new T.MeshBasicMaterial({ color: 0xf4f7fa }),
+        ),
+      )
+      const screenTex = makeCanvasTexture(128, 192, (ctx) => {
+        ctx.fillStyle = '#edf3f8'
+        ctx.fillRect(0, 0, 128, 192)
+        ctx.fillStyle = '#15394f'
+        ctx.beginPath()
+        ctx.roundRect(14, 14, 100, 68, 8)
+        ctx.fill()
+        ctx.fillStyle = '#8ef5ff'
+        ctx.font = 'bold 26px Georgia,sans-serif'
+        ctx.textAlign = 'center'
+        ctx.fillText('24°C', 64, 48)
+        ctx.font = 'bold 16px "Microsoft YaHei",sans-serif'
+        ctx.fillStyle = '#ffe596'
+        ctx.fillText('四季空调', 64, 72)
+        const btns = [
+          ['春', '#f49cb8', 36, 114],
+          ['夏', '#52c0eb', 92, 114],
+          ['秋', '#f2b144', 36, 158],
+          ['冬', '#93c8f6', 92, 158],
+        ] as const
+        for (const [lbl, col, bx, by] of btns) {
+          ctx.fillStyle = col
+          ctx.beginPath()
+          ctx.arc(bx, by, 18, 0, PI * 2)
+          ctx.fill()
+          ctx.fillStyle = '#ffffff'
+          ctx.font = 'bold 17px "Microsoft YaHei",sans-serif'
+          ctx.fillText(lbl, bx, by + 6)
+        }
+      })
+      const face = new T.Mesh(
+        new T.PlaneGeometry(0.078 * scale, 0.142 * scale),
+        makeUnlitDisplayMat(screenTex, 1, false),
+      )
+      face.position.z = 0.013 * scale
+      grp.add(face)
+      return grp
+    }
+
+    remoteGroup = buildRemoteModel(1.0)
+    remoteGroup.position.set(AC_REMOTE_ANCHOR.x, AC_REMOTE_ANCHOR.y + 0.088, AC_REMOTE_ANCHOR.z + 0.006)
+    remoteGroup.rotation.set(-0.32, -0.28, 0)
+    apt.decor.add(remoteGroup)
+
+    carriedRemoteCharm = buildRemoteModel(0.45)
+    carriedRemoteCharm.visible = false
+    apt.decor.add(carriedRemoteCharm)
+
+    // Selfie Spot floor marker + prints + seam flash + beacon
+    const spotTex = makeCanvasTexture(256, 256, (g) => {
+      g.clearRect(0, 0, 256, 256)
+      const rad = g.createRadialGradient(128, 128, 18, 128, 128, 118)
+      rad.addColorStop(0, 'rgba(255, 232, 158, 0.36)')
+      rad.addColorStop(0.75, 'rgba(138, 240, 255, 0.22)')
+      rad.addColorStop(1, 'rgba(138, 240, 255, 0)')
+      g.fillStyle = rad
+      g.fillRect(0, 0, 256, 256)
+      g.strokeStyle = '#ffe9a3'
+      g.lineWidth = 8
+      const b = 36
+      const L = 44
+      for (const [cx, cy, dx, dy] of [
+        [b, b, 1, 1],
+        [256 - b, b, -1, 1],
+        [b, 256 - b, 1, -1],
+        [256 - b, 256 - b, -1, -1],
+      ] as const) {
+        g.beginPath()
+        g.moveTo(cx + dx * L, cy)
+        g.lineTo(cx, cy)
+        g.lineTo(cx, cy + dy * L)
+        g.stroke()
+      }
+      g.strokeStyle = '#9ef6ff'
+      g.lineWidth = 4
+      g.beginPath()
+      g.arc(128, 120, 32, 0, PI * 2)
+      g.stroke()
+      g.fillStyle = '#fff9df'
+      g.font = 'bold 26px "Microsoft YaHei",sans-serif'
+      g.textAlign = 'center'
+      g.fillText('自拍取景点', 128, 206)
+    })
+    selfieSpotMesh = new T.Mesh(
+      new T.PlaneGeometry(0.32, 0.32).rotateX(-PI / 2),
+      makeUnlitDisplayMat(spotTex, 0.96, true),
+    )
+    selfieSpotMesh.position.set(SELFIE_SPOT_ANCHOR.x, SURFACE_Y + 0.022, SELFIE_SPOT_ANCHOR.z)
+    selfieSpotMesh.rotation.y = 0.52
+    apt.decor.add(selfieSpotMesh)
+
+    flyingPolaroidTex = makeCanvasTexture(256, 300, (g, pw, ph) => drawACPolaroidPrint(g, pw, ph, 0))
+    flyingPolaroid = new T.Mesh(
+      new T.PlaneGeometry(0.18, 0.21),
+      makeUnlitDisplayMat(flyingPolaroidTex, 1, false),
+    )
+    flyingPolaroid.visible = false
+    apt.decor.add(flyingPolaroid)
+
+    selfiePrintTex = makeCanvasTexture(256, 308, (g, pw, ph) => drawSelfiePolaroidCanvas(g, pw, ph, null, false, 0.2))
+    selfiePrintMesh = new T.Mesh(
+      new T.PlaneGeometry(0.28, 0.34),
+      makeUnlitDisplayMat(selfiePrintTex, 1, false),
+    )
+    selfiePrintMesh.visible = false
+    apt.decor.add(selfiePrintMesh)
+
+    const seamTex = makeCanvasTexture(64, 256, (g) => {
+      const grad = g.createLinearGradient(0, 0, 64, 0)
+      grad.addColorStop(0, 'rgba(255, 240, 165, 0)')
+      grad.addColorStop(0.5, 'rgba(255, 250, 205, 1)')
+      grad.addColorStop(1, 'rgba(130, 246, 255, 0)')
+      g.fillStyle = grad
+      g.fillRect(0, 0, 64, 256)
+    })
+    seamHighlightMesh = new T.Mesh(
+      new T.PlaneGeometry(0.085, HERO_PHOTO_ANCHOR.d + 0.14).rotateX(-PI / 2),
+      makeUnlitDisplayMat(seamTex, 0, true),
+    )
+    seamHighlightMesh.position.set(
+      HERO_PHOTO_ANCHOR.x - (HERO_PHOTO_ANCHOR.w + 0.09) * 0.5,
+      HERO_PHOTO_ANCHOR.y + 0.008,
+      HERO_PHOTO_ANCHOR.z + 0.025,
+    )
+    apt.decor.add(seamHighlightMesh)
+
+    beaconRing = new T.Mesh(
+      new T.RingGeometry(0.11, 0.145, 36).rotateX(-PI / 2),
+      new T.MeshBasicMaterial({
+        color: 0x8ef5ff,
+        transparent: true,
+        opacity: 0.85,
+        side: T.DoubleSide,
+        depthWrite: false,
+      }),
+    )
+    beaconRing.position.set(AC_REMOTE_ANCHOR.x, SURFACE_Y + 0.015, AC_REMOTE_ANCHOR.z)
+    apt.decor.add(beaconRing)
+
+    const beamTex = makeCanvasTexture(32, 128, (g) => {
+      const grd = g.createLinearGradient(0, 128, 0, 0)
+      grd.addColorStop(0, 'rgba(142, 245, 255, 0.52)')
+      grd.addColorStop(1, 'rgba(142, 245, 255, 0)')
+      g.fillStyle = grd
+      g.fillRect(0, 0, 32, 128)
+    })
+    beaconBeam = new T.Mesh(
+      new T.CylinderGeometry(0.06, 0.11, 0.24, 24, 1, true),
+      makeUnlitDisplayMat(beamTex, 0.72, true),
+    )
+    beaconBeam.position.set(AC_REMOTE_ANCHOR.x, SURFACE_Y + 0.13, AC_REMOTE_ANCHOR.z)
+    apt.decor.add(beaconBeam)
+
+    const flashTex = makeCanvasTexture(128, 128, (g) => {
+      const rad = g.createRadialGradient(64, 64, 2, 64, 64, 64)
+      rad.addColorStop(0, 'rgba(255, 254, 242, 1)')
+      rad.addColorStop(0.4, 'rgba(255, 246, 200, 0.65)')
+      rad.addColorStop(1, 'rgba(255, 246, 200, 0)')
+      g.fillStyle = rad
+      g.fillRect(0, 0, 128, 128)
+    })
+    polaroidFlashLight = new T.Mesh(
+      new T.PlaneGeometry(0.65, 0.65),
+      makeUnlitDisplayMat(flashTex, 0, true),
+    )
+    polaroidFlashLight.position.set(POLAROID_ANCHOR.x, SURFACE_Y + 0.16, POLAROID_ANCHOR.z)
+    apt.decor.add(polaroidFlashLight)
+  }
+
+  function setPalette(idx: number): number {
+    paletteIdx = ((idx % 4) + 4) % 4
+    if (light) light.set(paletteIdx)
+    if (apt) apt.palette(paletteIdx)
+    if (lounge) lounge.palette(paletteIdx)
+    return paletteIdx
+  }
+
+  function setQuality(q: GpuQualityTier): GpuQualityTier {
+    quality = q
+    if (light) light.invalidateShadow()
+    applyRendererSizing()
+    return quality
+  }
+
+  function stopPrintFxState(): void {
+    printFxActive = false
+    printProgress = 1
+    printPhaseLabel = '3D 桌面就绪'
+    printUniforms.uPrintActive.value = 0
+    printUniforms.uCutY.value = 1.15
+    printUniforms.uGhostAlpha.value = 0
+    if (printFx) printFx.group.visible = false
+    if (sylviaQ) sylviaQ.visible = avatarMode === 'tabletop-q'
+    onPrintStatusChange({ active: false, progress: 1, label: '' })
+  }
+
+  function snapQCameraImmediate(): void {
+    const tx = lerp(pos.x, HERO_PHOTO_ANCHOR.x + 0.35, 0.22)
+    const ty = pos.y + 0.22
+    const tz = lerp(pos.z, HERO_PHOTO_ANCHOR.z - 0.12, 0.2)
+    const horiz = orbitDist * cos(orbitPitch)
+    lookTarget.set(tx, ty, tz)
+    cam.position.set(
+      clamp(tx + sin(orbitYaw) * horiz, -4.05, 4.05),
+      clamp(ty + orbitDist * sin(orbitPitch), SURFACE_Y + 0.27, 2.66),
+      clamp(tz + cos(orbitYaw) * horiz, 4.58, 10.62),
+    )
+    cam.lookAt(lookTarget)
+  }
+
+  function snapEp6CameraImmediate(): void {
+    ep6TargetY = clamp(1.02 + (1 - clamp((ep6CamDist - 0.72) / 1.4, 0, 1)) * 0.44, 0.96, 1.48)
+    ep6LookVec.set(ep6Pos.x, ep6Pos.y + ep6TargetY, ep6Pos.z)
+    const cp = cos(ep6CamPitch)
+    ep6DirVec.set(sin(ep6CamYaw) * cp, sin(ep6CamPitch), cos(ep6CamYaw) * cp)
+    let dist = clampCameraRay(ep6LookVec.x, ep6LookVec.y, ep6LookVec.z, ep6DirVec.x, ep6DirVec.y, ep6DirVec.z, ep6CamDist, 0.18)
+    if (ep6DirVec.y < -1e-4) dist = min(dist, (0.14 - ep6LookVec.y) / ep6DirVec.y)
+    if (ep6DirVec.y > 1e-4) dist = min(dist, (2.94 - ep6LookVec.y) / ep6DirVec.y)
+    ep6SmoothDist = max(0.45, dist)
+    cam.position.copy(ep6LookVec).addScaledVector(ep6DirVec, ep6SmoothDist)
+    cam.lookAt(ep6LookVec)
+  }
+
+  async function ensureEp6Loaded(targetTier: SylviaFullTier = ep6Tier): Promise<Ep6RoamingActor | null> {
+    if (!light || disposed) return null
+    if (ep6Actor && ep6Actor.tier === targetTier) return ep6Actor
+    if (ep6Loading) return ep6Actor
+    ep6Loading = true
+    try {
+      const next = await createEp6RoamingActor(targetTier, normalizedBase, {
+        paint: light.paint,
+        common: roomSunCommon,
+      })
+      if (disposed) {
+        next.dispose()
+        return null
+      }
+      const prevWave = ep6Actor?.isWaving() ?? false
+      const prevExpr = ep6Actor?.getExpression() ?? EP6_EXPRESSION_PRESETS[ep6ExprIdx]!.id
+      if (ep6Actor) {
+        scene.remove(ep6Actor.root)
+        ep6Actor.dispose()
+        ep6DisposeCount++
+      }
+      ep6Actor = next
+      ep6Tier = targetTier
+      ep6Actor.setExpression(prevExpr)
+      ep6Actor.setWave(prevWave)
+      ep6Actor.root.position.copy(ep6Pos)
+      ep6Actor.root.rotation.set(0, ep6Yaw, 0)
+      ep6Actor.root.visible = avatarMode === 'ep6-full'
+      scene.add(ep6Actor.root)
+      recordEp6Tier(store, targetTier)
+      if (typeof renderer.compileAsync === 'function') {
+        await renderer.compileAsync(scene, cam).catch(() => renderer.compile(scene, cam))
+      }
+      light.invalidateShadow()
+      return ep6Actor
+    } finally {
+      ep6Loading = false
+    }
+  }
+
+  async function setAvatarMode(mode: AvatarMode): Promise<boolean> {
+    if (!stageReady || disposed) return false
+    if (printFxActive || snapActive || selfieActive || diveState !== '3d') return false
+    if (mode === avatarMode && (mode === 'tabletop-q' || ep6Actor !== null)) return true
+
+    keys.clear()
+    if (mode === 'ep6-full') {
+      store.dispatch({ type: 'isekai:toast', text: '正在加载 EP6 等身希尔薇娅（69k Meshopt）…' })
+      const actor = await ensureEp6Loaded(ep6Tier)
+      if (!actor || disposed) return false
+      avatarMode = 'ep6-full'
+      if (sylviaQ) sylviaQ.visible = false
+      if (contactShadow) contactShadow.visible = false
+      if (carriedRemoteCharm) carriedRemoteCharm.visible = false
+      if (beaconRing) beaconRing.visible = false
+      if (beaconBeam) beaconBeam.visible = false
+      actor.root.visible = true
+      actor.root.position.copy(ep6Pos)
+      actor.root.rotation.set(0, ep6Yaw, 0)
+      applyRendererSizing()
+      snapEp6CameraImmediate()
+      light?.invalidateShadow()
+      recordAvatarMode(store, 'ep6-full')
+      if (activePrompt !== null) {
+        activePrompt = null
+        onPromptChange(null)
+      }
+      store.dispatch({
+        type: 'isekai:toast',
+        text: '已切至 EP6 等身希尔薇娅客厅漫游（1.72 m · E 挥手 · B 表情 · G 切高低模 · T 回 Q 版桌）',
+      })
+      return true
+    }
+
+    avatarMode = 'tabletop-q'
+    if (ep6Actor) ep6Actor.root.visible = false
+    if (sylviaQ) sylviaQ.visible = true
+    if (contactShadow) contactShadow.visible = true
+    if (carriedRemoteCharm) carriedRemoteCharm.visible = acAcquired
+    applyRendererSizing()
+    snapQCameraImmediate()
+    light?.invalidateShadow()
+    recordAvatarMode(store, 'tabletop-q')
+    store.dispatch({ type: 'isekai:toast', text: '已切回 Q 版希尔薇娅桌面跨维玩法（18.1 cm）' })
+    return true
+  }
+
+  async function switchEp6Tier(nextTier?: SylviaFullTier): Promise<SylviaFullTier | null> {
+    if (!stageReady || disposed || ep6Loading) return null
+    const target: SylviaFullTier = nextTier ?? (ep6Tier === 'high' ? 'low' : 'high')
+    store.dispatch({
+      type: 'isekai:toast',
+      text: target === 'high' ? '正在切换 EP6 高清模型（136k 面）…' : '正在切换 EP6 轻量模型（69k 面）…',
+    })
+    const loaded = await ensureEp6Loaded(target)
+    if (!loaded) return null
+    store.dispatch({
+      type: 'isekai:toast',
+      text:
+        target === 'high'
+          ? '已切至 EP6 高清 136k 面（旧显存已释放）'
+          : '已切至 EP6 轻量 69k 面（旧显存已释放）',
+    })
+    return target
+  }
+
+  function getNearbyTarget(): InteractTarget {
+    if (avatarMode !== 'tabletop-q' || printFxActive || snapActive || selfieActive || diveState !== '3d') {
+      return null
+    }
+    const dAC = hypot(pos.x - AC_REMOTE_ANCHOR.x, pos.z - AC_REMOTE_ANCHOR.z)
+    const dPol = hypot(pos.x - POLAROID_ANCHOR.x, pos.z - POLAROID_ANCHOR.z)
+    const dSelfie = hypot(pos.x - SELFIE_SPOT_ANCHOR.x, pos.z - SELFIE_SPOT_ANCHOR.z)
+
+    if (!acAcquired && dAC <= 0.44) return 'ac'
+    if (acAcquired && !acSnapped && dPol <= 0.48 && dSelfie > 0.26) return 'polaroid'
+    if (dSelfie <= 0.36) return 'selfie'
+    if (acAcquired && !acSnapped && dPol <= 0.5) return 'polaroid'
+    if (acSnapped && dPol <= 0.46) return 'selfie'
+    if (!acAcquired && dAC <= 0.52) return 'ac'
+    return null
+  }
+
+  function updatePrompt(): void {
+    const target = getNearbyTarget()
+    let next: TabletopPrompt | null = null
+    if (target === 'ac') {
+      next = { kind: 'ac', key: 'E', text: acAcquired ? '已持有空调遥控器' : '拾取空调遥控器' }
+    } else if (target === 'polaroid') {
+      next = {
+        kind: 'polaroid',
+        key: 'E',
+        text: acAcquired ? '拍下墙面空调解锁四季' : '需先拾取空调遥控器',
+      }
+    } else if (target === 'selfie') {
+      next = {
+        kind: 'selfie',
+        key: 'E',
+        text: acSnapped ? '镜头前自拍入画（SELFIE · 01）' : '自拍入画（未拍空调默认秋）',
+      }
+    }
+    if (next?.kind !== activePrompt?.kind || next?.text !== activePrompt?.text) {
+      activePrompt = next
+      onPromptChange(next)
+    }
+  }
+
+  function currentSnapshot(): PlayerSnapshot {
+    return {
+      position: [pos.x, pos.y, pos.z],
+      facing: yaw,
+      safeSpawnPoint: [SYLVIA_INITIAL.x, SURFACE_Y, SYLVIA_INITIAL.z],
+    }
+  }
+
+  function startSelfieSequence(): void {
+    if (selfieActive || snapActive || printFxActive || !sylviaQ) return
+    selfieActive = true
+    selfieTimer = 0
+    selfieCapturePending = true
+    selfieFlashFired = false
+    keys.clear()
+    vel.set(0, 0, 0)
+    onGround = true
+    pos.set(SELFIE_SPOT_ANCHOR.x, SURFACE_Y, SELFIE_SPOT_ANCHOR.z)
+    yaw = atan2(POLAROID_ANCHOR.x - SELFIE_SPOT_ANCHOR.x, POLAROID_ANCHOR.z - SELFIE_SPOT_ANCHOR.z)
+    sylviaQ.position.copy(pos)
+    sylviaQ.rotation.set(0, yaw, 0)
+    setAnimQ('Interact', true)
+    onSnapPhase('selfie-viewfinder', 0)
+  }
+
+  function triggerInteraction(forced?: Exclude<InteractTarget, null>): boolean {
+    if (!stageReady || avatarMode !== 'tabletop-q') return false
+    if (printFxActive || snapActive || selfieActive || diveState !== '3d') return false
+    const target = forced ?? getNearbyTarget()
+    if (target === 'ac') {
+      if (acAcquired) {
+        store.dispatch({
+          type: 'isekai:toast',
+          text: '已持有空调遥控器 — 请前往右侧拍立得按 E 拍下墙面空调',
+        })
+        return true
+      }
+      acAcquired = true
+      interactTimer = 0.65
+      setAnimQ('Interact')
+      if (remoteGroup) remoteGroup.visible = false
+      if (carriedRemoteCharm) carriedRemoteCharm.visible = true
+      refreshWallACLed()
+      sfx.chime(3)
+      recordRemotePicked(store)
+      store.dispatch({
+        type: 'isekai:toast',
+        text: '已拾取「空调遥控器」— 前往右侧拍立得按 E 拍下墙面空调入画',
+      })
+      updatePrompt()
+      return true
+    }
+
+    if (target === 'polaroid') {
+      if (!acAcquired) {
+        if (forced === 'polaroid') {
+          acAcquired = true
+          if (remoteGroup) remoteGroup.visible = false
+          if (carriedRemoteCharm) carriedRemoteCharm.visible = true
+          refreshWallACLed()
+          recordRemotePicked(store)
+        } else {
+          store.dispatch({
+            type: 'isekai:toast',
+            text: '请先走近桌上的「空调遥控器」按 E 拾取遥控器！',
+          })
+          return true
+        }
+      }
+      if (acSnapped) {
+        store.dispatch({
+          type: 'isekai:toast',
+          text: '空调已拍入相片 — 站到拍立得镜头前「自拍取景点」按 E 自拍入画！',
+        })
+        return true
+      }
+      interactTimer = 0.85
+      setAnimQ('Interact')
+      snapActive = true
+      snapTimer = 0
+      snapFlashFired = false
+      keys.clear()
+      onSnapPhase('viewfinder', 0)
+      return true
+    }
+
+    if (target === 'selfie') {
+      startSelfieSequence()
+      return true
+    }
+
+    if (!acAcquired) {
+      store.dispatch({ type: 'isekai:toast', text: '步骤 1/3：走近桌上的「空调遥控器」按 E 拾取' })
+    } else if (!acSnapped) {
+      store.dispatch({ type: 'isekai:toast', text: '步骤 2/3：前往右侧「拍立得相机」按 E 拍墙面空调入画' })
+    } else {
+      store.dispatch({ type: 'isekai:toast', text: '步骤 3/3：站到拍立得镜头前「自拍取景点」按 E 自拍入画！' })
+    }
+    return false
+  }
+
+  function stepTabletopMovement(dt: number): void {
+    if (snapActive || selfieActive || diveState !== '3d') return
+    const right =
+      Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'))
+    const forward =
+      Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'))
+    const len = hypot(right, forward)
+    const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1.12 : 0.72
+
+    if (len > 0.05) {
+      const nr = right / len
+      const nf = forward / len
+      const moveX = cos(orbitYaw) * nr - sin(orbitYaw) * nf
+      const moveZ = -sin(orbitYaw) * nr - cos(orbitYaw) * nf
+      vel.x = lerp(vel.x, moveX * speed, 1 - Math.exp(-dt * 16))
+      vel.z = lerp(vel.z, moveZ * speed, 1 - Math.exp(-dt * 16))
+      const targetYaw = atan2(moveX, moveZ)
+      yaw += wrapAngle(targetYaw - yaw) * (1 - Math.exp(-dt * 14))
+    } else {
+      vel.x = lerp(vel.x, 0, 1 - Math.exp(-dt * 18))
+      vel.z = lerp(vel.z, 0, 1 - Math.exp(-dt * 18))
+    }
+
+    if (!onGround) vel.y -= 6.8 * dt
+    pos.x += vel.x * dt
+    pos.z += vel.z * dt
+    pos.y += vel.y * dt
+    if (pos.y <= SURFACE_Y) {
+      pos.y = SURFACE_Y
+      vel.y = 0
+      onGround = true
+    }
+
+    const box = TABLETOP_ANCHORS.safeWalkableBox
+    pos.x = clamp(pos.x, box.minX, box.maxX)
+    pos.z = clamp(pos.z, box.minZ, box.maxZ)
+
+    const figR = 0.065
+    for (const [cx, cz, cr] of PROP_COLLIDERS) {
+      const dx = pos.x - cx
+      const dz = pos.z - cz
+      const d = hypot(dx, dz)
+      const minD = cr + figR
+      if (d < minD) {
+        const inv = d > 0.0001 ? 1 / d : 1
+        pos.x = cx + (d > 0.0001 ? dx * inv : 1) * minD
+        pos.z = cz + (d > 0.0001 ? dz * inv : 0) * minD
+      }
+    }
+
+    interactTimer = max(0, interactTimer - dt)
+    const horizSpeed = hypot(vel.x, vel.z)
+    if (!onGround) setAnimQ('Jump')
+    else if (interactTimer > 0) setAnimQ('Interact')
+    else if (horizSpeed > 0.08) setAnimQ('Walk')
+    else setAnimQ('Idle')
+  }
+
+  function stepSnapSequence(dt: number): void {
+    if (!snapActive || !flyingPolaroid || !flyingPolaroidTex || !polaroidFlashLight) return
+    snapTimer += dt
+    const t = snapTimer
+    if (t < 0.65) {
+      onSnapPhase('viewfinder', t / 0.65)
+    } else if (!snapFlashFired) {
+      snapFlashFired = true
+      sfx.shutter()
+      onSnapPhase('flash', 0)
+      flyingPolaroid.visible = true
+      const c = flyingPolaroidTex.image as HTMLCanvasElement
+      drawACPolaroidPrint(c.getContext('2d')!, c.width, c.height, 0.15)
+      flyingPolaroidTex.needsUpdate = true
+    }
+
+    if (t >= 0.65 && t < 2.05) {
+      const k = clamp((t - 0.65) / 1.4, 0, 1)
+      const ease = k * k * (3 - 2 * k)
+      const c = flyingPolaroidTex.image as HTMLCanvasElement
+      drawACPolaroidPrint(c.getContext('2d')!, c.width, c.height, clamp(k * 1.45, 0.15, 1))
+      flyingPolaroidTex.needsUpdate = true
+
+      const sx = POLAROID_ANCHOR.x - 0.08
+      const sy = SURFACE_Y + 0.12
+      const sz = POLAROID_ANCHOR.z + 0.06
+      const arcLift = sin(k * PI) * 0.44
+      flyingPolaroid.position.set(
+        lerp(sx, HERO_PHOTO_ANCHOR.x, ease),
+        lerp(sy, HERO_PHOTO_ANCHOR.y + 0.02, ease) + arcLift,
+        lerp(sz, HERO_PHOTO_ANCHOR.z, ease),
+      )
+      flyingPolaroid.rotation.set(lerp(-0.45, -PI * 0.5, ease), lerp(-0.5, 0, ease), sin(k * PI) * 0.22)
+      const s = k > 0.85 ? lerp(1, 0.15, (k - 0.85) / 0.15) : 1 + sin(k * PI) * 0.25
+      flyingPolaroid.scale.setScalar(s)
+
+      const flashAlpha = clamp(1 - (t - 0.65) / 0.2, 0, 1)
+      ;(polaroidFlashLight.material as T.ShaderMaterial).uniforms.opacity!.value = flashAlpha
+      polaroidFlashLight.lookAt(cam.position)
+      onSnapPhase(t < 0.85 ? 'flash' : 'flying', t < 0.85 ? 1 - flashAlpha : k)
+    } else if (t >= 2.05) {
+      snapActive = false
+      flyingPolaroid.visible = false
+      ;(polaroidFlashLight.material as T.ShaderMaterial).uniforms.opacity!.value = 0
+      acSnapped = true
+      recordAcSnapped(store)
+      refreshHeroCaption()
+      if (onRefresh2DPhoto(0.016, false) && live2DTexture) {
+        live2DTexture.needsUpdate = true
+      }
+      sfx.chime(3)
+      onSnapPhase('merged', 1)
+      store.dispatch({
+        type: 'isekai:toast',
+        text: '空调已拍入 2D 相片 · 四季切换已解锁！站至「自拍取景点」按 E 自拍入画',
+      })
+    }
+  }
+
+  function stepSelfieSequence(dt: number): void {
+    if (
+      !selfieActive ||
+      !sylviaQ ||
+      !contactShadow ||
+      !carriedRemoteCharm ||
+      !selfiePrintMesh ||
+      !selfiePrintTex ||
+      !seamHighlightMesh ||
+      !polaroidFlashLight
+    ) {
+      return
+    }
+    selfieTimer += dt
+    const t = selfieTimer
+
+    if (t < 0.78) {
+      setAnimQ('Interact')
+      onSnapPhase('selfie-viewfinder', t / 0.78)
+      return
+    }
+
+    if (!selfieFlashFired) {
+      selfieFlashFired = true
+      sfx.shutter()
+      sylviaQ.visible = false
+      contactShadow.visible = false
+      carriedRemoteCharm.visible = false
+      selfieCompleted = true
+      recordSelfieCompleted(store)
+      selfiePrintMesh.visible = true
+      const c = selfiePrintTex.image as HTMLCanvasElement
+      drawSelfiePolaroidCanvas(c.getContext('2d')!, c.width, c.height, capturedSelfieBuffer, false, 0.25)
+      selfiePrintTex.needsUpdate = true
+    }
+
+    if (t < 2.04) {
+      const flashAlpha = clamp(1 - (t - 0.78) / 0.2, 0, 1)
+      ;(polaroidFlashLight.material as T.ShaderMaterial).uniforms.opacity!.value = flashAlpha
+      polaroidFlashLight.lookAt(cam.position)
+
+      const k = clamp((t - 0.82) / 1.2, 0, 1)
+      const ease = k * k * (3 - 2 * k)
+      const c = selfiePrintTex.image as HTMLCanvasElement
+      drawSelfiePolaroidCanvas(
+        c.getContext('2d')!,
+        c.width,
+        c.height,
+        capturedSelfieBuffer,
+        false,
+        clamp(0.25 + k * 1.15, 0.25, 1),
+      )
+      selfiePrintTex.needsUpdate = true
+
+      const sx = POLAROID_ANCHOR.x - 0.14
+      const sy = SURFACE_Y + 0.1
+      const sz = POLAROID_ANCHOR.z - 0.08
+      const arcLift = sin(k * PI) * 0.34
+      selfiePrintMesh.position.set(
+        lerp(sx, SELFIE_PRINT_REST.x, ease),
+        lerp(sy, SELFIE_PRINT_REST.y, ease) + arcLift,
+        lerp(sz, SELFIE_PRINT_REST.z, ease),
+      )
+      selfiePrintMesh.rotation.set(lerp(-0.4, -PI * 0.5, ease), 0, lerp(-0.32, 0.03, ease))
+      selfiePrintMesh.scale.setScalar(1 + sin(k * PI) * 0.12)
+      onSnapPhase(t < 0.98 ? 'selfie-flash' : 'selfie-eject', t < 0.98 ? 1 - flashAlpha : k)
+      return
+    }
+
+    if (t < 2.38) {
+      ;(polaroidFlashLight.material as T.ShaderMaterial).uniforms.opacity!.value = 0
+      const sk = clamp((t - 2.04) / 0.34, 0, 1)
+      const glow = sin(sk * PI)
+      ;(seamHighlightMesh.material as T.ShaderMaterial).uniforms.opacity!.value = glow * 0.96
+      selfiePrintMesh.position.set(SELFIE_PRINT_REST.x, SELFIE_PRINT_REST.y, SELFIE_PRINT_REST.z)
+      selfiePrintMesh.rotation.set(-PI * 0.5, 0, 0.03)
+      if (sk > 0.5) {
+        const c = selfiePrintTex.image as HTMLCanvasElement
+        drawSelfiePolaroidCanvas(c.getContext('2d')!, c.width, c.height, null, true, 1)
+        selfiePrintTex.needsUpdate = true
+      }
+      onSnapPhase('selfie-seam', sk)
+      return
+    }
+
+    if (t < 3.05) {
+      ;(seamHighlightMesh.material as T.ShaderMaterial).uniforms.opacity!.value = 0
+      const dk = clamp((t - 2.38) / 0.67, 0, 1)
+      diveProgress = dk
+      onSnapPhase('selfie-dive', dk)
+      return
+    }
+
+    selfieActive = false
+    diveProgress = 0
+    sfx.chime(4)
+    onSnapPhase('idle', 0)
+    onRequestEnter2D(currentSnapshot())
+  }
+
+  function updateAnimatedProps(dt: number): void {
+    if (wallACVane) {
+      const targetVane = acAcquired ? 0.88 : 0.06
+      wallACVane.rotation.x = lerp(wallACVane.rotation.x, targetVane, 1 - Math.exp(-dt * 6))
+    }
+    for (let i = 0; i < acAirRibbons.length; i++) {
+      const m = acAirRibbons[i]!
+      const phase = (clock * 0.72 + i * 0.25) % 1
+      m.position.set(
+        WALL_AC_ANCHOR.x - 0.36 + i * 0.24 + sin(clock * 2.2 + i) * 0.03,
+        WALL_AC_ANCHOR.y - 0.15 - phase * 0.42,
+        WALL_AC_ANCHOR.z + 0.16 + phase * 0.72,
+      )
+      ;(m.material as T.MeshBasicMaterial).opacity = acAcquired ? sin(phase * PI) * 0.42 : 0
+    }
+
+    if (remoteGroup && remoteGroup.visible) {
+      remoteGroup.position.y = AC_REMOTE_ANCHOR.y + 0.092 + sin(clock * 2.6) * 0.008
+    }
+
+    const qVisible = avatarMode === 'tabletop-q' && (sylviaQ?.visible ?? false) && !selfieActive && !printFxActive
+    if (carriedRemoteCharm) {
+      carriedRemoteCharm.visible = acAcquired && qVisible
+      if (carriedRemoteCharm.visible) {
+        carriedRemoteCharm.position.set(
+          pos.x + cos(yaw) * 0.11,
+          pos.y + 0.17 + sin(clock * 3.4) * 0.012,
+          pos.z - sin(yaw) * 0.11,
+        )
+        carriedRemoteCharm.rotation.y = yaw + sin(clock * 1.8) * 0.25
+      }
+    }
+
+    if (heroBorderMat) {
+      heroBorderMat.uniforms.uTime!.value = clock
+      heroBorderMat.uniforms.uUnlocked!.value = lerp(
+        heroBorderMat.uniforms.uUnlocked!.value as number,
+        acSnapped ? 1 : 0,
+        1 - Math.exp(-dt * 5),
+      )
+    }
+
+    if (selfieSpotMesh) {
+      const spotPulse = 0.85 + 0.15 * sin(clock * 3.8)
+      ;(selfieSpotMesh.material as T.ShaderMaterial).uniforms.opacity!.value =
+        avatarMode === 'tabletop-q' ? (acSnapped ? spotPulse : 0.65) : 0.25
+    }
+
+    if (beaconRing && beaconBeam) {
+      const showBeacon =
+        avatarMode === 'tabletop-q' && diveState === '3d' && !snapActive && !selfieActive && !printFxActive
+      beaconRing.visible = showBeacon
+      beaconBeam.visible = showBeacon
+      if (showBeacon) {
+        let bx: number = SELFIE_SPOT_ANCHOR.x
+        let bz: number = SELFIE_SPOT_ANCHOR.z
+        let col = 0xffe592
+        let rScale = 1.15
+        if (!acAcquired) {
+          bx = AC_REMOTE_ANCHOR.x
+          bz = AC_REMOTE_ANCHOR.z
+          col = 0x7ef2ff
+          rScale = 0.95
+        } else if (!acSnapped) {
+          bx = POLAROID_ANCHOR.x
+          bz = POLAROID_ANCHOR.z
+          col = 0xffb670
+          rScale = 1.3
+        }
+        const pulse = 1 + 0.14 * sin(clock * 4.2)
+        beaconRing.position.set(bx, SURFACE_Y + 0.015, bz)
+        beaconRing.scale.setScalar(rScale * pulse)
+        ;(beaconRing.material as T.MeshBasicMaterial).color.setHex(col)
+        beaconBeam.position.set(bx, SURFACE_Y + 0.135, bz)
+        beaconBeam.scale.set(rScale, 1, rScale)
+      }
+    }
+  }
+
+  function evaluatePrintCamera(p: number, cutY: number): void {
+    const pull = smooth(0.0, 0.72, p)
+    const settle = smooth(0.6, 1.0, p)
+    const phi = lerp(0.08, PI * 0.5 - 0.36, pull)
+    const yawAngle = lerp(0, 0.28, smooth(0.08, 0.9, p))
+    const dist = lerp(0.76, 0.92, pull) - sin(smooth(0.14, 0.9, p) * PI) * 0.14
+    const tx = lerp(HERO_PHOTO_ANCHOR.x, printAnchor.x, smooth(0.04, 0.55, p))
+    const tz = lerp(HERO_PHOTO_ANCHOR.z, printAnchor.z, smooth(0.04, 0.55, p))
+    const ty = lerp(
+      HERO_PHOTO_ANCHOR.y,
+      lerp(printAnchor.y + 0.04 + clamp(cutY, 0, 1) * 0.09, printAnchor.y + 0.105, settle),
+      smooth(0.04, 0.55, p),
+    )
+    cam.up.set(0, 1, 0)
+    cam.position.set(
+      tx + sin(phi) * sin(yawAngle) * dist,
+      max(SURFACE_Y + 0.09, ty + cos(phi) * dist),
+      tz + sin(phi) * cos(yawAngle) * dist,
+    )
+    cam.lookAt(tx, ty, tz)
+  }
+
+  function updateTabletopCamera(dt: number): void {
+    const targetX = lerp(pos.x, HERO_PHOTO_ANCHOR.x + 0.35, 0.22)
+    const targetY = pos.y + 0.22
+    const targetZ = lerp(pos.z, HERO_PHOTO_ANCHOR.z - 0.12, 0.2)
+    baseTargetVec.set(targetX, targetY, targetZ)
+    const horiz = orbitDist * cos(orbitPitch)
+    baseEyeVec.set(
+      clamp(targetX + sin(orbitYaw) * horiz, -4.05, 4.05),
+      clamp(targetY + orbitDist * sin(orbitPitch), SURFACE_Y + 0.27, 2.66),
+      clamp(targetZ + cos(orbitYaw) * horiz, 4.58, 10.62),
+    )
+
+    if (snapActive) {
+      const t = snapTimer
+      if (t < 0.78) {
+        const k = clamp(t / 0.55, 0, 1)
+        const e = k * k * (3 - 2 * k)
+        scratchA.set(POLAROID_ANCHOR.x - 0.18, SURFACE_Y + 0.42, POLAROID_ANCHOR.z + 0.36)
+        scratchB.set(WALL_AC_ANCHOR.x, WALL_AC_ANCHOR.y - 0.08, WALL_AC_ANCHOR.z)
+        cam.position.lerpVectors(baseEyeVec, scratchA, e)
+        lookTarget.lerpVectors(baseTargetVec, scratchB, e)
+      } else {
+        const k = clamp((t - 0.78) / 1.2, 0, 1)
+        const e = k * k * (3 - 2 * k)
+        scratchA.set(
+          lerp(POLAROID_ANCHOR.x - 0.18, HERO_PHOTO_ANCHOR.x + 0.32, e),
+          lerp(SURFACE_Y + 0.58, SURFACE_Y + 0.92, e),
+          lerp(POLAROID_ANCHOR.z + 0.55, HERO_PHOTO_ANCHOR.z + 0.96, e),
+        )
+        cam.position.lerp(scratchA, 1 - Math.exp(-dt * 8))
+        if (flyingPolaroid && flyingPolaroid.visible) {
+          lookTarget.lerp(flyingPolaroid.position, 1 - Math.exp(-dt * 9))
+        } else {
+          scratchB.set(HERO_PHOTO_ANCHOR.x, HERO_PHOTO_ANCHOR.y, HERO_PHOTO_ANCHOR.z)
+          lookTarget.lerp(scratchB, 1 - Math.exp(-dt * 9))
+        }
+      }
+      cam.lookAt(lookTarget)
+      return
+    }
+
+    if (selfieActive) {
+      const t = selfieTimer
+      if (t < 0.8) {
+        scratchA.set(POLAROID_ANCHOR.x - 0.04, SURFACE_Y + 0.155, POLAROID_ANCHOR.z - 0.03)
+        scratchB.set(SELFIE_SPOT_ANCHOR.x, SURFACE_Y + 0.125, SELFIE_SPOT_ANCHOR.z)
+        const k = clamp(t / 0.32, 0, 1)
+        const e = k * k * (3 - 2 * k)
+        cam.position.lerpVectors(baseEyeVec, scratchA, e)
+        lookTarget.lerpVectors(baseTargetVec, scratchB, e)
+        cam.lookAt(lookTarget)
+        return
+      }
+      if (t < 2.38) {
+        const k = clamp((t - 0.8) / 1.24, 0, 1)
+        const e = k * k * (3 - 2 * k)
+        scratchA.set(lerp(1.18, -0.05, e), lerp(SURFACE_Y + 0.78, SURFACE_Y + 1.05, e), lerp(8.18, 8.38, e))
+        scratchB.set(lerp(1.18, -0.06, e), SURFACE_Y + 0.04, lerp(7.02, 7.46, e))
+        if (t < 0.88) {
+          cam.position.copy(scratchA)
+          lookTarget.copy(scratchB)
+        } else {
+          cam.position.lerp(scratchA, 1 - Math.exp(-dt * 8.5))
+          lookTarget.lerp(scratchB, 1 - Math.exp(-dt * 9.5))
+        }
+        cam.lookAt(lookTarget)
+        return
+      }
+      const dk = clamp((t - 2.38) / 0.67, 0, 1)
+      const e = dk * dk * dk * (dk * (dk * 6 - 15) + 10)
+      scratchA.set(-0.05, SURFACE_Y + 1.05, 8.38)
+      const fitDist = HERO_PHOTO_ANCHOR.d / (2 * Math.tan((cam.fov * PI) / 360))
+      scratchB.set(HERO_PHOTO_ANCHOR.x, HERO_PHOTO_ANCHOR.y + max(0.32, fitDist * 0.96), HERO_PHOTO_ANCHOR.z - 0.002)
+      cam.position.lerpVectors(scratchA, scratchB, e)
+      scratchA.set(-0.06, SURFACE_Y + 0.04, 7.46)
+      scratchB.set(HERO_PHOTO_ANCHOR.x, HERO_PHOTO_ANCHOR.y, HERO_PHOTO_ANCHOR.z - 0.01)
+      lookTarget.lerpVectors(scratchA, scratchB, e)
+      cam.lookAt(lookTarget)
+      return
+    }
+
+    if (diveState === 'entering2d') {
+      diveProgress = clamp(diveProgress + 1.38 * dt, 0, 1)
+      const k = diveProgress
+      const e = k * k * k * (k * (k * 6 - 15) + 10)
+      const fitDist = HERO_PHOTO_ANCHOR.d / (2 * Math.tan((cam.fov * PI) / 360))
+      scratchA.set(HERO_PHOTO_ANCHOR.x, HERO_PHOTO_ANCHOR.y + max(0.32, fitDist * 0.96), HERO_PHOTO_ANCHOR.z - 0.002)
+      scratchB.set(HERO_PHOTO_ANCHOR.x, HERO_PHOTO_ANCHOR.y, HERO_PHOTO_ANCHOR.z - 0.01)
+      cam.position.lerpVectors(baseEyeVec, scratchA, e)
+      lookTarget.lerpVectors(baseTargetVec, scratchB, e)
+      cam.lookAt(lookTarget)
+      if (diveProgress >= 1) {
+        diveState = '3d'
+        diveProgress = 0
+        onRequestEnter2D(currentSnapshot())
+      }
+      return
+    }
+
+    cam.position.lerp(baseEyeVec, 1 - Math.exp(-dt * 12))
+    lookTarget.lerp(baseTargetVec, 1 - Math.exp(-dt * 12))
+    cam.lookAt(lookTarget)
+  }
+
+  function stepEp6Roam(dt: number): void {
+    if (!ep6Actor) return
+    const running = keys.has('ShiftLeft') || keys.has('ShiftRight')
+    const speed = running ? 2.65 : 1.48
+    const right =
+      Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'))
+    const forward =
+      Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'))
+    const mag = hypot(right, forward)
+    let wx = 0
+    let wz = 0
+    if (mag > 0.08) {
+      const inv = 1 / max(1, mag)
+      const nr = right * inv
+      const nf = forward * inv
+      wx = cos(ep6CamYaw) * nr - sin(ep6CamYaw) * nf
+      wz = -sin(ep6CamYaw) * nr - cos(ep6CamYaw) * nf
+    }
+
+    const oldX = ep6Pos.x
+    const oldZ = ep6Pos.z
+    if (wx !== 0 || wz !== 0) {
+      roomSlide(ep6Pos, wx * dt * speed, wz * dt * speed)
+      ep6Pos.y = roomGround(ep6Pos.x, ep6Pos.z)
+    }
+
+    const moved = hypot(ep6Pos.x - oldX, ep6Pos.z - oldZ)
+    const moveRatio = clamp(moved / max(1e-5, speed * dt), 0, 1)
+    ep6Moving = moveRatio > 0.02
+    if (ep6Moving) {
+      const targetYaw = atan2(ep6Pos.x - oldX, ep6Pos.z - oldZ)
+      ep6Yaw = wrapAngle(ep6Yaw + wrapAngle(targetYaw - ep6Yaw) * (1 - Math.exp(-12 * dt)))
+      if (ep6Actor.isWaving()) ep6Actor.setWave(false)
+    }
+    ep6MoveWeight = T.MathUtils.damp(ep6MoveWeight, moveRatio, 10, dt)
+    if (ep6MoveWeight > 0.005) {
+      const stride = running ? 11.2 : 7.6
+      ep6WalkPhase += dt * stride * (0.35 + 0.65 * moveRatio)
+    }
+    const yawRate = wrapAngle(ep6Yaw - ep6PrevYaw) / max(1e-4, dt)
+    ep6PrevYaw = ep6Yaw
+
+    ep6Actor.root.position.copy(ep6Pos)
+    ep6Actor.root.rotation.set(0, ep6Yaw, 0)
+    ep6Actor.update(ep6WalkPhase, ep6MoveWeight, clock, dt, yawRate)
+
+    const targetYGoal = clamp(1.02 + (1 - clamp((ep6CamDist - 0.72) / 1.4, 0, 1)) * 0.44, 0.96, 1.48)
+    ep6TargetY = T.MathUtils.damp(ep6TargetY, targetYGoal, 8, dt)
+    ep6LookVec.set(ep6Pos.x, ep6Pos.y + ep6TargetY, ep6Pos.z)
+    const cp = cos(ep6CamPitch)
+    ep6DirVec.set(sin(ep6CamYaw) * cp, sin(ep6CamPitch), cos(ep6CamYaw) * cp)
+    let dist = clampCameraRay(
+      ep6LookVec.x,
+      ep6LookVec.y,
+      ep6LookVec.z,
+      ep6DirVec.x,
+      ep6DirVec.y,
+      ep6DirVec.z,
+      ep6CamDist,
+      0.18,
+    )
+    if (ep6DirVec.y < -1e-4) dist = min(dist, (0.14 - ep6LookVec.y) / ep6DirVec.y)
+    if (ep6DirVec.y > 1e-4) dist = min(dist, (2.94 - ep6LookVec.y) / ep6DirVec.y)
+    dist = max(0.45, dist)
+    ep6SmoothDist = dist < ep6SmoothDist ? dist : T.MathUtils.damp(ep6SmoothDist, dist, 10, dt)
+    cam.position.copy(ep6LookVec).addScaledVector(ep6DirVec, ep6SmoothDist)
+    cam.lookAt(ep6LookVec)
+  }
+
+  function buildGpuPerfSnapshot(): GpuPerfSnapshot {
+    return {
+      rendererRaw: gpuInfo.rendererRaw,
+      rendererShort: gpuInfo.rendererShort,
+      vendorRaw: gpuInfo.vendorRaw,
+      isSoftware: gpuInfo.isSoftware,
+      quality,
+      qualityLabel: QUALITY_LABELS[quality],
+      aoTaps: aoPass.aoTaps,
+      msaaSamples: aoPass.samples,
+      fps: measuredFps,
+      frameMs: Number(measuredFrameMs.toFixed(1)),
+      drawCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      dpr: Number(renderer.getPixelRatio().toFixed(2)),
+      shadowPasses: light?.shadowPasses ?? 0,
+    }
+  }
+
+  function getRuntimeInfo(): WhiteTideRuntimeInfo {
+    const preset = EP6_EXPRESSION_PRESETS[ep6ExprIdx] ?? EP6_EXPRESSION_PRESETS[0]!
+    return {
+      ready: stageReady,
+      loadMs,
+      avatarMode,
+      paletteIdx,
+      paletteName: PALETTE_NAMES[paletteIdx] ?? '月蓝',
+      glbLoaded,
+      boneCount,
+      springBoneCount: sBones.length,
+      activeAnim: activeAnimQ,
+      position: [Number(pos.x.toFixed(3)), Number(pos.y.toFixed(3)), Number(pos.z.toFixed(3))],
+      yaw: Number(yaw.toFixed(3)),
+      acAcquired,
+      acSnapped,
+      selfieCompleted,
+      snapActive,
+      selfieActive,
+      printFxActive,
+      printProgress: Number(printProgress.toFixed(3)),
+      printPhaseLabel,
+      nearbyTarget: getNearbyTarget(),
+      ep6Loaded: ep6Actor !== null,
+      ep6Tier,
+      ep6Loading,
+      ep6Waving: ep6Actor?.isWaving() ?? false,
+      ep6ExpressionId: ep6Actor?.getExpression() ?? preset.id,
+      ep6ExpressionLabel: preset.label,
+      ep6Pos: [Number(ep6Pos.x.toFixed(3)), Number(ep6Pos.y.toFixed(3)), Number(ep6Pos.z.toFixed(3))],
+      ep6DisposeCount,
+      gpu: buildGpuPerfSnapshot(),
+    }
+  }
+
+  // Input listeners for 3D stage (scoped to AbortController)
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (!isActive || !stageReady || e.ctrlKey || e.metaKey || e.altKey) return
+      const code = e.code
+      if (
+        ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(
+          code,
+        )
+      ) {
+        e.preventDefault()
+      }
+      keys.add(code)
+      if (e.repeat) return
+
+      if (code === 'KeyT') {
+        void setAvatarMode(avatarMode === 'tabletop-q' ? 'ep6-full' : 'tabletop-q')
+        return
+      }
+      if (code === 'KeyC') {
+        const nextIdx = setPalette(paletteIdx + 1)
+        store.dispatch({ type: 'isekai:toast', text: `白潮房间光线：${PALETTE_NAMES[nextIdx]}` })
+        return
+      }
+      if (code === 'KeyL') {
+        const nextQ = setQuality(((quality + 1) % 3) as GpuQualityTier)
+        store.dispatch({ type: 'isekai:toast', text: `GPU 画质档：${QUALITY_LABELS[nextQ]}` })
+        return
+      }
+
+      if (avatarMode === 'ep6-full') {
+        if (code === 'KeyE' && ep6Actor) {
+          ep6Actor.setWave(!ep6Actor.isWaving())
+          store.dispatch({
+            type: 'isekai:toast',
+            text: ep6Actor.isWaving() ? 'EP6 希尔薇娅：挥手致意中（Wave）' : 'EP6 希尔薇娅：收手待机',
+          })
+        } else if (code === 'KeyB' && ep6Actor) {
+          ep6ExprIdx = (ep6ExprIdx + 1) % EP6_EXPRESSION_PRESETS.length
+          const preset = EP6_EXPRESSION_PRESETS[ep6ExprIdx]!
+          ep6Actor.setExpression(preset.id)
+          store.dispatch({ type: 'isekai:toast', text: `EP6 表情：${preset.label}` })
+        } else if (code === 'KeyG') {
+          void switchEp6Tier()
+        }
+        return
+      }
+
+      // Q-Sylvia Tabletop controls
+      if (code === 'Space') {
+        if (!snapActive && !selfieActive && !printFxActive && diveState === '3d' && onGround) {
+          vel.y = 1.68
+          onGround = false
+          setAnimQ('Jump')
+        }
+      } else if (code === 'KeyE') {
+        triggerInteraction()
+      }
+    },
+    { signal },
+  )
+
+  window.addEventListener(
+    'keyup',
+    (e) => {
+      keys.delete(e.code)
+    },
+    { signal },
+  )
+
+  window.addEventListener(
+    'blur',
+    () => {
+      keys.clear()
+      dragging = false
+      dragId = -1
+    },
+    { signal },
+  )
+
+  canvas.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!isActive || dragId !== -1 || diveState !== '3d' || snapActive || selfieActive || printFxActive) return
+      dragId = e.pointerId
+      dragX = e.clientX
+      dragY = e.clientY
+      dragging = true
+      canvas.setPointerCapture(e.pointerId)
+    },
+    { signal },
+  )
+
+  canvas.addEventListener(
+    'pointermove',
+    (e) => {
+      if (!dragging || e.pointerId !== dragId) return
+      const dx = e.clientX - dragX
+      const dy = e.clientY - dragY
+      dragX = e.clientX
+      dragY = e.clientY
+      if (avatarMode === 'ep6-full') {
+        ep6CamYaw -= dx * 0.0056
+        ep6CamPitch = clamp(ep6CamPitch + dy * 0.0044, -0.35, 1.12)
+      } else {
+        orbitYaw -= dx * 0.0055
+        orbitPitch = clamp(orbitPitch + dy * 0.0042, 0.24, 1.18)
+      }
+    },
+    { signal },
+  )
+
+  const endDrag = (e: PointerEvent): void => {
+    if (e.pointerId !== dragId) return
+    dragging = false
+    dragId = -1
+    if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId)
+  }
+  canvas.addEventListener('pointerup', endDrag, { signal })
+  canvas.addEventListener('pointercancel', endDrag, { signal })
+  canvas.addEventListener('lostpointercapture', endDrag, { signal })
+
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (!isActive || diveState !== '3d' || snapActive || selfieActive || printFxActive) return
+      e.preventDefault()
+      if (avatarMode === 'ep6-full') {
+        ep6CamDist = clamp(ep6CamDist + clamp(e.deltaY, -200, 200) * 0.0038, 0.65, 4.2)
+      } else {
+        orbitDist = clamp(orbitDist * Math.exp(e.deltaY * 0.0007), 0.62, 2.35)
+      }
+    },
+    { signal, passive: false },
+  )
+
+  // Async initialization of real WhiteTide room + Q-Sylvia GLB + BlueCloudPrintFX
+  const ready = (async () => {
+    const t0 = performance.now()
+    const palRes = await fetch(`${normalizedBase}assets/room/palettes.json`)
+    if (!palRes.ok) throw new Error(`Failed to fetch room palettes (${palRes.status})`)
+    const paletteData = (await palRes.json()) as RoomPalettes
+    if (disposed) return
+
+    light = lighting(renderer, scene, paletteData)
+    const roomSource = {
+      rawUrl: `${normalizedBase}assets/room/surfaces.bin.gz`,
+      layoutUrl: `${normalizedBase}assets/room/surfaces.json`,
+      shots: BEDROOM_MINI_SHOTS,
+    }
+    const qGlbUrl = `${normalizedBase}assets/models/sylvia-q-ep4-web.glb`
+
+    const [aptRes, loungeRes, gltf] = await Promise.all([
+      room(light.paint, roomSource),
+      livingRoom(light.paint),
+      new GLTFLoader().loadAsync(qGlbUrl),
+    ])
+
+    if (disposed) {
+      disposeObjectTree(aptRes.original)
+      disposeObjectTree(aptRes.inside)
+      disposeObjectTree(aptRes.exterior)
+      disposeObjectTree(aptRes.decor)
+      disposeObjectTree(aptRes.shell)
+      disposeObjectTree(aptRes.foliage)
+      disposeObjectTree(aptRes.sideTree)
+      disposeObjectTree(loungeRes.root)
+      disposeObjectTree(loungeRes.decor)
+      disposeObjectTree(loungeRes.exterior)
+      disposeObjectTree(gltf.scene)
+      light.dispose()
+      light = null
+      return
+    }
+
+    apt = aptRes
+    lounge = loungeRes
+    apt.original.geometry.dispose()
+    apt.decor.add(lounge.decor)
+    apt.exterior.add(lounge.exterior)
+    retWallMesh = returnWall(light.paint)
+    scene.add(
+      apt.shell,
+      apt.inside,
+      apt.decor,
+      apt.exterior,
+      apt.sideTree,
+      apt.foliage,
+      retWallMesh,
+      lounge.root,
+    )
+
+    // Setup Q-Sylvia with WhiteTide printable NPR material + BlueCloudPrintFX (constructed pre-scale!)
+    const model = gltf.scene
+    model.name = 'Sylvia_Q_EP4_Web'
+    const paintU = light.paint.uniforms
+    const keyDirU = paintU.keyLight!.value as T.Vector3
+    const keyColU = paintU.keyColor!.value as T.Vector3
+    const fillColU = paintU.fillColor!.value as T.Vector3
+    const maxAniso = renderer.capabilities.getMaxAnisotropy()
+
+    const replacedMats = new Set<T.Material>()
+    const reusedMaps = new Set<T.Texture>()
+    model.traverse((o) => {
+      if ((o as T.Bone).isBone) boneCount++
+      if (!(o as T.Mesh).isMesh) return
+      const m = o as T.Mesh
+      m.frustumCulled = false
+      m.renderOrder = 8
+      const oldMats = Array.isArray(m.material) ? m.material : [m.material]
+      const srcMat = oldMats[0]
+      const srcMap = srcMat && 'map' in srcMat ? ((srcMat as T.MeshStandardMaterial).map ?? null) : null
+      if (srcMap) reusedMaps.add(srcMap)
+      for (const om of oldMats) {
+        if (om) replacedMats.add(om)
+      }
+      m.material = makePrintableSylviaNPRMaterial(srcMap, keyDirU, keyColU, fillColU, maxAniso, printUniforms)
+    })
+    for (const oldMat of replacedMats) {
+      for (const val of Object.values(oldMat as unknown as Record<string, unknown>)) {
+        if (val instanceof T.Texture && !reusedMaps.has(val)) val.dispose()
+      }
+      oldMat.dispose()
+    }
+
+    // Construct BlueCloudPrintFX BEFORE scaling so bind-pose surface point-cloud samples unscaled mesh
+    printFx = new BlueCloudPrintFX(model, FIGURINE_SCALE, printUniforms)
+    printFx.group.visible = false
+    scene.add(printFx.group)
+
+    model.scale.setScalar(FIGURINE_SCALE)
+    model.position.copy(pos)
+    model.rotation.set(0, yaw, 0)
+    scene.add(model)
+    sylviaQ = model
+
+    mixerQ = new T.AnimationMixer(model)
+    for (const clip of gltf.animations) {
+      const act = mixerQ.clipAction(clip)
+      act.setLoop(T.LoopRepeat, Infinity)
+      actionsQ.set(clip.name, act)
+    }
+    setAnimQ('Idle', true)
+    mixerQ.update(0.01)
+
+    for (let i = 0; i < SPRING_DEFS.length; i++) {
+      const [name, stiff, damp, gain] = SPRING_DEFS[i]!
+      const b = model.getObjectByName(name) as T.Bone | null
+      if (!b) continue
+      sBones.push(b)
+      sRest.push(b.quaternion.clone())
+      sStiff.push(stiff)
+      sDamp.push(damp)
+      sGain.push(gain)
+      sPhase.push(i * 0.67)
+      angX.push(0)
+      velX.push(0)
+      angZ.push(0)
+      velZ.push(0)
+      sKind.push(name.startsWith('Curl') ? 'curl' : name.startsWith('Ribbon') ? 'ribbon' : 'hair')
+      sSide.push(name.endsWith('_L') ? 1 : name.endsWith('_R') ? -1 : 0)
+    }
+    headBone = model.getObjectByName('Head') as T.Bone | null
+    glbLoaded = true
+
+    buildStoryProps()
+    setPalette(paletteIdx)
+    applyRendererSizing()
+    snapQCameraImmediate()
+
+    if (typeof renderer.compileAsync === 'function') {
+      await renderer.compileAsync(scene, cam).catch(() => renderer.compile(scene, cam))
+    } else {
+      renderer.compile(scene, cam)
+    }
+    if (disposed) return
+
+    loadMs = Math.round(performance.now() - t0)
+    stageReady = true
+    if (onRefresh2DPhoto(0.016, false)) {
+      mark2DDirty()
+    }
+    if (isActive && light && apt) {
+      light.draw(cam, clock, pos, false, true, 15, apt.exterior, apt.decor, false, aoPass.rt, false)
+      aoPass.resolve()
+    }
+  })()
+
+  function resetLocal(): void {
+    keys.clear()
+    dragging = false
+    dragId = -1
+    avatarMode = 'tabletop-q'
+    if (ep6Actor) {
+      ep6Actor.root.visible = false
+      ep6Actor.setWave(false)
+      ep6Actor.setExpression('default')
+    }
+    ep6ExprIdx = 0
+    ep6Pos.set(EP6_INITIAL.x, roomGround(EP6_INITIAL.x, EP6_INITIAL.z), EP6_INITIAL.z)
+    ep6Yaw = EP6_INITIAL.yaw
+    ep6CamYaw = EP6_INITIAL.camYaw
+    ep6CamPitch = EP6_INITIAL.camPitch
+    ep6CamDist = ep6SmoothDist = EP6_INITIAL.dist
+
+    pos.set(SYLVIA_INITIAL.x, SYLVIA_INITIAL.y, SYLVIA_INITIAL.z)
+    vel.set(0, 0, 0)
+    yaw = SYLVIA_INITIAL.yaw
+    onGround = true
+    interactTimer = 0
+    orbitYaw = 0.05
+    orbitPitch = 0.27
+    orbitDist = 1.64
+
+    acAcquired = false
+    acSnapped = false
+    selfieCompleted = false
+    currentSeason = 'autumn'
+    collectedLeaves = 0
+    snapActive = false
+    snapTimer = 0
+    selfieActive = false
+    selfieTimer = 0
+    diveState = '3d'
+    diveProgress = 0
+
+    stopPrintFxState()
+    if (remoteGroup) remoteGroup.visible = true
+    if (carriedRemoteCharm) carriedRemoteCharm.visible = false
+    if (flyingPolaroid) flyingPolaroid.visible = false
+    if (selfiePrintMesh) selfiePrintMesh.visible = false
+    if (seamHighlightMesh) (seamHighlightMesh.material as T.ShaderMaterial).uniforms.opacity!.value = 0
+    if (polaroidFlashLight) (polaroidFlashLight.material as T.ShaderMaterial).uniforms.opacity!.value = 0
+    if (contactShadow) contactShadow.visible = true
+    if (sylviaQ) {
+      sylviaQ.visible = true
+      sylviaQ.position.copy(pos)
+      sylviaQ.rotation.set(0, yaw, 0)
+    }
+    setAnimQ('Idle', true)
+    refreshWallACLed()
+    refreshHeroCaption()
+    onSnapPhase('idle', 0)
+    applyRendererSizing()
+    snapQCameraImmediate()
+    light?.invalidateShadow()
+    updatePrompt()
+  }
+
+  return {
+    ready,
+    getRuntimeInfo,
+    setAvatarMode,
+    toggleAvatarMode: () => setAvatarMode(avatarMode === 'tabletop-q' ? 'ep6-full' : 'tabletop-q'),
+    toggleEp6Wave() {
+      if (!ep6Actor || avatarMode !== 'ep6-full') return false
+      ep6Actor.setWave(!ep6Actor.isWaving())
+      return ep6Actor.isWaving()
+    },
+    cycleEp6Expression() {
+      if (!ep6Actor || avatarMode !== 'ep6-full') return null
+      ep6ExprIdx = (ep6ExprIdx + 1) % EP6_EXPRESSION_PRESETS.length
+      const preset = EP6_EXPRESSION_PRESETS[ep6ExprIdx]!
+      ep6Actor.setExpression(preset.id)
+      return preset.label
+    },
+    switchEp6Tier,
+    cycleQuality: () => setQuality(((quality + 1) % 3) as GpuQualityTier),
+    setQuality,
+    cyclePalette: () => setPalette(paletteIdx + 1),
+    triggerInteraction,
+    isTransitionBusy: () => printFxActive || snapActive || selfieActive || diveState !== '3d',
+    mark2DDirty,
+    resetLocal,
+    enter(state) {
+      isActive = true
+      keys.clear()
+      dragging = false
+      dragId = -1
+
+      const snap = readIntegrationSnapshot(state)
+      currentSeason = snap.season
+      collectedLeaves = snap.leaves
+      if (snap.remotePicked && !acAcquired) {
+        acAcquired = true
+        if (remoteGroup) remoteGroup.visible = false
+        refreshWallACLed()
+      }
+      if (snap.acUnlocked && !acSnapped) {
+        acAcquired = true
+        acSnapped = true
+        if (remoteGroup) remoteGroup.visible = false
+        refreshWallACLed()
+      }
+      if (snap.selfieCompleted) {
+        selfieCompleted = true
+      }
+      refreshHeroCaption()
+
+      // Keep empty 01 Selfie Polaroid resting beside live 2D photo after returning from 2D
+      if (selfieCompleted && selfiePrintMesh && selfiePrintTex) {
+        const c = selfiePrintTex.image as HTMLCanvasElement
+        drawSelfiePolaroidCanvas(c.getContext('2d')!, c.width, c.height, null, true, 1)
+        selfiePrintTex.needsUpdate = true
+        selfiePrintMesh.visible = true
+        selfiePrintMesh.position.set(SELFIE_PRINT_REST.x, SELFIE_PRINT_REST.y, SELFIE_PRINT_REST.z)
+        selfiePrintMesh.rotation.set(-PI / 2, 0, 0.04)
+        selfiePrintMesh.scale.setScalar(1)
+      }
+
+      const pending = consumePendingPrintFx(store)
+      if (pending.shouldPlay) {
+        // Ensure Q-Sylvia tabletop mode for 2D -> 3D Blue-Cloud Print transition
+        avatarMode = 'tabletop-q'
+        recordAvatarMode(store, 'tabletop-q')
+        if (ep6Actor) ep6Actor.root.visible = false
+        printFxActive = true
+        printDuration = pending.duration
+        printCountRef = pending.count
+        printProgress = 0.01
+        printPhaseLabel = resolvePrintPhaseLabel(printProgress)
+        pos.copy(printAnchor)
+        vel.set(0, 0, 0)
+        onGround = true
+        yaw = 0.12
+        if (sylviaQ) {
+          sylviaQ.visible = true
+          sylviaQ.position.copy(pos)
+          sylviaQ.rotation.set(0, yaw, 0)
+        }
+        if (contactShadow) contactShadow.visible = false
+        if (carriedRemoteCharm) carriedRemoteCharm.visible = false
+        setAnimQ('Idle', true)
+        sfx.playPrintStart(printDuration)
+        onPrintStatusChange({ active: true, progress: printProgress, label: printPhaseLabel })
+        if (onRefresh2DPhoto(0.016, true) && live2DTexture) {
+          live2DTexture.needsUpdate = true
+        }
+      } else {
+        const saved = state.snapshots.reality_3d
+        if (saved && avatarMode === 'tabletop-q') {
+          pos.set(saved.position[0], saved.position[1], saved.position[2] ?? SYLVIA_INITIAL.z)
+          yaw = saved.facing
+        }
+        stopPrintFxState()
+        if (contactShadow) contactShadow.visible = avatarMode === 'tabletop-q'
+        if (carriedRemoteCharm) carriedRemoteCharm.visible = avatarMode === 'tabletop-q' && acAcquired
+        if (avatarMode === 'ep6-full') snapEp6CameraImmediate()
+        else snapQCameraImmediate()
+        if (onRefresh2DPhoto(0.016, false) && live2DTexture) {
+          live2DTexture.needsUpdate = true
+        }
+      }
+
+      applyRendererSizing()
+      light?.invalidateShadow()
+      updatePrompt()
+    },
+    exit() {
+      isActive = false
+      keys.clear()
+      dragging = false
+      dragId = -1
+      snapActive = false
+      selfieActive = false
+      diveState = '3d'
+      onSnapPhase('idle', 0)
+      if (printFxActive) {
+        stopPrintFxState()
+      }
+      if (activePrompt !== null) {
+        activePrompt = null
+        onPromptChange(null)
+      }
+    },
+    resize({ width, height }: Viewport) {
+      viewportW = width
+      viewportH = height
+      applyRendererSizing()
+    },
+    update({ dt }: Frame) {
+      if (!isActive || !stageReady || !light || !apt) return
+      const step = min(dt, 0.05)
+      clock += step
+      live2DTimer += step
+
+      const snap = readIntegrationSnapshot(store.read.getState())
+      if (snap.season !== currentSeason || snap.leaves !== collectedLeaves || snap.acUnlocked !== acSnapped) {
+        currentSeason = snap.season
+        collectedLeaves = snap.leaves
+        if (snap.acUnlocked && !acSnapped) {
+          acAcquired = true
+          acSnapped = true
+          if (remoteGroup) remoteGroup.visible = false
+          refreshWallACLed()
+        }
+        refreshHeroCaption()
+      }
+
+      // Gently refresh live 2D photo on the giant oak table (~12 Hz, zero 2D gameplay overhead)
+      if (live2DTimer >= 0.085) {
+        live2DTimer = 0
+        if (onRefresh2DPhoto(0.04, printFxActive) && live2DTexture) {
+          live2DTexture.needsUpdate = true
+        }
+      }
+
+      updateAnimatedProps(step)
+
+      if (printFxActive && sylviaQ) {
+        printProgress = clamp(printProgress + step / printDuration, 0, 1)
+        printPhaseLabel = resolvePrintPhaseLabel(printProgress)
+
+        sylviaQ.visible = true
+        sylviaQ.position.copy(printAnchor)
+        sylviaQ.rotation.set(0, yaw, 0)
+        if (mixerQ) mixerQ.update(step)
+        sylviaQ.updateMatrixWorld(true)
+
+        let cutY = 0
+        if (printFx) {
+          cutY = printFx.apply(printProgress, clock, printAnchor, yaw).cutY
+        }
+        evaluatePrintCamera(printProgress, cutY)
+        onPrintStatusChange({ active: true, progress: printProgress, label: printPhaseLabel })
+
+        if (printProgress >= 1) {
+          printFxActive = false
+          if (printFx) printFx.apply(1, clock, printAnchor, yaw)
+          if (contactShadow) {
+            contactShadow.visible = true
+            contactShadow.position.set(pos.x, pos.y + 0.004, pos.z)
+          }
+          if (carriedRemoteCharm) carriedRemoteCharm.visible = acAcquired
+          orbitYaw = 0.24
+          orbitPitch = 0.36
+          orbitDist = 1.12
+          impulseSpringWakeup()
+          sfx.playPrintComplete()
+          printPhaseLabel = '成型完成 · 3D 自由移动'
+          onPrintStatusChange({ active: false, progress: 1, label: '' })
+          store.dispatch({ type: 'isekai:print-completed', count: printCountRef })
+          store.dispatch({
+            type: 'isekai:toast',
+            text: `蓝光云图打印成型完成（第 ${printCountRef} 次 · ${printDuration.toFixed(1)}s）！已恢复 3D 桌面控制`,
+          })
+          updatePrompt()
+        }
+
+        light.draw(cam, clock, pos, false, true, 15, apt.exterior, apt.decor, false, aoPass.rt, false)
+        aoPass.resolve()
+      } else if (avatarMode === 'ep6-full' && ep6Actor) {
+        stepEp6Roam(step)
+        const dynamicShadow = quality === 2
+        light.draw(
+          cam,
+          clock,
+          ep6Pos,
+          true,
+          true,
+          15,
+          apt.exterior,
+          apt.decor,
+          ep6Moving || ep6Actor.isWaveActive(),
+          aoPass.rt,
+          dynamicShadow,
+        )
+        aoPass.resolve()
+      } else if (sylviaQ) {
+        stepTabletopMovement(step)
+        stepSnapSequence(step)
+        stepSelfieSequence(step)
+
+        sylviaQ.position.copy(pos)
+        sylviaQ.rotation.set(0, yaw, 0)
+        if (contactShadow) {
+          contactShadow.position.set(pos.x, SURFACE_Y + 0.004, pos.z)
+          contactShadow.scale.setScalar(clamp(1 - (pos.y - SURFACE_Y) * 1.4, 0.45, 1))
+        }
+        if (mixerQ) mixerQ.update(step)
+        sylviaQ.updateMatrixWorld(true)
+        stepSpringsQ(step)
+        updateTabletopCamera(step)
+        updatePrompt()
+
+        light.draw(cam, clock, pos, false, true, 15, apt.exterior, apt.decor, false, aoPass.rt, false)
+        aoPass.resolve()
+
+        // Capture real 3D selfie directly from resolved WebGL2 framebuffer at viewfinder lock!
+        if (selfieActive && selfieCapturePending && selfieTimer >= 0.48 && sylviaQ.visible) {
+          selfieCapturePending = false
+          const bctx = capturedSelfieBuffer.getContext('2d')!
+          const cw = canvas.width
+          const ch = canvas.height
+          const sz = min(cw, ch) * 0.82
+          bctx.drawImage(canvas, (cw - sz) * 0.5, (ch - sz) * 0.46, sz, sz, 0, 0, 256, 256)
+        }
+      }
+
+      // Rolling GPU FPS / frame-time telemetry
+      if (dt > 0) {
+        perfFrames++
+        perfElapsed += dt
+        if (perfElapsed >= 0.35) {
+          measuredFps = Math.round(perfFrames / perfElapsed)
+          measuredFrameMs = (perfElapsed / perfFrames) * 1000
+          perfFrames = 0
+          perfElapsed = 0
+          onPerfUpdate?.(buildGpuPerfSnapshot(), getRuntimeInfo())
+        }
+      }
+    },
+    dispose() {
+      disposed = true
+      isActive = false
+      ac.abort()
+      if (mixerQ) {
+        mixerQ.stopAllAction()
+        if (sylviaQ) mixerQ.uncacheRoot(sylviaQ)
+        mixerQ = null
+      }
+      if (ep6Actor) {
+        scene.remove(ep6Actor.root)
+        ep6Actor.dispose()
+        ep6Actor = null
+      }
+      const seen = new Set<object>()
+      if (printFx) {
+        scene.remove(printFx.group)
+        disposeObjectTree(printFx.group, seen)
+        printFx = null
+      }
+      if (sylviaQ) {
+        scene.remove(sylviaQ)
+        disposeObjectTree(sylviaQ, seen)
+        sylviaQ = null
+      }
+      if (retWallMesh) {
+        scene.remove(retWallMesh)
+        disposeObjectTree(retWallMesh, seen)
+        retWallMesh = null
+      }
+      if (lounge) {
+        scene.remove(lounge.root)
+        disposeObjectTree(lounge.root, seen)
+        disposeObjectTree(lounge.decor, seen)
+        disposeObjectTree(lounge.exterior, seen)
+        lounge = null
+      }
+      if (apt) {
+        scene.remove(apt.shell, apt.inside, apt.decor, apt.exterior, apt.sideTree, apt.foliage)
+        disposeObjectTree(apt.shell, seen)
+        disposeObjectTree(apt.inside, seen)
+        disposeObjectTree(apt.decor, seen)
+        disposeObjectTree(apt.exterior, seen)
+        disposeObjectTree(apt.sideTree, seen)
+        disposeObjectTree(apt.foliage, seen)
+        apt = null
+      }
+      if (live2DTexture && !seen.has(live2DTexture)) {
+        seen.add(live2DTexture)
+        live2DTexture.dispose()
+      }
+      aoPass.dispose()
+      light?.dispose()
+      light = null
+      renderer.dispose()
+    },
+  }
+}

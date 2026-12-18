@@ -31,7 +31,7 @@ import {
   type SimEvent,
   type SnapshotGuard,
   type TailwindTunnel,
-} from './season-course.ts'
+} from '../../src/world2d/season-course.ts'
 
 export interface Assets2D {
   sky: string
@@ -1359,7 +1359,8 @@ export class SeasonRenderer2D {
     this.ellipse(11, -2, 4.4, 4.4, frozen ? '#a8ecff' : '#fff3c9')
     ctx.restore()
 
-    this.ellipse(0, 35, 5.5, 5.5, frozen ? '#5bbbe6' : '#c98c3a', '#fff8df', 1.1)
+    this.ellipse(0, 35, 5.5, 5.5, frozen ? '#5bbbe6' : '#c98c3a')
+    this.ellipse(0, 35, 5.5, 5.5, '#fff8df', 1.1)
 
     if (frozen) {
       ctx.globalAlpha = 0.88
