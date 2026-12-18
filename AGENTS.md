@@ -10,9 +10,10 @@
   - 2D 确定性风铃连跳与轻量机制守卫物理：[`src/world2d/ginkgo-course.ts`](src/world2d/ginkgo-course.ts)（含 5 项单测）；2D 首屏适配器基线：[`src/world2d/preview.ts`](src/world2d/preview.ts) + [`examples/amber-forest.html`](examples/amber-forest.html)（PR #38）。
   - 3D 巨型相片桌阶段 B（15–20 cm Q 版手办）坐标与道具锚点：[`src/world3d/tabletop-anchors.ts`](src/world3d/tabletop-anchors.ts)（含 5 项单测）；午夜公寓模块化 TS/GLSL 源码快照：[`experiments/modern-room/`](experiments/modern-room/README.md)。
   - 轻量化 Q 版希尔薇娅 Web GLB：[`public/assets/models/sylvia-q-ep4-web.glb`](public/assets/models/sylvia-q-ep4-web.glb)（3.89 MiB、40 骨骼、18 弹簧骨、4 条内置动作 `Idle/Walk/Jump/Interact`、18.1 cm 桌面比例，规格与 `GLTFLoader` 接入见 [`public/assets/models/README.md`](public/assets/models/README.md)）。
-- **已锁定玩法与视角规则**：全作保留 **2 个核心世界**（3D 现实房间 `reality_3d` + 2D 异世界画片 `world_2d`，砍独立 3D 异世界）；3D 侧采用**两阶段合一**（开场第一人称探索午夜公寓及客厅巨型相片桌 → 小型 3D 打印机打出 15–20 cm Q 版手办后切为第三人称桌面纯解谜，3D 无战斗 → 终局房角超大 3D 打印机返乡）；2D 侧采用**两者融合**（《汐》式空中砍风铃接力跳台 + **1 种轻量机制守卫**），详见 [GDD](docs/01-游戏总策划案-GDD.md) 与 [03 · 双世界设计](docs/03-双世界探索与战斗解密设计.md)。
+- **已锁定故事主题（《试印版人生》）**：爱做手办的少女**希尔薇娅（cos 魔法少女）**发明了能将照片人物直接打印到现实的「造物相机」，试着给自己打一个同款手办时相机故障将她本人作为素材吸入相纸，卷入桌上绘本参考相片（2D 异世界）；因模型数据不全，小型 3D 打印机只能先打出 **15–20 cm Q 版试印样品**回桌面（客厅巨型相片桌）借助现实物件修整素材，需回相片找回缺失立体信息与完整 1:1 模型蓝图，终局在房角超大 3D 打印机完成 1:1 正式打印并弹出提示**「打印完成，请为本次服务评分。」**（详见 [Discussion #5](https://github.com/azwosile/Isekai/discussions/5) 与 [GDD](docs/01-游戏总策划案-GDD.md)）。
+- **已锁定玩法与视角规则**：全作保留 **2 个核心世界**（3D 现实房间 `reality_3d` + 2D 绘本素材画片 `world_2d`，砍独立 3D 异世界）；3D 侧采用**两阶段合一**（开场第一人称探索午夜公寓及客厅巨型相片桌 → 小型 3D 打印机打出 15–20 cm Q 版试印样品后切为第三人称桌面纯解谜，3D 无战斗 → 终局房角超大 3D 打印机 1:1 正式打印返乡）；2D 侧采用**两者融合**（《汐》式空中砍风铃接力跳台 + **1 种轻量机制守卫**），详见 [GDD](docs/01-游戏总策划案-GDD.md) 与 [03 · 双世界设计](docs/03-双世界探索与战斗解密设计.md)。
 - **早期渲染参考与跨缝实现**：白潮绘本光照与四套材质色板见 [08 · 白潮回廊渲染手册](docs/08-白潮回廊-3D异世界场景渲染.md) 与 [色板 JSON](docs/figures/white-tide/palettes.json)；拍立得与开场侧边半身跨缝见 [06 · 相纸之间](docs/06-相纸之间-拍立得跨维方案.md) 与 [07 · 渲染接手手册](docs/07-AI接手手册-相纸之间渲染实现.md)。
-- 引擎与画面原型沿用 `spike/<issue>-<slug>` 分支。未定项（世界观 [Discussion #5 一主两备投票](https://github.com/azwosile/Isekai/discussions/5)、2D 正式场景主题与地名、`#36` 1–2 件 MVP 日用品）标注 `TBD` 并关联 [Discussions](https://github.com/azwosile/Isekai/discussions)。
+- 引擎与画面原型沿用 `spike/<issue>-<slug>` 分支。剩余未定项（2D 正式素材场景主题与地名 [#31](https://github.com/azwosile/Isekai/discussions/31)、`#36` / `#47` 1–2 件 MVP 跨维日用品/纸面谜题、`#6` `AudioHook` 最终事件名）标注 `TBD` 并关联 [Discussions](https://github.com/azwosile/Isekai/discussions)。
 
 ## 1. 命令速查
 
