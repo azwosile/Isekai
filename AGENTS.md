@@ -5,7 +5,7 @@
 ## 0. 当前阶段（M1 双世界竖切实机推进中）
 
 - 已选定 **Three.js + Canvas 2D 双画布**，引擎对比和接入方式见 [技术架构](docs/05-HTML5技术架构与多引擎评估.md)。
-- **实机演示与阶段成果总入口**：从 [09 · 实机演示与阶段成果总览](docs/09-实机演示与阶段成果总览.md) 进入。仓库已落地 **8 份离线可玩单页演示**（[`public/demos/`](public/demos/index.html)，开发服访问 `/demos/`）：四季回廊 v2（`season-ac-demo.html`）、相纸升维·蓝光云图 2D→3D 打印过渡（`print-transition-demo.html`）、2D《金叶回廊》（`ginkgo-atrium.html`）、3D 午夜公寓与客厅巨型相片桌（`modern-room-explore.html`）、Q 版希尔薇娅 18.1 cm 绑骨试装（`sylvia-q-preview.html`），以及 EP6 等身希尔薇娅三份离线演示（`sylvia-full-studio.html`、`sylvia-full-room.html`、`sylvia-full-whitetide.html`）。
+- **实机演示与阶段成果总入口**：从 [09 · 实机演示与阶段成果总览](docs/09-实机演示与阶段成果总览.md) 进入。仓库已落地 **9 份离线可玩单页演示**（[`public/demos/`](public/demos/index.html)，开发服访问 `/demos/`）：四季回廊 v2（`season-ac-demo.html`）、相纸升维·蓝光云图 2D→3D 打印过渡（`print-transition-demo.html`）、2D《金叶回廊》（`ginkgo-atrium.html`）、3D 午夜公寓与客厅巨型相片桌（`modern-room-explore.html`）、Q 版希尔薇娅 18.1 cm 绑骨试装（`sylvia-q-preview.html`），以及 EP6 等身希尔薇娅四份离线演示（`sylvia-full-studio.html`、`sylvia-full-room.html`〔早期卧室快照，不含客厅〕、`sylvia-full-whitetide.html`、`sylvia-full-living-roam.html`〔全屋扩建客厅与巨桌自由漫游，当前为独立打包产物、待后续抽离构建源码〕）。
 - **已抽离的主线模块与资产**（共 **35 项单测**，开发 M1/M2 功能时直接复用，避免重复造轮子）：
   - 2D 六段四季《汐》确定性物理（严格无二段跳 + 1 次可充能空中冲刺）：[`src/world2d/season-course.ts`](src/world2d/season-course.ts)（含 6 项单测）；完整演示工程与图集：[`experiments/season-ac-demo/`](experiments/season-ac-demo/README.md)。
   - 2D→3D 可复用 5 层蓝光云图打印特效（仅依赖 `three`，适用于迷你/巨型 3D 打印机）：[`src/world3d/print-fx.ts`](src/world3d/print-fx.ts)（含 2 项单测）；完整演示工程：[`experiments/print-transition-demo/`](experiments/print-transition-demo/README.md)。

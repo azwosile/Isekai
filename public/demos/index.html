@@ -642,13 +642,13 @@
           <div class="eyebrow">M1 竖切实机成果 · SHOWCASE HUB</div>
           <h1 id="hub-title">相纸之间 · 可玩实机演示合集</h1>
           <p class="hero-desc">
-            以下八份单页交互包涵盖两份<strong>跨维联调与过渡原型</strong>（<strong>四季回廊 v2 自拍入画与 6 段《汐》跳台</strong>、<strong>相纸升维蓝光云图 2D→3D 打印过渡</strong>）、三份<strong>基础模块验证</strong>（<strong>2D 异世界风铃连跳</strong>、<strong>3D 午夜公寓与客厅巨型相片桌</strong>、<strong>18.1 cm Q 版希尔薇娅绑骨试装</strong>）以及三份<strong>EP6 等身希尔薇娅演示</strong>（<strong>角色试光</strong>、<strong>早期公寓试装</strong>、<strong>白潮回廊</strong>）。全部为自包含离线 HTML，既可通过 <code>npm run dev</code> 访问
+            以下九份单页交互包涵盖两份<strong>跨维联调与过渡原型</strong>（<strong>四季回廊 v2 自拍入画与 6 段《汐》跳台</strong>、<strong>相纸升维蓝光云图 2D→3D 打印过渡</strong>）、三份<strong>基础模块验证</strong>（<strong>2D 异世界风铃连跳</strong>、<strong>3D 午夜公寓与客厅巨型相片桌</strong>、<strong>18.1 cm Q 版希尔薇娅绑骨试装</strong>）以及四份<strong>EP6 等身希尔薇娅演示</strong>（<strong>角色试光</strong>、<strong>早期公寓试装</strong>、<strong>白潮回廊</strong>、<strong>全屋客厅漫游</strong>）。全部为自包含离线 HTML，既可通过 <code>npm run dev</code> 访问
             <code>/demos/</code>，也可直接双击本地文件打开。
           </p>
         </div>
         <div class="hero-meta" aria-label="阶段指标">
           <div class="meta-cell">
-            <strong>8 份单页包</strong>
+            <strong>9 份单页包</strong>
             <span>零外链离线直开</span>
           </div>
           <div class="meta-cell">
@@ -1074,10 +1074,10 @@
 
       <div class="section-heading">
         <h2>等身希尔薇娅 EP6 · 角色与场景演示</h2>
-        <span>76 骨骼 · 13 形态键 + 视线控制 · Meshopt 双档 GLB（4.79 / 2.39 MB）</span>
+        <span>76 骨骼 · 13 形态键 + 视线控制 · Wave 2.5 s · Meshopt 双档 GLB（4.79 / 2.39 MB）</span>
       </div>
 
-      <section class="cards cards-three" aria-label="等身希尔薇娅 EP6 实机演示列表">
+      <section class="cards" aria-label="等身希尔薇娅 EP6 实机演示列表">
         <!-- Card 5: EP6 Full-Size Studio -->
         <article class="card" data-demo="sylvia-full-studio">
           <div class="card-media">
@@ -1178,7 +1178,7 @@
             <div class="card-kicker">07 / EP6 公寓试装（早期卧室/书桌快照）</div>
             <h2>等身希尔薇娅 · 早期公寓试装</h2>
             <p class="card-summary">
-              默认桌面 18.1 cm，可一键切至 1.72 m 房间等身比例验证室内光照。<strong>注：内嵌早期卧室/书桌快照，不含 04 号演示扩建的客厅巨型相片桌。</strong>
+              默认桌面 18.1 cm，可一键切至 1.72 m 房间等身比例验证室内光照。<strong>注：内嵌早期卧室/书桌快照，不含 04 号演示扩建的客厅巨型相片桌（完整客厅漫游请见下方 09 号演示）。</strong>
             </p>
             <ul class="controls-list">
               <li><kbd>T</kbd><span>切换桌面 18.1 cm 与房间 1.72 m 等身比例</span></li>
@@ -1245,6 +1245,64 @@
             <div class="card-footer">
               <span class="file-note">./sylvia-full-whitetide.html</span>
               <a class="btn-enter" href="./sylvia-full-whitetide.html">直接进入演示 →</a>
+            </div>
+          </div>
+        </article>
+
+        <!-- Card 9: EP6 Full-Size Living Room Roam -->
+        <article class="card" data-demo="sylvia-full-living-roam">
+          <div class="card-media">
+            <img
+              id="hero-sylvia-full-living-roam"
+              src="./thumbs/sylvia-full-living-roam.jpg"
+              alt="等身希尔薇娅 EP6 1.72m 在月蓝扩建客厅与巨型相片桌旁漫游"
+              width="640"
+              height="360"
+            />
+            <div class="media-badges">
+              <span class="tag"><i class="tag-dot" style="background: #f59bb5"></i>等身角色 · 全屋客厅漫游</span>
+              <span class="size-badge" title="11,685,567 B">11.69 MB · 离线包</span>
+            </div>
+          </div>
+          <div class="strip" role="group" aria-label="全屋客厅漫游画面切换">
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="true"
+              aria-label="1.72 m 全屋客厅漫游"
+              data-target="hero-sylvia-full-living-roam"
+              data-src="./thumbs/sylvia-full-living-roam.jpg"
+              data-alt="等身希尔薇娅 EP6 1.72m 在月蓝扩建客厅与巨型相片桌旁漫游"
+            >
+              <img src="./thumbs/sylvia-full-living-roam.jpg" alt="" loading="lazy" />
+            </button>
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="false"
+              aria-label="18.1 cm 巨桌微缩漫游"
+              data-target="hero-sylvia-full-living-roam"
+              data-src="./thumbs/sylvia-full-living-roam-desk.jpg"
+              data-alt="等身希尔薇娅 EP6 切至 18.1cm 站立于巨型相片桌迷你打印机旁"
+            >
+              <img src="./thumbs/sylvia-full-living-roam-desk.jpg" alt="" loading="lazy" />
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="card-kicker">09 / EP6 全屋扩建客厅 + 巨型相片桌（独立打包产物）</div>
+            <h2>等身希尔薇娅 · 全屋客厅漫游</h2>
+            <p class="card-summary">
+              EP6 等身模型接入完整扩建客厅与 4.4 × 2.05 m 巨型相片桌（区别于 07 号早期卧室快照）：支持全屋行走/寻路、<code>1.72 m ↔ 18.1 cm</code> 巨桌切换、64 相片检视与双档显存释放。<em>当前为独立打包产物，待后续抽离构建源码至 <code>experiments/</code>。</em>
+            </p>
+            <ul class="controls-list">
+              <li><kbd>WASD / 点击</kbd><span>全屋行走（<kbd>Shift</kbd> 加速）或点地/点桌自动寻路</span></li>
+              <li><kbd>T / E / B</kbd><span>切 1.72 m 等身 ↔ 18.1 cm 巨桌；挥手；切换表情</span></li>
+              <li><kbd>F / V / 1–4</kbd><span>检视 64 张相片（<kbd>← →</kbd>）；6 组机位；四色板与光源</span></li>
+              <li><kbd>L / G / P / H</kbd><span>AO 画质 / 懒加载切 69k·136k 档 / FPS 监控 / 净屏</span></li>
+            </ul>
+            <div class="card-footer">
+              <span class="file-note">./sylvia-full-living-roam.html</span>
+              <a class="btn-enter" href="./sylvia-full-living-roam.html">直接进入演示 →</a>
             </div>
           </div>
         </article>
