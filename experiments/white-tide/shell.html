@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>白潮回廊 · 光影测试</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#a6d5e1;font:14px/1.5 "Microsoft YaHei",sans-serif;color:#fffbea}
+canvas{display:block;touch-action:none;cursor:grab;width:100vw;height:100dvh}
+canvas:active{cursor:grabbing}
+[hidden]{display:none!important}
+nav{position:fixed;bottom:max(20px,3.3vh);left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;padding:5px;gap:4px;background:#112f40dc;border:1px solid #fbffe94d;box-shadow:0 5px 18px #174d6b20;backdrop-filter:blur(15px);border-radius:12px}
+button{border:0;border-radius:8px;color:inherit;background:none;font:inherit;cursor:pointer;white-space:nowrap;display:flex;align-items:center;justify-content:center;padding:8px 12px;gap:7px}
+button:hover{background:#ffffff26}
+button[aria-pressed=true]{background:#fffae9;color:#143e53}
+button:focus-visible{outline:2px solid #ffdb85}
+i{display:block;width:14px;height:14px;box-shadow:0 0 0 1px #ffffff77 inset;border-radius:50%}
+span{width:1px;height:19px;background:#f1fbfa47;margin:0 4px}
+aside{position:fixed;left:50%;transform:translateX(-50%);bottom:105px;border-radius:11px;background:#173846ef;padding:17px 21px;min-width:268px;line-height:2}
+kbd{font-family:inherit;color:#ffe3a5;margin-right:13px}
+#back{position:fixed;right:15px;bottom:15px;background:#173846cf;opacity:0}
+#back:hover,#back:focus{opacity:1}
+label{display:flex;gap:6px;align-items:center;font-size:13px;white-space:nowrap;padding:0 9px}
+input{width:110px;accent-color:#ffdb89;cursor:ew-resize}output{min-width:28px;color:#ffe8a6}
+@media(max-width:1050px){nav{width:min(96%,480px);flex-wrap:wrap;font-size:12px;gap:1px;bottom:12px}button{padding:6px 9px}span{display:none}aside{bottom:162px}}
+</style>
+<canvas aria-label="白潮回廊场景"></canvas>
+<nav>
+<button data-p="0" title="1"><i style="background:linear-gradient(135deg,#ccfff8 48%,#2bbcb6 50%)"></i>青瓷</button>
+<button data-p="1" title="2"><i style="background:linear-gradient(135deg,#fff1bd 48%,#ff9655 50%)"></i>琥珀</button>
+<button data-p="2" title="3"><i style="background:linear-gradient(135deg,#bce7fa 48%,#6975b4 50%)"></i>月蓝</button>
+<button data-p="3" title="4"><i style="background:linear-gradient(135deg,#ffdaea 48%,#ea8db2 50%)"></i>蔷薇</button>
+<span></span><button id="light" title="同机位光影对比 L">光影开</button><label id="elevation">光源高度<input type="range" min="8" max="60" step="1" value="13" aria-label="光源高度"><output id="degrees">13°</output></label>
+<span></span><button id="view" title="切换镜头 V">随行</button><button id="actor" title="显示或隐藏占位人形 M">隐藏人形</button><button id="hide" title="隐藏界面 H">净屏</button><button id="help" title="操作说明">操作</button>
+</nav>
+<aside hidden><kbd>WASD</kbd>沿桥移动<br><kbd>拖拽 / 滚轮</kbd>环绕 / 缩放<br><kbd>1 – 4</kbd>切换色板<br><kbd>L</kbd>对比基础光照与增强光影<br><kbd>V</kbd>随行、全景、近景<br><kbd>M</kbd>显示或隐藏占位人形<br><kbd>H / 双击</kbd>显示或隐藏界面<br><kbd>R</kbd>回到起点</aside>
+<button id="back" hidden>显示界面</button>
+<!--APP-->
+</html>
