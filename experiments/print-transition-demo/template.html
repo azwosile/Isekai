@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>相纸升维 · 2D→3D 蓝光云图打印过渡演示</title>
+  <style>
+    :root {
+      --glass: rgba(14, 26, 44, 0.72);
+      --glass-strong: rgba(12, 24, 42, 0.86);
+      --border: rgba(132, 224, 255, 0.28);
+      --border-strong: rgba(154, 236, 255, 0.72);
+      --cyan: #6ce0ff;
+      --cyan-soft: #b8f2ff;
+      --text: #eef7fc;
+      --muted: rgba(214, 236, 248, 0.78);
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #101b2e; color: var(--text);
+      font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    }
+    canvas#world3d, canvas#world2d {
+      position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+    }
+    canvas#world3d { z-index: 1; cursor: grab; }
+    canvas#world3d:active { cursor: grabbing; }
+    canvas#world2d {
+      z-index: 2; object-fit: cover; pointer-events: none;
+      transition: none; will-change: opacity;
+    }
+
+    /* Loading overlay */
+    #loading {
+      position: fixed; inset: 0; z-index: 40;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      background: radial-gradient(circle at 50% 45%, #1d3556 0%, #0e192b 100%);
+      transition: opacity 0.34s ease;
+    }
+    #loading.done { opacity: 0; pointer-events: none; }
+    .loader-ring {
+      width: 44px; height: 44px; border-radius: 50%;
+      border: 3px solid rgba(108, 224, 255, 0.22);
+      border-top-color: var(--cyan);
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loadingText { font-size: 14px; color: var(--cyan-soft); letter-spacing: 0.04em; }
+
+    /* HUD shell */
+    #hud {
+      position: fixed; inset: 0; z-index: 10; pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    #hud.hud-hidden { opacity: 0; }
+    #hud.hud-hidden * { pointer-events: none !important; }
+
+    .top-bar {
+      position: absolute; top: 18px; left: 20px; right: 20px;
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+    }
+    .header-card {
+      pointer-events: auto;
+      background: var(--glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 14px;
+      max-width: 540px;
+      box-shadow: 0 10px 28px rgba(4, 12, 24, 0.32);
+    }
+    .title-row {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .title {
+      font-size: 15px; font-weight: 700; letter-spacing: 0.04em; color: #f4fbff;
+    }
+    .badge {
+      font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px;
+      border: 1px solid rgba(132, 224, 255, 0.45);
+      background: rgba(34, 124, 172, 0.38);
+      color: var(--cyan-soft);
+    }
+    .badge[data-state="printing"] {
+      background: rgba(44, 174, 232, 0.52);
+      border-color: rgba(188, 248, 255, 0.88);
+      color: #ffffff;
+    }
+    .badge[data-state="scrub"] {
+      background: rgba(214, 162, 74, 0.36);
+      border-color: rgba(255, 226, 156, 0.65);
+      color: #fff2cc;
+    }
+    .badge[data-state="3d"] {
+      background: rgba(66, 178, 156, 0.38);
+      border-color: rgba(154, 244, 222, 0.65);
+      color: #dcfff6;
+    }
+    #hintLine {
+      margin-top: 5px; font-size: 12px; color: var(--muted); line-height: 1.45;
+    }
+
+    .top-tools {
+      pointer-events: auto;
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end;
+    }
+    button {
+      font: inherit; color: var(--text); cursor: pointer;
+      background: var(--glass);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 12px; font-weight: 600;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+    button:hover {
+      background: rgba(26, 56, 88, 0.84);
+      border-color: var(--border-strong);
+    }
+    button:active { transform: translateY(1px); }
+    button:focus { outline: none; }
+    button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+    button[aria-pressed="true"] {
+      background: rgba(46, 156, 214, 0.48);
+      border-color: var(--cyan-soft);
+      color: #ffffff;
+    }
+
+    /* Context prompt pill strictly above bottom dock */
+    #promptPill {
+      position: absolute; left: 50%; bottom: 138px; transform: translateX(-50%);
+      display: inline-flex; align-items: center; gap: 9px;
+      padding: 7px 15px 7px 9px; border-radius: 999px;
+      background: var(--glass-strong);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 8px 24px rgba(8, 36, 58, 0.48);
+      font-size: 13px; font-weight: 600; color: #f2fcff;
+      white-space: nowrap;
+    }
+    #promptPill[hidden] { display: none; }
+    #promptKey {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 22px; height: 22px; border-radius: 6px;
+      background: var(--cyan-soft); color: #0b3450;
+      font-size: 12px; font-weight: 800;
+    }
+
+    /* Bottom timeline & playback inspector dock */
+    .dock {
+      pointer-events: auto;
+      position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
+      width: min(860px, calc(100% - 32px));
+      background: var(--glass-strong);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 11px 16px 12px;
+      box-shadow: 0 14px 36px rgba(4, 12, 24, 0.45);
+      display: flex; flex-direction: column; gap: 9px;
+    }
+    .dock-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .dock-left, .dock-right {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    #btnPlay {
+      background: linear-gradient(135deg, rgba(46, 168, 232, 0.88), rgba(32, 118, 198, 0.88));
+      border-color: rgba(180, 244, 255, 0.86);
+      color: #ffffff;
+      padding: 7px 14px;
+      min-width: 178px;
+    }
+    #btnPlay:hover {
+      background: linear-gradient(135deg, rgba(74, 192, 248, 0.94), rgba(44, 138, 218, 0.94));
+    }
+    .seg {
+      display: inline-flex; padding: 2px; border-radius: 10px;
+      background: rgba(8, 18, 32, 0.65); border: 1px solid rgba(132, 224, 255, 0.22);
+    }
+    .seg button {
+      border: none; background: transparent; backdrop-filter: none;
+      padding: 5px 10px; border-radius: 8px; font-size: 11.5px; color: var(--muted);
+    }
+    .seg button[aria-pressed="true"] {
+      background: rgba(62, 178, 236, 0.42); color: #ffffff;
+    }
+
+    .scrub-row {
+      display: flex; align-items: center; gap: 12px;
+    }
+    #pctLabel {
+      font-variant-numeric: tabular-nums;
+      font-size: 13px; font-weight: 700; color: var(--cyan-soft);
+      width: 40px; text-align: right; flex-shrink: 0;
+    }
+    .slider-wrap {
+      position: relative; flex: 1; display: flex; flex-direction: column; gap: 4px;
+    }
+    input[type="range"]#scrubber {
+      width: 100%; height: 6px; margin: 0; cursor: pointer;
+      appearance: none; -webkit-appearance: none;
+      background: linear-gradient(90deg, rgba(108, 224, 255, 0.28) 0%, rgba(108, 224, 255, 0.72) 55%, rgba(154, 244, 222, 0.65) 100%);
+      border-radius: 999px; outline: none;
+    }
+    input[type="range"]#scrubber::-webkit-slider-thumb {
+      appearance: none; -webkit-appearance: none;
+      width: 16px; height: 16px; border-radius: 50%;
+      background: #ffffff; border: 2.5px solid #2ab2f0;
+      box-shadow: 0 0 10px rgba(108, 224, 255, 0.85);
+      cursor: ew-resize;
+    }
+    input[type="range"]#scrubber::-moz-range-thumb {
+      width: 16px; height: 16px; border-radius: 50%;
+      background: #ffffff; border: 2.5px solid #2ab2f0;
+      box-shadow: 0 0 10px rgba(108, 224, 255, 0.85);
+      cursor: ew-resize;
+    }
+    .ticks {
+      display: flex; justify-content: space-between;
+      font-size: 10.5px; color: rgba(202, 228, 244, 0.68);
+      padding: 0 2px;
+    }
+    .presets {
+      display: flex; align-items: center; gap: 4px; flex-shrink: 0;
+    }
+    .presets button {
+      padding: 4px 7px; font-size: 11px; border-radius: 7px;
+      font-variant-numeric: tabular-nums;
+    }
+    #phaseLabel {
+      font-size: 12px; color: var(--cyan-soft); min-width: 148px; text-align: right; flex-shrink: 0;
+    }
+
+    #btnShowHud {
+      position: fixed; top: 18px; right: 20px; z-index: 20;
+    }
+    #btnShowHud[hidden] { display: none; }
+
+    @media (max-width: 900px) {
+      .presets { display: none; }
+      #phaseLabel { min-width: 116px; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="world3d"></canvas>
+  <canvas id="world2d"></canvas>
+
+  <div id="loading">
+    <div class="loader-ring"></div>
+    <div id="loadingText">正在加载 WhiteTide 客厅与 Q 版希尔薇娅模型...</div>
+  </div>
+
+  <div id="hud">
+    <div class="top-bar">
+      <div class="header-card">
+        <div class="title-row">
+          <span class="title">相纸升维 · 蓝光打印过渡</span>
+          <span class="badge" id="stateBadge" data-state="2d">2D 庭院 · 终端待命</span>
+        </div>
+        <div id="hintLine">A/D 移动 · Space 跳跃 · 靠近终端按 E 触发相片原地蓝光打印进 3D</div>
+      </div>
+      <div class="top-tools">
+        <button id="btnSky" type="button">2D 天色 · 晴金</button>
+        <button id="btnPalette" type="button">3D 光色 · 月蓝 · 午夜</button>
+        <button id="btnMute" type="button">音效 · 开</button>
+        <button id="btnHide" type="button">隐藏界面 (H)</button>
+      </div>
+    </div>
+
+    <div id="promptPill" hidden>
+      <span id="promptKey">E</span>
+      <span id="promptText">原地蓝光打印出 3D Q 版手办</span>
+    </div>
+
+    <div class="dock">
+      <div class="dock-top">
+        <div class="dock-left">
+          <button id="btnPlay" type="button">▶ 原地打印进 3D（2.2s）</button>
+          <button id="btnReset" type="button">↺ 回 2D</button>
+        </div>
+        <div class="dock-right">
+          <div class="seg" role="group" aria-label="过渡节奏">
+            <button id="paceAuto" type="button" aria-pressed="true">自动双档（下次 2.2s）</button>
+            <button id="paceFirst" type="button" aria-pressed="false">首次 2.2s</button>
+            <button id="paceFast" type="button" aria-pressed="false">快切 1.1s</button>
+          </div>
+          <span id="phaseLabel">2D 终端待命</span>
+        </div>
+      </div>
+      <div class="scrub-row">
+        <span id="pctLabel">0%</span>
+        <div class="slider-wrap">
+          <input id="scrubber" type="range" min="0" max="1000" value="0" aria-label="打印过渡进度" />
+          <div class="ticks">
+            <span>0% 拉远</span>
+            <span>22% 云图虚影</span>
+            <span>55% 扫描实化</span>
+            <span>88% 呆毛收束</span>
+            <span>100% 3D 操控</span>
+          </div>
+        </div>
+        <div class="presets">
+          <button type="button" data-jump="0" aria-pressed="true">0%</button>
+          <button type="button" data-jump="24" aria-pressed="false">24%</button>
+          <button type="button" data-jump="48" aria-pressed="false">48%</button>
+          <button type="button" data-jump="70" aria-pressed="false">70%</button>
+          <button type="button" data-jump="90" aria-pressed="false">90%</button>
+          <button type="button" data-jump="100" aria-pressed="false">100%</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <button id="btnShowHud" type="button" hidden>显示界面 (H)</button>
+
+  <!--APP-->
+</body>
+</html>

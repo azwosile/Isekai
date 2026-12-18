@@ -5,13 +5,15 @@
 ## 0. 当前阶段（M1 双世界竖切实机推进中）
 
 - 已选定 **Three.js + Canvas 2D 双画布**，引擎对比和接入方式见 [技术架构](docs/05-HTML5技术架构与多引擎评估.md)。
-- **实机演示与阶段成果总入口**：从 [09 · 实机演示与阶段成果总览](docs/09-实机演示与阶段成果总览.md) 进入。仓库已落地 3 份离线可玩单页演示（[`public/demos/`](public/demos/index.html)，开发服访问 `/demos/`）：2D《金叶回廊》（`ginkgo-atrium.html`）、3D 午夜公寓与客厅巨型相片桌（`modern-room-explore.html`）、Q 版希尔薇娅 18.1 cm 绑骨试装（`sylvia-q-preview.html`）。
-- **已抽离的主线模块与资产**（开发 M1/M2 功能时直接复用，避免重复造轮子）：
-  - 2D 确定性风铃连跳与轻量机制守卫物理：[`src/world2d/ginkgo-course.ts`](src/world2d/ginkgo-course.ts)（含 5 项单测）；2D 首屏适配器基线：[`src/world2d/preview.ts`](src/world2d/preview.ts) + [`examples/amber-forest.html`](examples/amber-forest.html)（PR #38）。
+- **实机演示与阶段成果总入口**：从 [09 · 实机演示与阶段成果总览](docs/09-实机演示与阶段成果总览.md) 进入。仓库已落地 **5 份离线可玩单页演示**（[`public/demos/`](public/demos/index.html)，开发服访问 `/demos/`）：四季回廊 v2（`season-ac-demo.html`）、相纸升维·蓝光云图 2D→3D 打印过渡（`print-transition-demo.html`）、2D《金叶回廊》（`ginkgo-atrium.html`）、3D 午夜公寓与客厅巨型相片桌（`modern-room-explore.html`）、Q 版希尔薇娅 18.1 cm 绑骨试装（`sylvia-q-preview.html`）。
+- **已抽离的主线模块与资产**（共 **30 项单测**，开发 M1/M2 功能时直接复用，避免重复造轮子）：
+  - 2D 六段四季《汐》确定性物理（严格无二段跳 + 1 次可充能空中冲刺）：[`src/world2d/season-course.ts`](src/world2d/season-course.ts)（含 6 项单测）；完整演示工程与图集：[`experiments/season-ac-demo/`](experiments/season-ac-demo/README.md)。
+  - 2D→3D 可复用 5 层蓝光云图打印特效（仅依赖 `three`，适用于迷你/巨型 3D 打印机）：[`src/world3d/print-fx.ts`](src/world3d/print-fx.ts)（含 2 项单测）；完整演示工程：[`experiments/print-transition-demo/`](experiments/print-transition-demo/README.md)。
+  - 2D 早期风铃连跳与轻量机制守卫物理：[`src/world2d/ginkgo-course.ts`](src/world2d/ginkgo-course.ts)（含 5 项单测）；2D 首屏适配器基线：[`src/world2d/preview.ts`](src/world2d/preview.ts) + [`examples/amber-forest.html`](examples/amber-forest.html)（PR #38）。
   - 3D 巨型相片桌阶段 B（15–20 cm Q 版手办）坐标与道具锚点：[`src/world3d/tabletop-anchors.ts`](src/world3d/tabletop-anchors.ts)（含 5 项单测）；午夜公寓模块化 TS/GLSL 源码快照：[`experiments/modern-room/`](experiments/modern-room/README.md)。
   - 轻量化 Q 版希尔薇娅 Web GLB：[`public/assets/models/sylvia-q-ep4-web.glb`](public/assets/models/sylvia-q-ep4-web.glb)（3.89 MiB、40 骨骼、18 弹簧骨、4 条内置动作 `Idle/Walk/Jump/Interact`、18.1 cm 桌面比例，规格与 `GLTFLoader` 接入见 [`public/assets/models/README.md`](public/assets/models/README.md)）。
 - **已锁定故事主题（《试印版人生》）**：爱做手办的少女**希尔薇娅（cos 魔法少女）**发明了能将照片人物直接打印到现实的「造物相机」，试着给自己打一个同款手办时相机故障将她本人作为素材吸入相纸，卷入桌上绘本参考相片（2D 异世界）；因模型数据不全，小型 3D 打印机只能先打出 **15–20 cm Q 版试印样品**回桌面（客厅巨型相片桌）借助现实物件修整素材，需回相片找回缺失立体信息与完整 1:1 模型蓝图，终局在房角超大 3D 打印机完成 1:1 正式打印并弹出提示**「打印完成，请为本次服务评分。」**（详见 [Discussion #5](https://github.com/azwosile/Isekai/discussions/5) 与 [GDD](docs/01-游戏总策划案-GDD.md)）。
-- **已锁定玩法与视角规则**：全作保留 **2 个核心世界**（3D 现实房间 `reality_3d` + 2D 绘本素材画片 `world_2d`，砍独立 3D 异世界）；3D 侧采用**两阶段合一**（开场第一人称探索午夜公寓及客厅巨型相片桌 → 小型 3D 打印机打出 15–20 cm Q 版试印样品后切为第三人称桌面纯解谜，3D 无战斗 → 终局房角超大 3D 打印机 1:1 正式打印返乡）；2D 侧采用**两者融合**（《汐》式空中砍风铃接力跳台 + **1 种轻量机制守卫**），详见 [GDD](docs/01-游戏总策划案-GDD.md) 与 [03 · 双世界设计](docs/03-双世界探索与战斗解密设计.md)。
+- **已锁定玩法与视角规则**：全作保留 **2 个核心世界**（3D 现实房间 `reality_3d` + 2D 绘本素材画片 `world_2d`，砍独立 3D 异世界）；3D 侧采用**两阶段合一**（开场第一人称探索午夜公寓及客厅巨型相片桌 → 小型 3D 打印机打出 15–20 cm Q 版试印样品后切为第三人称桌面纯解谜，3D 无战斗 → 终局房角超大 3D 打印机 1:1 正式打印返乡）；2D 侧采用**两者融合**（《汐》式空中砍风铃接力跳台 + **1 种轻量机制守卫**），且移动规则锁定为**严格无二段跳（精准单跳 + 1 次可充能空中冲刺 + 挥斩/下劈借力）**。入画沿用**「拍什么，什么就进画片」拍立得自拍入画**规则，2D→3D 打印切维统一采用**蓝光云图逐层打印过渡**（`src/world3d/print-fx.ts`，零硬切）。详见 [GDD](docs/01-游戏总策划案-GDD.md)、[02 · 跨次元交互](docs/02-跨次元交互系统设计.md) 与 [03 · 双世界设计](docs/03-双世界探索与战斗解密设计.md)。
 - **早期渲染参考与跨缝实现**：白潮绘本光照与四套材质色板见 [08 · 白潮回廊渲染手册](docs/08-白潮回廊-3D异世界场景渲染.md) 与 [色板 JSON](docs/figures/white-tide/palettes.json)；拍立得与开场侧边半身跨缝见 [06 · 相纸之间](docs/06-相纸之间-拍立得跨维方案.md) 与 [07 · 渲染接手手册](docs/07-AI接手手册-相纸之间渲染实现.md)。
 - 引擎与画面原型沿用 `spike/<issue>-<slug>` 分支。剩余未定项（2D 正式素材场景主题与地名 [#31](https://github.com/azwosile/Isekai/discussions/31)、`#36` / `#47` 1–2 件 MVP 跨维日用品/纸面谜题、`#6` `AudioHook` 最终事件名）标注 `TBD` 并关联 [Discussions](https://github.com/azwosile/Isekai/discussions)。
 
@@ -98,8 +100,8 @@
 | 里程碑排期、人员分工、砍需求决策 | `docs/00-项目总览与70小时冲刺路线图.md` |
 | 核心玩法循环、剧情主线、MVP 范围变更 | `docs/01-游戏总策划案-GDD.md` |
 | `src/bridge/*`, `src/shared/*`, 跨次元交互规则 | `docs/02-跨次元交互系统设计.md`, `docs/06-相纸之间-拍立得跨维方案.md` |
-| `src/world2d/*`, `src/world3d/*`, `src/levels/*`, 探索/战斗/解密 | `docs/03-双世界探索与战斗解密设计.md`, `docs/09-实机演示与阶段成果总览.md`（若改动 `ginkgo-course.ts` 或 `tabletop-anchors.ts`） |
+| `src/world2d/*`, `src/world3d/*`, `src/levels/*`, 探索/战斗/解密 | `docs/03-双世界探索与战斗解密设计.md`, `docs/09-实机演示与阶段成果总览.md`（若改动 `season-course.ts`、`ginkgo-course.ts`、`print-fx.ts` 或 `tabletop-anchors.ts`） |
 | `src/ui/*`, `public/assets/*`, 角色设定、着色器、AudioHook | `docs/04-二次元美术风格与主角设定.md`, `public/assets/models/README.md` |
-| `public/demos/*`, `experiments/modern-room/*`, `docs/figures/showcase/*` | `docs/09-实机演示与阶段成果总览.md`, `README.md`, `experiments/modern-room/README.md` |
+| `public/demos/*`, `experiments/*`（`modern-room` / `season-ac-demo` / `print-transition-demo`）, `docs/figures/showcase/*` | `docs/09-实机演示与阶段成果总览.md`, `README.md`, 对应 `experiments/*/README.md` |
 | `package.json`, `vite.config.*`, 引擎选型、画布架构、目录结构 | `docs/05-HTML5技术架构与多引擎评估.md` |
 | 工作流、分支、Lock Path 或看板规则变更 | `AGENTS.md`, `CONTRIBUTING.md` |
