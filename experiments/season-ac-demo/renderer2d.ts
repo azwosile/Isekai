@@ -393,12 +393,12 @@ export class SeasonRenderer2D {
     for (const s of SEASON_ORDER) this.weights[s] = s === season ? 1 : 0
   }
 
-  resize(rectW?: number, rectH?: number): void {
+  resize(rectW?: number, rectH?: number, maxDpr = 2): void {
     const rect = this.canvas.getBoundingClientRect()
     const rw = rectW ?? (rect.width || window.innerWidth)
     const rh = rectH ?? (rect.height || window.innerHeight)
     this.width = clamp((this.height * rw) / Math.max(1, rh), 1240, 2060)
-    this.scale = min(window.devicePixelRatio || 1, 2, 2560 / Math.max(1, rw)) * (rh / this.height)
+    this.scale = min(window.devicePixelRatio || 1, maxDpr, 2560 / Math.max(1, rw)) * (rh / this.height)
     this.canvas.width = Math.max(1, Math.round(this.width * this.scale))
     this.canvas.height = Math.max(1, Math.round(this.height * this.scale))
   }

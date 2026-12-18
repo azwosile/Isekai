@@ -4,6 +4,7 @@ import * as T from 'three'
 import {
   BlueCloudPrintFX,
   createPrintUniforms,
+  makeIdleSylviaNPRMaterial,
   makePrintableSylviaNPRMaterial,
 } from './print-fx.ts'
 
@@ -38,4 +39,66 @@ test('makePrintableSylviaNPRMaterial binds shared print uniforms by reference', 
   assert.match(mat.fragmentShader, /uCutY/)
   assert.match(mat.fragmentShader, /uPrintActive/)
   mat.dispose()
+})
+
+test('makeIdleSylviaNPRMaterial omits discard and fbm so hardware Early-Z stays active', () => {
+  const mat = makeIdleSylviaNPRMaterial(
+    null,
+    new T.Vector3(0.4, 0.8, 0.4),
+    new T.Vector3(1, 0.96, 0.9),
+    new T.Vector3(0.5, 0.65, 0.85),
+    1,
+  )
+  assert.ok(mat.isShaderMaterial)
+  assert.doesNotMatch(mat.fragmentShader, /\bdiscard\b/)
+  assert.doesNotMatch(mat.fragmentShader, /\bfbm\b/)
+  mat.dispose()
+})
+
+test('BlueCloudPrintFX keeps ghost clones hidden when idle and toggles them only mid-print', () => {
+  const prevWin = (globalThis as { window?: unknown }).window
+  ;(globalThis as { window?: unknown }).window = { devicePixelRatio: 1 }
+  try {
+    const shared = createPrintUniforms()
+    const root = new T.Group()
+    const geo = new T.BoxGeometry(0.4, 1.5, 0.4)
+    const count = geo.getAttribute('position').count
+    geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(new Uint16Array(count * 4), 4))
+    geo.setAttribute('skinWeight', new T.Float32BufferAttribute(new Float32Array(count * 4).fill(0.25), 4))
+    const bone = new T.Bone()
+    const mesh = new T.SkinnedMesh(geo, new T.MeshBasicMaterial())
+    mesh.add(bone)
+    mesh.bind(new T.Skeleton([bone]))
+    root.add(mesh)
+
+    const fx = new BlueCloudPrintFX(root, 0.12, shared)
+    assert.equal(fx.ghostClones.length, 2, 'should spawn depthTwin and ghostTwin')
+    assert.ok(
+      fx.ghostClones.every((c) => c.visible === false),
+      'ghost clones must start hidden so idle gameplay renders 0 ghost triangles',
+    )
+
+    const anchor = new T.Vector3(0, 0.827, 7.5)
+    fx.apply(0.45, 1.0, anchor, 0)
+    assert.ok(
+      fx.ghostClones.every((c) => c.visible === true),
+      'ghost clones must become visible during active print rise',
+    )
+
+    fx.apply(1.0, 2.2, anchor, 0)
+    assert.ok(
+      fx.ghostClones.every((c) => c.visible === false),
+      'ghost clones must hide immediately upon print completion',
+    )
+
+    fx.apply(0.0, 0.0, anchor, 0)
+    assert.ok(
+      fx.ghostClones.every((c) => c.visible === false),
+      'ghost clones must remain hidden at p=0 standby',
+    )
+    geo.dispose()
+  } finally {
+    if (prevWin === undefined) delete (globalThis as { window?: unknown }).window
+    else (globalThis as { window?: unknown }).window = prevWin
+  }
 })

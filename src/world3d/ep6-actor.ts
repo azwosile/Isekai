@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { ACTOR_SHADOW_LAYER } from '../../experiments/modern-room/roomLight.ts'
 import {
   SYLVIA_FULL_SPECS,
   getSylviaFullModelUrl,
@@ -38,15 +39,36 @@ export interface Ep6RoamingActor {
   readonly isWaveActive: () => boolean
   readonly setExpression: (id: string) => void
   readonly getExpression: () => string
+  readonly setQuality: (q: 0 | 1 | 2) => void
   readonly dispose: () => void
 }
 
-interface SpringState {
+interface BoneBinding {
+  readonly bone: T.Bone
+  readonly invParent: T.Quaternion
+}
+
+interface SpringEntry {
+  readonly binding: BoneBinding
   x: number
   v: number
   readonly side: number
   readonly train: boolean
   readonly seed: number
+}
+
+interface SideRig {
+  readonly dir: 1 | -1
+  readonly upperArm: BoneBinding | null
+  readonly forearm: BoneBinding | null
+  readonly hand: BoneBinding | null
+  readonly fingers1: readonly BoneBinding[]
+  readonly fingers2: readonly BoneBinding[]
+  readonly thigh: BoneBinding | null
+  readonly shin: BoneBinding | null
+  readonly foot: BoneBinding | null
+  readonly skirtFront: BoneBinding | null
+  readonly skirtBack: BoneBinding | null
 }
 
 /**
@@ -68,6 +90,12 @@ export async function createEp6RoamingActor(
   meshRoot.scale.setScalar(resolveSylviaFullScale(SYLVIA_FULL_SPECS.defaultLifeSizeMeters))
   root.add(meshRoot)
 
+  // Put ONLY the skinned character meshes on ACTOR_SHADOW_LAYER so the 512^2 dynamic actor
+  // shadow pass renders 0 static room triangles and excludes the ground contact-shadow decal.
+  for (const part of avatar.parts) {
+    part.layers.enable(ACTOR_SHADOW_LAYER)
+  }
+
   // Soft dual-foot contact shadow matching WhiteTide floor palette
   const shadowGeo = new T.PlaneGeometry(0.74, 0.44)
   const shadowMat = new T.ShaderMaterial({
@@ -84,28 +112,63 @@ export async function createEp6RoamingActor(
   root.add(footShadow)
 
   const bones = new Map<string, T.Bone>()
-  const restQuat = new Map<T.Bone, T.Quaternion>()
+  const restBones: { bone: T.Bone; rest: T.Quaternion }[] = []
   meshRoot.traverse((obj) => {
     if (obj instanceof T.Bone) {
       bones.set(obj.name.replaceAll('.', ''), obj)
-      restQuat.set(obj, obj.quaternion.clone())
+      restBones.push({ bone: obj, rest: obj.quaternion.clone() })
     }
   })
   meshRoot.updateMatrixWorld(true)
 
-  const invParentWorld = new Map<T.Bone, T.Quaternion>()
-  for (const bone of bones.values()) {
+  const bindings = new Map<string, BoneBinding>()
+  for (const [name, bone] of bones) {
     const parent = bone.parent
-    invParentWorld.set(
+    bindings.set(name, {
       bone,
-      parent ? parent.getWorldQuaternion(new T.Quaternion()).invert() : new T.Quaternion(),
-    )
+      invParent: parent ? parent.getWorldQuaternion(new T.Quaternion()).invert() : new T.Quaternion(),
+    })
   }
 
-  const springs = new Map<string, SpringState>()
-  for (const name of bones.keys()) {
+  const getBind = (name: string): BoneBinding | null => bindings.get(name) ?? null
+
+  // Pre-cache all articulated rig bindings once (zero per-frame template strings or Map lookups!)
+  const sideRigs: readonly SideRig[] = (
+    [
+      ['L', 1],
+      ['R', -1],
+    ] as const
+  ).map(([side, dir]) => {
+    const fingers1: BoneBinding[] = []
+    const fingers2: BoneBinding[] = []
+    for (const finger of ['Index', 'Ring', 'Middle', 'Little'] as const) {
+      const f1 = getBind(`${finger}1${side}`)
+      const f2 = getBind(`${finger}2${side}`)
+      if (f1) fingers1.push(f1)
+      if (f2) fingers2.push(f2)
+    }
+    return {
+      dir,
+      upperArm: getBind(`UpperArm${side}`),
+      forearm: getBind(`Forearm${side}`),
+      hand: getBind(`Hand${side}`),
+      fingers1,
+      fingers2,
+      thigh: getBind(`Thigh${side}`),
+      shin: getBind(`Shin${side}`),
+      foot: getBind(`Foot${side}`),
+      skirtFront: getBind(`SkirtFront${side}`),
+      skirtBack: getBind(`SkirtBack${side}`),
+    }
+  })
+  const chestBind = getBind('Chest')
+  const headBind = getBind('Head')
+
+  const springs: SpringEntry[] = []
+  for (const [name, binding] of bindings) {
     if (/^(Hair|Locks|Train|Bow)/.test(name)) {
-      springs.set(name, {
+      springs.push({
+        binding,
         x: 0,
         v: 0,
         side: name.endsWith('L') ? 1 : -1,
@@ -136,12 +199,10 @@ export async function createEp6RoamingActor(
   const tmpVec = new T.Vector3()
   const invRootMat = new T.Matrix4()
 
-  function rotateBone(name: string, ax: number, ay: number, az: number, angle: number): void {
-    const bone = bones.get(name)
-    const invP = bone ? invParentWorld.get(bone) : undefined
-    if (!bone || !invP) return
-    tmpQuat.setFromAxisAngle(tmpAxis.set(ax, ay, az).applyQuaternion(invP), angle)
-    bone.quaternion.premultiply(tmpQuat)
+  function rotateBinding(b: BoneBinding | null, ax: number, ay: number, az: number, angle: number): void {
+    if (!b) return
+    tmpQuat.setFromAxisAngle(tmpAxis.set(ax, ay, az).applyQuaternion(b.invParent), angle)
+    b.bone.quaternion.premultiply(tmpQuat)
   }
 
   let waveBlend = 0
@@ -187,55 +248,59 @@ export async function createEp6RoamingActor(
 
   function update(walkPhase: number, moveWeight: number, clock: number, dt: number, yawRate: number): void {
     waveBlend = T.MathUtils.damp(waveBlend, waveTarget * (1 - moveWeight), 8, dt)
-    for (const [bone, q] of restQuat) {
-      bone.quaternion.copy(q)
+    for (let i = 0; i < restBones.length; i++) {
+      const item = restBones[i]!
+      item.bone.quaternion.copy(item.rest)
     }
     if (waveBlend > 0.001) {
-      avatar.pose(waveBlend)
+      avatar.pose(waveBlend, true)
     }
 
     const s = Math.sin(walkPhase)
     const breath = Math.sin(clock * 2.3)
     const c = Math.cos(walkPhase)
+    const waveHandOsc = 0.085 * waveBlend * Math.sin(clock * 5)
 
-    for (const [side, dir] of [
-      ['L', 1],
-      ['R', -1],
-    ] as const) {
+    for (let i = 0; i < sideRigs.length; i++) {
+      const rig = sideRigs[i]!
+      const dir = rig.dir
       const swing = s * dir * moveWeight
       const relax = (1 - waveBlend) * dir
-      rotateBone(`UpperArm${side}`, 0, 0, 1, -relax * (0.16 + 0.012 * breath))
-      rotateBone(`Forearm${side}`, 0, 0, 1, -relax * 0.03)
-      rotateBone(
-        `Hand${side}`,
-        0,
-        0,
-        1,
-        -relax * 0.152 + 0.085 * waveBlend * Math.sin(clock * 5),
-      )
-      rotateBone(`Hand${side}`, 0, 1, 0, -relax * 0.29)
-      for (const finger of ['Index', 'Ring', 'Middle', 'Little'] as const) {
-        rotateBone(`${finger}1${side}`, 0, 0, 1, -relax * 0.135)
-        rotateBone(`${finger}2${side}`, 0, 0, 1, -relax * 0.15)
+      rotateBinding(rig.upperArm, 0, 0, 1, -relax * (0.16 + 0.012 * breath))
+      rotateBinding(rig.forearm, 0, 0, 1, -relax * 0.03)
+      rotateBinding(rig.hand, 0, 0, 1, -relax * 0.152 + waveHandOsc)
+      rotateBinding(rig.hand, 0, 1, 0, -relax * 0.29)
+      for (let f = 0; f < rig.fingers1.length; f++) {
+        rotateBinding(rig.fingers1[f]!, 0, 0, 1, -relax * 0.135)
       }
-      rotateBone(`UpperArm${side}`, 1, 0, 0, 0.295 * swing)
-      rotateBone(`Forearm${side}`, 1, 0, 0, (-0.21 + 0.095 * swing) * (1 - waveBlend))
-      rotateBone(`Thigh${side}`, 1, 0, 0, -0.421 * swing - 0.09 * moveWeight)
-      rotateBone(`Shin${side}`, 1, 0, 0, 0.56 * Math.max(0, -dir * c) * moveWeight + 0.075 * moveWeight)
-      rotateBone(`Foot${side}`, 1, 0, 0, 0.25 * swing - 0.1 * moveWeight)
-      rotateBone(`SkirtFront${side}`, 1, 0, 0, -0.49 * Math.max(0, swing))
-      rotateBone(`SkirtBack${side}`, 1, 0, 0, 0.33 * Math.max(0, -swing))
+      for (let f = 0; f < rig.fingers2.length; f++) {
+        rotateBinding(rig.fingers2[f]!, 0, 0, 1, -relax * 0.15)
+      }
+      if (moveWeight > 0.0005 || waveBlend < 0.999) {
+        rotateBinding(rig.upperArm, 1, 0, 0, 0.295 * swing)
+        rotateBinding(rig.forearm, 1, 0, 0, (-0.21 + 0.095 * swing) * (1 - waveBlend))
+      }
+      if (moveWeight > 0.0005) {
+        rotateBinding(rig.thigh, 1, 0, 0, -0.421 * swing - 0.09 * moveWeight)
+        rotateBinding(rig.shin, 1, 0, 0, 0.56 * Math.max(0, -dir * c) * moveWeight + 0.075 * moveWeight)
+        rotateBinding(rig.foot, 1, 0, 0, 0.25 * swing - 0.1 * moveWeight)
+        rotateBinding(rig.skirtFront, 1, 0, 0, -0.49 * Math.max(0, swing))
+        rotateBinding(rig.skirtBack, 1, 0, 0, 0.33 * Math.max(0, -swing))
+      }
     }
 
-    rotateBone('Chest', 0, 1, 0, 0.085 * moveWeight * s)
-    rotateBone('Head', 0, 0, 1, 0.023 * breath)
+    if (moveWeight > 0.0005) {
+      rotateBinding(chestBind, 0, 1, 0, 0.085 * moveWeight * s)
+    }
+    rotateBinding(headBind, 0, 0, 1, 0.023 * breath)
 
     meshRoot.position.y = 0
     if (moveWeight > 0.001) {
       root.updateWorldMatrix(true, true)
       invRootMat.copy(root.matrixWorld).invert()
       let minFootY = Infinity
-      for (const probe of footProbes) {
+      for (let i = 0; i < footProbes.length; i++) {
+        const probe = footProbes[i]!
         const y = tmpVec.copy(probe.local).applyMatrix4(probe.bone.matrixWorld).applyMatrix4(invRootMat).y
         if (y < minFootY) minFootY = y
       }
@@ -247,20 +312,21 @@ export async function createEp6RoamingActor(
     const blink = Math.max(0, 1 - Math.abs((clock % 4.15) - 3.91) / 0.135)
     applyFace(blink, breath)
 
-    for (const [name, st] of springs) {
+    for (let i = 0; i < springs.length; i++) {
+      const st = springs[i]!
       const target =
         (st.train ? 0.12 : 0.067) * moveWeight +
         0.018 * Math.sin(clock * 2.2 + st.seed) +
         0.035 * s * st.side * moveWeight +
         yawRate * 0.09 * st.side
+      const stiff = st.train ? 42 : 65
+      const damp = st.train ? 9 : 12
       for (let rem = dt; rem > 0; rem -= 0.012) {
         const step = Math.min(0.012, rem)
-        const stiff = st.train ? 42 : 65
-        const damp = st.train ? 9 : 12
         st.v += ((target - st.x) * stiff - st.v * damp) * step
         st.x = T.MathUtils.clamp(st.x + st.v * step, -0.17, 0.2)
       }
-      rotateBone(name, 1, 0, 0, st.x)
+      rotateBinding(st.binding, 1, 0, 0, st.x)
     }
   }
 
@@ -287,6 +353,9 @@ export async function createEp6RoamingActor(
     },
     getExpression() {
       return exprId
+    },
+    setQuality(q: 0 | 1 | 2) {
+      avatar.setQuality(q)
     },
     dispose() {
       avatar.dispose()

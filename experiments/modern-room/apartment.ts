@@ -9,6 +9,13 @@ export interface RoomRuntimeSource{
   readonly rawUrl:string
   readonly layoutUrl:string
   readonly shots:readonly string[]
+  readonly buildOriginal?:boolean
+}
+export interface RoomMaterials{
+  readonly bedroom?:T.Material
+  readonly exterior?:T.Material
+  readonly foliage?:T.Material
+  readonly sharedFoliageGeo?:T.BufferGeometry
 }
 declare const raw:string, shots:string[], layout:RoomLayout
 const rgb:Record<string,[number,number]>={
@@ -42,8 +49,12 @@ async function decode(rawUrl?:string){
  const buff=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
  return new Float32Array(buff)
 }
-export async function room(mat:T.Material, runtime?:RoomRuntimeSource){
+export async function room(mat:T.Material, runtime?:RoomRuntimeSource, materials?:RoomMaterials){
  seed=37124
+ const buildOriginal=runtime?.buildOriginal??true
+ const bedroomMat=materials?.bedroom??mat
+ const exteriorMat=materials?.exterior??mat
+ const foliageMat=materials?.foliage??mat
  const shotList=runtime?runtime.shots:shots
  const layoutPromise:Promise<RoomLayout>=runtime
   ? fetch(runtime.layoutUrl).then(async r=>{
@@ -71,26 +82,28 @@ export async function room(mat:T.Material, runtime?:RoomRuntimeSource){
  }
  const box=(id:number,x:number,y:number,z:number,w:number,d:number,h:number,t=0,r=0)=>{
   if(!r){room.box(id,x,z,-y,w,h,d,t);return}
-  room.add(new RoundedBoxGeometry(w,h,d,2,r),id,x,z,-y,t)
+  room.add(new RoundedBoxGeometry(w,h,d,1,r),id,x,z,-y,t)
  }
  const shaft=(id:number,p:V,q:V,r:number,s=r,t=0)=>room.stem(id,point(p),point(q),r,s,t)
- const disk=(id:number,x:number,y:number,z:number,r:number,h:number,t=0,top=r,n=32)=>room.disk(id,x,z,-y,r,h,top,t,n)
- const line=(id:number,P:V[],r:number,t=0)=>room.add(new T.TubeGeometry(new T.CatmullRomCurve3(P.map(v=>new T.Vector3(...point(v)))),P.length*6,r,7),id,0,0,0,t)
- const ring=(id:number,x:number,y:number,z:number,r:number,b:number,t=0)=>room.add(new T.TorusGeometry(r,b,8,48),id,x,z,-y,t)
+ const disk=(id:number,x:number,y:number,z:number,r:number,h:number,t=0,top=r,n=24)=>room.disk(id,x,z,-y,r,h,top,t,n)
+ const line=(id:number,P:V[],r:number,t=0)=>room.add(new T.TubeGeometry(new T.CatmullRomCurve3(P.map(v=>new T.Vector3(...point(v)))),P.length*5,r,6),id,0,0,0,t)
+ const ring=(id:number,x:number,y:number,z:number,r:number,b:number,t=0)=>room.add(new T.TorusGeometry(r,b,6,18),id,x,z,-y,t)
  const skip=/^(Main back wall|Main left wall|Curtain |Glass rain|City |Skyline|Distant |Rain|Window water|Window plant|Abstract photo|Photo |Mirror reflected|Monitor UI|Monitor screen|Bed seam|Pillow piping|Blanket fold fine|Throw corner|Folded receipt|Sticky note text|Keyboard key|Headphone cable|Camera cable|Monitor cable|Chair leg|Desk wall|Outlet |Bedside lamp shade)/
  let imported=0
  for(const [name,material,offset,count,center] of activeLayout.parts){
-   const pv=new Float32Array(count*3),pn=new Float32Array(count*3)
-   for(let j=0;j<count;j++){
-    const a=offset+6*j
-    pv[3*j]=src[a]!;pv[3*j+1]=src[a+2]!;pv[3*j+2]=-src[a+1]!
-    pn[3*j]=src[a+3]!;pn[3*j+1]=src[a+5]!;pn[3*j+2]=-src[a+4]!
+   if(buildOriginal){
+     const pv=new Float32Array(count*3),pn=new Float32Array(count*3)
+     for(let j=0;j<count;j++){
+      const a=offset+6*j
+      pv[3*j]=src[a]!;pv[3*j+1]=src[a+2]!;pv[3*j+2]=-src[a+1]!
+      pn[3*j]=src[a+3]!;pn[3*j+1]=src[a+5]!;pn[3*j+2]=-src[a+4]!
+     }
+     const base=new T.BufferGeometry()
+     base.setAttribute('position',new T.BufferAttribute(pv,3))
+     base.setAttribute('normal',new T.BufferAttribute(pn,3))
+     const [baseId,bias]=rgb[material]||[K,0]
+     original.add(base,baseId,0,0,0,bias)
    }
-   const base=new T.BufferGeometry()
-   base.setAttribute('position',new T.BufferAttribute(pv,3))
-   base.setAttribute('normal',new T.BufferAttribute(pn,3))
-   const [baseId,bias]=rgb[material]||[K,0]
-   original.add(base,baseId,0,0,0,bias)
    if(skip.test(name))continue
    const n=name.replace(/\.\d+$/,'')
    let [id,t]=rgb[material]||[K,0]
@@ -203,11 +216,11 @@ export async function room(mat:T.Material, runtime?:RoomRuntimeSource){
     return [x,y,2.759-(2.622+.02*cos(phase)+.024*sin(6*u))*q]
    }
    for(const [lo,hi,id] of [[0,.048,E],[.048,.624,W],[.624,.66,A],[.66,.932,W],[.932,.942,TQ],[.942,.963,W],[.963,1,E]] as const){
-     const v=[],idx=[],ny=Math.max(2,Math.ceil(60*(hi-lo)))
-     for(let j=0;j<=ny;j++)for(let i=0;i<=90;i++){
-       v.push(...point(pos(i/90,lo+(hi-lo)*j/ny)))
-       const a=j*91+i
-       if(i&&j)idx.push(a-92,a-91,a,a-92,a,a-1)
+     const v=[],idx=[],nx=44,ny=Math.max(2,Math.ceil(32*(hi-lo)))
+     for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
+       v.push(...point(pos(i/nx,lo+(hi-lo)*j/ny)))
+       const a=j*(nx+1)+i
+       if(i&&j)idx.push(a-(nx+2),a-(nx+1),a,a-(nx+2),a,a-1)
      }
      const g=new T.BufferGeometry()
      g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setIndex(idx);g.computeVertexNormals()
@@ -237,7 +250,7 @@ export async function room(mat:T.Material, runtime?:RoomRuntimeSource){
  for(let row=0;row<5;row++)for(let col=0;col<16;col++){
    if(row===0&&col>=4&&col<=9&&col!==6)continue
    const long=row===0&&col===6
-   box(row===4&&col===0?L:(row===0||col>13?I:W),1.68+((long?6.5:col)-7.5)*.047,1.19+(row-2)*.039,.921,long?.275:.043,.034,.019,-.76,.003)
+   box(row===4&&col===0?L:(row===0||col>13?I:W),1.68+((long?6.5:col)-7.5)*.047,1.19+(row-2)*.039,.921,long?.275:.043,.034,.019,-.76)
  }
  for(let i=0;i<3;i++)box(A,.72,1.059,(.35+i*.31)*.745+.012,.19,.037,.021,.04,.006)
  for(const dx of [-1,1])for(const dy of [-1,1]){
@@ -305,15 +318,15 @@ export async function room(mat:T.Material, runtime?:RoomRuntimeSource){
  box(A,2.987,1.234,.983,.048,.009,.008)
  room.oval(K,2.22,.944,-1.233,.008,.013,.023,.21)
  // Pleated lamp and striped duvet.
- for(let j=0;j<48;j++){
-   const a=j*PI/24
-   shaft(j%2?W:H,[-.55+.235*cos(a),1.55+.235*sin(a),1.358],[-.55+.143*cos(a),1.55+.143*sin(a),1.625],.018,.011,2)
+ for(let j=0;j<32;j++){
+   const a=j*PI/16
+   shaft(j%2?W:H,[-.55+.235*cos(a),1.55+.235*sin(a),1.358],[-.55+.143*cos(a),1.55+.143*sin(a),1.625],.020,.012,2)
  }
  for(const [r,z] of [[.237,1.359],[.146,1.626]] as const)
-  room.add(new T.TorusGeometry(r,.009,8,64).rotateX(PI*.5),A,-.55,z,-1.55)
+  room.add(new T.TorusGeometry(r,.009,6,28).rotateX(PI*.5),A,-.55,z,-1.55)
  for(const x of [-.83,-.27])for(const y of [1.24,1.7])shaft(B,[x,y,0],[x,y,.883],.026)
  // Draped throw. Woven stripes follow the actual changing surface.
- const cloth=new T.PlaneGeometry(2.29,1.927,124,100).rotateX(-PI/2)
+ const cloth=new T.PlaneGeometry(2.29,1.927,62,50).rotateX(-PI/2)
  const points=cloth.getAttribute('position')
  for(let i=0;i<points.count;i++){
    let x=points.getX(i),z=points.getZ(i)+.846
@@ -325,10 +338,11 @@ export async function room(mat:T.Material, runtime?:RoomRuntimeSource){
  }
  cloth.computeVertexNormals()
  const quilt=cloth.toNonIndexed()
- // Include both triangles of each grid quad in the same stripe.
+ // Include both triangles of each grid quad in the same stripe (62 quads/row -> 372 verts/row, 50 rows).
  const ids=new Float32Array(quilt.getAttribute("position").count*2)
  for(let i=0;i<ids.length/2;i+=3){
-   const dist=Math.min(Math.floor(i/744)+.5,99.5-Math.floor(i/744))*.01
+   const row=Math.floor(i/372)
+   const dist=Math.min(row+.5,49.5-row)*.02
    const id=dist<.016?W:dist<.034?TQ:dist<.053?A:dist<.082?TQ:dist<.102?W:E
    for(let k=i;k<i+3;k++){ids[2*k]=id;ids[2*k+1]=id===E?-.314:.156}
  }
@@ -337,7 +351,7 @@ export async function room(mat:T.Material, runtime?:RoomRuntimeSource){
  // Creased cotton and a pair of contrasting accent cushions.
  for(const s of [-1,1]){
    const x=-2.05+.493*s
-   const cushion=new RoundedBoxGeometry(.451,.41,.174,5,.082).rotateX(-.34).rotateZ(.119*s)
+   const cushion=new RoundedBoxGeometry(.451,.41,.174,3,.082).rotateX(-.34).rotateZ(.119*s)
    room.add(cushion,s===1?TQ:L,x,1.073,-.849,s===1?.128:-.81)
    for(const h of [-1,0,1]){
      const stamp=new Builder()
@@ -366,8 +380,8 @@ export async function room(mat:T.Material, runtime?:RoomRuntimeSource){
  line(K,[[-3.295,2.296,2.581],[-2.82,2.305,2.548],[-2.19,2.31,2.526],[-1.682,2.302,2.551]],.005)
  for(let i=0;i<10;i++){
    const x=-3.29+i*.178,z=2.526+.055*((x+2.19)**2)
-   disk(A,x,2.302,z-.031,.014,.059)
-   room.oval(H,x,z-.066,-2.302,.024,.035,.024,2)
+   disk(A,x,2.302,z-.031,.014,.059,0,.014,12)
+   room.oval(H,x,z-.066,-2.302,.024,.035,.024,2,8,6)
  }
  // Broad print on the left return wall.
  for(let k=0;k<2;k++){
@@ -417,21 +431,27 @@ export async function room(mat:T.Material, runtime?:RoomRuntimeSource){
    }
  }
  far.box(MIST,0,-5.01,-36,105,.05,72)
- for(let k=0;k<26;k++)far.oval(MIST,(k-13)*4.95,-1,-53-rand()*7,6,2.2+rand()*6,5.45)
- const tree=new Builder()
- crown(tree)
- const foliage=tree.build(mat)
+ for(let k=0;k<26;k++)far.oval(MIST,(k-13)*4.95,-1,-53-rand()*7,6,2.2+rand()*6,5.45,0,10,6)
+ let foliage:T.Mesh
+ if(materials?.sharedFoliageGeo){
+   foliage=new T.Mesh(materials.sharedFoliageGeo,foliageMat)
+ }else{
+   const tree=new Builder()
+   crown(tree)
+   foliage=tree.build(foliageMat)
+ }
  foliage.scale.set(.584,.55,.55)
  foliage.position.set(-1.366+8.5*.584,.182,-4.65+4.9*.55)
- const sideTree=new T.Mesh(foliage.geometry,mat)
+ const sideTree=new T.Mesh(foliage.geometry,foliageMat)
  sideTree.scale.set(.618,.527,.49)
  sideTree.position.set(-5.899+8.5*.618,.39,-3.63+4.9*.49)
  sideTree.rotation.y=0
- const exterior=far.build(mat)
- const shell=top.build(mat)
+ const exterior=far.build(exteriorMat)
+ const shell=top.build(bedroomMat)
+ const originalMesh=buildOriginal?original.build(mat):new T.Mesh(new T.BufferGeometry(),mat)
  glazing(decor,mat,.65,1.714,-2.584,3.91,1.932)
  glazing(decor,mat,-3.436,1.82,-.993,2.481,1.537,PI*.5)
- return {original:original.build(mat),inside:room.build(mat),exterior,decor,shell,foliage,sideTree,imported,
+ return {original:originalMesh,inside:room.build(bedroomMat),exterior,decor,shell,foliage,sideTree,imported,
   palette(index:number){
     monitor.material.uniforms.photo!.value=textures[index]
     for(const pic of frames.slice(1))pic.material.uniforms.light!.value=index===2?.53:.827

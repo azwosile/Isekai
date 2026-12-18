@@ -41,7 +41,7 @@ export function surfaceMap(){
  swatch.generateMipmaps=true
  swatch.magFilter=T.LinearFilter
  swatch.minFilter=T.LinearMipmapLinearFilter
- swatch.anisotropy=4
+ swatch.anisotropy=2
  swatch.needsUpdate=true
  return swatch
 }

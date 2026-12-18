@@ -289,6 +289,15 @@ body.snap-hidden #notice {
   color: #fff6d8;
 }
 
+.gpu-perf-hint {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 224, 152, 0.22);
+  color: var(--gold);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 /* Blue-Cloud Print Progress Banner */
 .print-banner {
   position: fixed;

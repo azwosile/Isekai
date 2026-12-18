@@ -7,20 +7,20 @@ import {STONE as S, LIP as W, BRASS as A, TEAL as Q, LEAF as L, BARK as B, GRASS
 export function furnish(g:Builder){
   const {sin,cos,PI}=Math
   const box=(c:number,x:number,y:number,z:number,w:number,h:number,d:number,t=0,r=0)=>{
-    const geo=r?new RoundedBoxGeometry(w,h,d,2,r):new T.BoxGeometry(w,h,d)
+    const geo=r?new RoundedBoxGeometry(w,h,d,1,r):new T.BoxGeometry(w,h,d)
     g.add(geo,c,x,y,z,t)
   }
-  const disk=(c:number,x:number,y:number,z:number,r:number,h:number,top=r,t=0,steps=28)=>g.disk(c,x,y,z,r,h,top,t,steps)
+  const disk=(c:number,x:number,y:number,z:number,r:number,h:number,top=r,t=0,steps=20)=>g.disk(c,x,y,z,r,h,top,t,steps)
   const stem=(c:number,a:[number,number,number],b:[number,number,number],r:number,s:number,t=0)=>g.stem(c,a,b,r,s,t)
   const line=(c:number,pts:[number,number,number][],r:number,t=0)=>
-    g.add(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v))),pts.length*6,r,7),c,0,0,0,t)
+    g.add(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v))),pts.length*5,r,6),c,0,0,0,t)
 
   // Rear south wall with quiet limewash plaster, oak dado, and vertical molding ribs.
   box(S,0,1.46,11.17,9.2,2.96,.18,.04)
   box(B,0,.075,11.05,8.96,.15,.08,.12,.008)
   box(W,0,.22,11.06,8.92,.06,.05,.15,.004)
   for(const x of [-4.06,-3.11,-2.16,-1.21,-.26,.69,1.64,2.59,3.54,4.06]){
-    box(E,x,1.47,11.06,.022,2.38,.038,.20,.006)
+    box(E,x,1.47,11.06,.022,2.38,.038,.20)
   }
   box(W,0,2.80,11.05,8.96,.10,.09,.15,.008)
 
@@ -46,11 +46,11 @@ export function furnish(g:Builder){
     for(let k=0;k<7;k++){
       const px=bx-.81+k*.27+(k%2-.5)*.03
       const tilt=(k%3-1)*.08
-      const card=new RoundedBoxGeometry(.18,.22,.008,2,.002).rotateZ(tilt)
+      const card=new T.BoxGeometry(.18,.22,.008).rotateZ(tilt)
       g.add(card,W,px,wy-.12,bz+.048,.34)
       const pic=new T.BoxGeometry(.145,.140,.005).rotateZ(tilt)
       g.add(pic,[Q,L,A,E,G,Q,L][(k+Math.round(wy*5))%7]!,px,wy-.102,bz+.053,(k%3===1?-.72:-.12))
-      box(A,px,wy+.002,bz+.054,.014,.028,.012,.22,.002) // brass clip
+      box(A,px,wy+.002,bz+.054,.014,.028,.012,.22) // brass clip
     }
   }
   // Diagonal clue thread connecting pinned Polaroids + warm fairy light garland arching across top!
@@ -58,8 +58,8 @@ export function furnish(g:Builder){
   line(K,[[bx-1.15,2.30,bz+.05],[bx-.45,2.19,bz+.05],[bx+.25,2.20,bz+.05],[bx+1.10,2.32,bz+.05]],.005)
   for(let k=0;k<9;k++){
     const u=k/8, lx=bx-1.08+u*2.14, ly=2.29-.10*sin(u*PI)
-    disk(A,lx,ly-.02,bz+.052,.010,.032,.010,.18,12)
-    g.oval(H,lx,ly-.048,bz+.052,.022,.030,.022,2)
+    disk(A,lx,ly-.02,bz+.052,.010,.032,.010,.18,10)
+    g.oval(H,lx,ly-.048,bz+.052,.022,.030,.022,2,8,6)
   }
 
   // Tailored Mid-Century Woven-Linen Sofa grounded on oak legs (clean cushions, arm-draped throw).
@@ -83,7 +83,7 @@ export function furnish(g:Builder){
   }
   // Accent pillows (terracotta & cream woven linen).
   for(const [x,c,t,rot] of [[-1.24,L,-.76,.16],[.18,W,.16,-.03],[1.54,L,-.74,-.16]] as const){
-    const pillow=new RoundedBoxGeometry(.44,.38,.15,3,.065).rotateX(.22).rotateZ(rot)
+    const pillow=new RoundedBoxGeometry(.44,.38,.15,2,.065).rotateX(.22).rotateZ(rot)
     g.add(pillow,c,x,.94,10.38,t)
   }
   // Woven throw blanket draped cleanly over the right armrest (x = 1.98).
@@ -104,7 +104,7 @@ export function furnish(g:Builder){
     box(B,x,.56,10.41,.11,.62,.78,.08,.018)
     box(E,x,.86,10.41,.16,.14,.74,-.26,.045)
   }
-  const chairPillow=new RoundedBoxGeometry(.44,.34,.14,3,.055).rotateX(.24)
+  const chairPillow=new RoundedBoxGeometry(.44,.34,.14,2,.055).rotateX(.24)
   g.add(chairPillow,L,3.47,.94,10.50,-.76)
   for(const sx of [3.08,3.86])for(const sz of [9.48,9.86])disk(B,sx,.08,sz,.026,.16,.032,-.08,14)
   box(B,3.47,.19,9.67,.90,.09,.52,-.14,.025)
@@ -121,8 +121,8 @@ export function furnish(g:Builder){
       const z=5.98+i*.35+(j%2?.025:0)
       const h=.21+.05*((i*7+j*3)%5)/4
       const col=[W,Q,E,A,L,K][(i+j)%6]!
-      box(col,4.02,y+.026+h*.5,z,.20,h,.095,(i+j)%4===0?-.76:(i%3)*.11,.005)
-      if(i%3===0)box(A,3.915,y+.026+h*.5,z,.008,h*.72,.082,.18,.002)
+      box(col,4.02,y+.026+h*.5,z,.20,h,.095,(i+j)%4===0?-.76:(i%3)*.11)
+      if(i%3===0)box(A,3.915,y+.026+h*.5,z,.008,h*.72,.082,.18)
     }
   }
 
@@ -135,22 +135,22 @@ export function furnish(g:Builder){
     const a=j*PI/12
     stem(j%2?W:H,[-1.94+cos(a)*.29,1.54,10.27+sin(a)*.29],[-1.94+cos(a)*.21,1.88,10.27+sin(a)*.21],.024,.018,j%2?.15:2)
   }
-  g.add(new T.TorusGeometry(.29,.009,8,40).rotateX(PI/2),A,-1.94,1.54,10.27,.16)
-  g.add(new T.TorusGeometry(.21,.009,8,40).rotateX(PI/2),A,-1.94,1.88,10.27,.16)
-  disk(H,-1.94,1.72,10.27,.075,.075,.075,2,20)
+  g.add(new T.TorusGeometry(.29,.009,6,24).rotateX(PI/2),A,-1.94,1.54,10.27,.16)
+  g.add(new T.TorusGeometry(.21,.009,6,24).rotateX(PI/2),A,-1.94,1.88,10.27,.16)
+  disk(H,-1.94,1.72,10.27,.075,.075,.075,2,16)
 
-  // Botanical indoor ficus & fiddle-leaf trees (crisp leafy petal fronds instead of smooth spheres!).
+  // Botanical indoor ficus & fiddle-leaf trees (double-sided petals so lounge.model uses FrontSide!).
   const indoorTree=(px:number,pz:number,scale:number)=>{
-    disk(W,px,.22*scale,pz,.24*scale,.44*scale,.32*scale,.12,28)
-    disk(Q,px,.42*scale,pz,.33*scale,.05*scale,.33*scale,-.12,28)
-    disk(B,px,.44*scale,pz,.27*scale,.03*scale,.27*scale,-.26,24)
+    disk(W,px,.22*scale,pz,.24*scale,.44*scale,.32*scale,.12,20)
+    disk(Q,px,.42*scale,pz,.33*scale,.05*scale,.33*scale,-.12,20)
+    disk(B,px,.44*scale,pz,.27*scale,.03*scale,.27*scale,-.26,18)
     stem(B,[px,.44*scale,pz],[px+.03,1.22*scale,pz-.02],.042*scale,.026*scale,.04)
     for(let i=0;i<32;i++){
       const a=i*2.399, tier=i%4, reach=(.16+.12*tier)*scale
       const lx=px+cos(a)*reach, lz=pz+sin(a)*reach, ly=(1.08+tier*.19+(i%3)*.06)*scale
       if(i%2===0)stem(B,[px+.02,(1.02+(i%3)*.08)*scale,pz],[lx,ly,lz],.014*scale,.008*scale,.04)
-      petal(g,[lx,ly,lz],i%3?G:Q,a,.18+.22*(i%3),(.34+.10*(i%2))*scale,.13*scale,(i%4)*.07-.05)
-      petal(g,[lx,ly+.05*scale,lz],i%4?G:Q,a+.35,.42,.24*scale,.095*scale,.06)
+      petal(g,[lx,ly,lz],i%3?G:Q,a,.18+.22*(i%3),(.34+.10*(i%2))*scale,.13*scale,(i%4)*.07-.05,true)
+      petal(g,[lx,ly+.05*scale,lz],i%4?G:Q,a+.35,.42,.24*scale,.095*scale,.06,true)
     }
   }
   indoorTree(-4.04,10.45,1.05)

@@ -11,11 +11,17 @@ import {
 // West elevation of the living room: real cut window opening, oak casing, woven curtains,
 // rain-streaked glazing (in decor), distant coastal night city (in exterior), and a painterly
 // WhiteTide tree outside the pane that casts dappled moonlight/sunlight onto the giant photo table.
-export function loungeWindow(g:Builder, decor:T.Group, exterior:T.Group, mat:T.Material){
-  const outside=new Builder(), canopy=new Builder()
+export interface LoungeWindowOptions {
+  readonly sharedFoliageGeo?: T.BufferGeometry | undefined
+  readonly exteriorMat?: T.Material | undefined
+  readonly foliageMat?: T.Material | undefined
+}
+
+export function loungeWindow(g:Builder, decor:T.Group, exterior:T.Group, mat:T.Material, options?:LoungeWindowOptions){
+  const outside=new Builder()
   const {sin,cos,PI}=Math
   const box=(b:Builder,c:number,x:number,y:number,z:number,w:number,h:number,d:number,t=0,r=0)=>{
-    if(r)b.add(new RoundedBoxGeometry(w,h,d,2,r),c,x,y,z,t)
+    if(r)b.add(new RoundedBoxGeometry(w,h,d,1,r),c,x,y,z,t)
     else b.box(c,x,y,z,w,h,d,t)
   }
   const cylinder=(b:Builder,c:number,x:number,y:number,z:number,r:number,h:number,t=0,steps=20)=>{
@@ -61,9 +67,9 @@ export function loungeWindow(g:Builder, decor:T.Group, exterior:T.Group, mat:T.M
   }
   curtain(-1);curtain(1)
   g.stem(A,[-4.16,2.77,4.58],[-4.16,2.77,10.64],.020,.020,.14)
-  for(const z of [4.56,10.66])g.oval(A,-4.16,2.77,z,.034,.034,.034,.18)
+  for(const z of [4.56,10.66])g.oval(A,-4.16,2.77,z,.034,.034,.034,.18,10,6)
   for(const z of [4.84,5.06,5.28,5.48,9.74,9.94,10.16,10.38]){
-    g.add(new T.TorusGeometry(.034,.006,8,20).rotateY(PI/2),A,-4.16,2.755,z,.16)
+    g.add(new T.TorusGeometry(.034,.006,6,14).rotateY(PI/2),A,-4.16,2.755,z,.16)
   }
   for(const z of [5.46,9.76]){
     g.stem(B,[-4.24,1.38,z],[-4.08,1.38,z],.016,.012,.10)
@@ -91,18 +97,24 @@ export function loungeWindow(g:Builder, decor:T.Group, exterior:T.Group, mat:T.M
     }
   }
   outside.box(MIST,-32,-5.0,8,54,.06,58)
-  for(let k=0;k<10;k++)outside.oval(MIST,-44-rand()*6,-.8,-2+k*3.2,5.5,2.4+rand()*4.2,4.8)
+  for(let k=0;k<10;k++)outside.oval(MIST,-44-rand()*6,-.8,-2+k*3.2,5.5,2.4+rand()*4.2,4.8,0,10,6)
 
-  // Painterly WhiteTide crown tree (identical botanical craft to apartment.ts) outside the west window!
-  // crown() generates a tree around (-8.5, 0..4.5, -4.9). Rotate & place outside the west window so branches frame the glass.
-  crown(canopy)
-  const outsideTree=canopy.build(mat)
+  // Painterly WhiteTide crown tree outside the west window (reuses shared crown geometry when provided!).
+  const foliageMat=options?.foliageMat??mat
+  let outsideTree:T.Mesh
+  if(options?.sharedFoliageGeo){
+    outsideTree=new T.Mesh(options.sharedFoliageGeo,foliageMat)
+  }else{
+    const canopy=new Builder()
+    crown(canopy)
+    outsideTree=canopy.build(foliageMat)
+  }
   outsideTree.scale.set(.56,.54,.58)
   // Transform local (-8.5, 0, -4.9) after rotation.y = PI/2 -> (x, z) -> (z, -x) = (-4.9, +8.5), then offset to (-6.25, .15, 7.65).
   outsideTree.rotation.y=PI/2
   outsideTree.position.set(-6.25+4.9*.58,.15,7.65-8.5*.56)
 
-  const outdoor=outside.build(mat)
+  const outdoor=outside.build(options?.exteriorMat??mat)
   outdoor.castShadow=false
   outdoor.receiveShadow=false
   exterior.add(outdoor)

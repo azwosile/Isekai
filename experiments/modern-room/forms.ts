@@ -24,15 +24,15 @@ export class Builder {
   box(c:number,x:number,y:number,z:number,w:number,h:number,l:number,tone=0){
     this.add(new T.BoxGeometry(w,h,l),c,x,y,z,tone)
   }
-  disk(c:number,x:number,y:number,z:number,r:number,h:number,top=r,tone=0,steps=64){
+  disk(c:number,x:number,y:number,z:number,r:number,h:number,top=r,tone=0,steps=28){
     this.add(new T.CylinderGeometry(top,r,h,steps),c,x,y,z,tone)
   }
-  oval(c:number,x:number,y:number,z:number,w:number,h:number,l:number,tone=0){
-    this.add(new T.SphereGeometry(1,20,12).scale(w,h,l),c,x,y,z,tone)
+  oval(c:number,x:number,y:number,z:number,w:number,h:number,l:number,tone=0,wSeg=14,hSeg=10){
+    this.add(new T.SphereGeometry(1,wSeg,hSeg).scale(w,h,l),c,x,y,z,tone)
   }
-  stem(c:number,a:Point,b:Point,r:number,s:number,tone=0){
+  stem(c:number,a:Point,b:Point,r:number,s:number,tone=0,steps=10){
     const dir=new T.Vector3(...b).sub(new T.Vector3(...a))
-    const g=new T.CylinderGeometry(s,r,dir.length(),14)
+    const g=new T.CylinderGeometry(s,r,dir.length(),steps)
     g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),dir.normalize()))
     this.add(g,c,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,tone)
   }
@@ -62,7 +62,7 @@ export class Builder {
 }
 let seed=572
 function random(){return ((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296}
-export function petal(b:Builder,origin:Point,c:number,angle:number,incline:number,length:number,width:number,tone:number){
+export function petal(b:Builder,origin:Point,c:number,angle:number,incline:number,length:number,width:number,tone:number,doubleSided=false){
   const [x,y,z]=origin
   const g=new T.BufferGeometry()
   const points:number[]=[]
@@ -72,6 +72,9 @@ export function petal(b:Builder,origin:Point,c:number,angle:number,incline:numbe
   }
   const base=point(0,0),a=point(.43,-width),b1=point(.43,width),ridge=point(.59,0),end=point(1,0)
   points.push(...base,...a,...ridge,...base,...ridge,...b1,...ridge,...a,...end,...ridge,...end,...b1)
+  if(doubleSided){
+    points.push(...base,...ridge,...a,...base,...b1,...ridge,...ridge,...end,...a,...ridge,...b1,...end)
+  }
   g.setAttribute('position',new T.Float32BufferAttribute(points,3))
   b.add(g,c,x,y,z,tone)
 }
@@ -82,8 +85,7 @@ function tree(b:Builder){
   function branch(steps:Point[],w:number){
     for(let j=1;j<steps.length;j++){
       const r=w*(steps.length-j)/(steps.length-1)
-      b.stem(BARK,steps[j-1]!,steps[j]!,r,Math.max(.03,r-w/(steps.length-1)))
-      b.oval(BARK,...steps[j-1]!,r,r,r)
+      b.stem(BARK,steps[j-1]!,steps[j]!,r,Math.max(.03,r-w/(steps.length-1)),0,8)
     }
   }
   branch(trunk,.37)
@@ -93,32 +95,32 @@ function tree(b:Builder){
   branch([[x+.6,2.16,z],[x+1.03,2.83,z],[x+1.34,3.1,z]],.099)
   for(let i=0;i<7;i++){
     const a=TAU*i/7+.23
-    b.stem(BARK,trunk[1]!,[x-.45+cos(a)*.841,.01,z+sin(a)*.841],.236,.012)
+    b.stem(BARK,trunk[1]!,[x-.45+cos(a)*.841,.01,z+sin(a)*.841],.236,.012,0,8)
   }
   for(const [u,h,v,r] of [
     [-2.19,3.03,.03,1.2],[-1.21,3.54,-.15,1.42],[-.02,4.03,-.33,1.6],
     [.84,4.47,.07,1.44],[1.95,3.97,.02,1.12],[2.33,2.95,.27,1.06],
     [1.23,3.14,.69,.93],[-1.22,3.26,.78,.92],[-2.83,2.88,.18,.63],
   ] as const){
-    b.oval(LEAF,x+u,h,z+v,r,.55*r,r*.9,-.024)
+    b.oval(LEAF,x+u,h,z+v,r,.55*r,r*.9,-.024,10,6)
     // Broad clusters interrupt the silhouette and catch the rim of the sun.
-    for(let j=0;j<46;j++){
+    for(let j=0;j<26;j++){
       const a=random()*TAU,d=Math.sqrt(random())
-      const rad=(.079+random()*.123)*r
+      const rad=(.095+random()*.14)*r
       const uu=x+u+r*cos(a)*d, vv=z+v+r*.94*sin(a)*d, yy=h+r*(.52*(random()-.39)+.42*(1.-d))
       const c=.07+random()*.27
       b.add(new T.IcosahedronGeometry(1,0).scale(rad*1.73,rad*.96,rad*1.12).rotateZ(random()-.5),LEAF,uu,yy,vv,c)
-      for(let l=0;l<4;l++){
+      for(let l=0;l<3;l++){
         const angle=random()*TAU
-        petal(b,[uu+rad*cos(angle),yy,vv+rad*sin(angle)],LEAF,angle,random()*1.3-.75,rad*1.45,rad*.54,c+random()*.1)
+        petal(b,[uu+rad*cos(angle),yy,vv+rad*sin(angle)],LEAF,angle,random()*1.3-.75,rad*1.52,rad*.58,c+random()*.1)
       }
     }
-    b.oval(LEAF,x+u+.19*r,h+.32*r,z+v+.16*r,r*.72,r*.399,r*.699,.086)
-    b.oval(LEAF,x+u-.48*r,h+.095*r,z+v+.21*r,r*.62,r*.328,r*.573,.017)
+    b.oval(LEAF,x+u+.19*r,h+.32*r,z+v+.16*r,r*.72,r*.399,r*.699,.086,10,6)
+    b.oval(LEAF,x+u-.48*r,h+.095*r,z+v+.21*r,r*.62,r*.328,r*.573,.017,10,6)
     for(let i=0;i<4;i++){
       const a=(i/3+.075*cos(19*u+i*3))*PI
       const size=(.208+.051*sin(31*a))*r
-      const g=new T.SphereGeometry(1,12,8).scale(size*1.34,size*.84,size).rotateZ(.43*cos(a))
+      const g=new T.SphereGeometry(1,8,6).scale(size*1.34,size*.84,size).rotateZ(.43*cos(a))
       b.add(g,LEAF,x+u+.891*r*cos(a),h+(.51*sin(a)-.045)*r,z+v+.398*r,.026)
     }
   }

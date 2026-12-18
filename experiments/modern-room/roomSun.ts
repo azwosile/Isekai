@@ -4,6 +4,17 @@ export const common=`
   uniform vec3 keyLight,keyColor,fillColor;
   uniform sampler2DShadow depthAtlas;
   uniform mat4 sunMatrix;
+  #ifdef ACTOR_SHADOW
+  uniform sampler2DShadow actorDepthAtlas;
+  uniform mat4 actorSunMatrix;
+  uniform float hasActorShadow;
+  #endif
+  #ifndef SHADOW_TAPS
+  #define SHADOW_TAPS 9
+  #endif
+  #ifndef FINISH_QUALITY
+  #define FINISH_QUALITY 2
+  #endif
   float hash(vec2 v){
     vec3 h=fract(vec3(v.xyx)*vec3(.1031,.11369,.13787));
     h+=dot(h,h.zyx+19.19);
@@ -21,14 +32,42 @@ export const common=`
   float tap(vec3 uv,vec2 d,float bias,vec2 slope){
     return textureLod(depthAtlas,vec3(uv.xy+d,uv.z-bias+dot(d,slope)),0.);
   }
-  // Slope compensation for the receiving plane matters at grazing light.
-  float visibility(vec3 w,vec3 N,float radius){
-    vec3 q=(sunMatrix*vec4(w+.005*N,1.)).xyz*.5+.5;
-    if(any(greaterThan(abs(q.xy-.5),vec2(.495))))return 1.;
-    vec3 basis=mat3(sunMatrix)*N;
+  #ifdef ACTOR_SHADOW
+  float actorVisibility(vec3 w,vec3 N,float radius){
+    if(hasActorShadow<.5)return 1.;
+    vec3 q=(actorSunMatrix*vec4(w+.008*N,1.)).xyz*.5+.5;
+    if(q.z<=0.||q.z>=1.||any(greaterThan(abs(q.xy-.5),vec2(.49))))return 1.;
     float cosine=abs(dot(N,keyLight));
-    vec2 slope=basis.xy*3.15/max(.17,cosine);
+    float bias=mix(.0016,.0004,smoothstep(.04,.55,cosine));
+    #if SHADOW_TAPS >= 4
+    float width=radius/512.;
+    float sum=textureLod(actorDepthAtlas,vec3(q.xy+vec2(-.5,-.5)*width,q.z-bias),0.)
+             +textureLod(actorDepthAtlas,vec3(q.xy+vec2(.5,-.5)*width,q.z-bias),0.)
+             +textureLod(actorDepthAtlas,vec3(q.xy+vec2(-.5,.5)*width,q.z-bias),0.)
+             +textureLod(actorDepthAtlas,vec3(q.xy+vec2(.5,.5)*width,q.z-bias),0.);
+    float vis=sum*.25;
+    #else
+    float vis=textureLod(actorDepthAtlas,vec3(q.xy,q.z-bias),0.);
+    #endif
+    return mix(vis,1.,smoothstep(.42,.49,max(abs(q.x-.5),abs(q.y-.5))));
+  }
+  #endif
+  float sampleStaticShadow(vec3 q,vec3 basis,vec3 N,float radius){
+    if(any(greaterThan(abs(q.xy-.5),vec2(.495))))return 1.;
+    float cosine=abs(dot(N,keyLight));
     float bias=mix(.00056,.00012,smoothstep(.04,.55,cosine));
+    #if SHADOW_TAPS <= 1
+    float vis=textureLod(depthAtlas,vec3(q.xy,q.z-bias),0.);
+    #elif SHADOW_TAPS <= 4
+    vec2 slope=basis.xy*3.15/max(.17,cosine);
+    float width=radius/2048.;
+    float sum=tap(q,vec2(-.72,-.38)*width,bias,slope)
+             +tap(q,vec2(.38,-.72)*width,bias,slope)
+             +tap(q,vec2(.72,.38)*width,bias,slope)
+             +tap(q,vec2(-.38,.72)*width,bias,slope);
+    float vis=sum*.25;
+    #else
+    vec2 slope=basis.xy*3.15/max(.17,cosine);
     float width=radius/2048.;
     float sum=0.;
     sum+=tap(q,vec2(-1.,-1.)*width,bias,slope);
@@ -40,7 +79,27 @@ export const common=`
     sum+=tap(q,vec2(1.,-1.)*width,bias,slope);
     sum+=tap(q,vec2(1.,0.)*width,bias,slope);
     sum+=tap(q,vec2(1.,1.)*width,bias,slope);
-    return mix(sum/9.,1.,smoothstep(.415,.493,max(abs(q.x-.5),abs(q.y-.5))));
+    float vis=sum/9.;
+    #endif
+    return mix(vis,1.,smoothstep(.415,.493,max(abs(q.x-.5),abs(q.y-.5))));
+  }
+  // Slope compensation for the receiving plane matters at grazing light.
+  float visibility(vec3 w,vec3 N,float radius){
+    vec3 q=(sunMatrix*vec4(w+.005*N,1.)).xyz*.5+.5;
+    vec3 basis=mat3(sunMatrix)*N;
+    float vis=sampleStaticShadow(q,basis,N,radius);
+    #ifdef ACTOR_SHADOW
+    vis=min(vis,actorVisibility(w,N,radius));
+    #endif
+    return vis;
+  }
+  float visibilityPre(vec3 sunPos,vec3 basis,vec3 w,vec3 N,float radius){
+    vec3 q=sunPos+.0025*basis;
+    float vis=sampleStaticShadow(q,basis,N,radius);
+    #ifdef ACTOR_SHADOW
+    vis=min(vis,actorVisibility(w,N,radius));
+    #endif
+    return vis;
   }
   float sq(float v){return v*v;}
   float fall(vec3 diff){return 1./(1.+dot(diff,diff));}
@@ -74,57 +133,112 @@ export const skyLight=`
     }
   }
 `
+
 export const illumination=`
   if(enhanced>.5){
     vec3 V=normalize(cameraPosition-p);
     vec3 H=normalize(L+V);
     float ndv=clamp(dot(N,V),0.,1.);
     float fres=pow(1.-ndv,3.);
-    float towards=pow(max(0.,dot(-V,L)),8.);
     float edge=fres*(.21+.79*clamp(dotP+.6,0.,1.));
     float height=clamp(p.y*.21,0.,1.);
     float uplight=clamp(.4+.51*N.y+.16*dotP,0.,1.);
-    float pulse=.92+.08*sin(clock*2.14);
     float silhouette=smoothstep(-.18,.11,dotP);
     float uvSun=exposed*silhouette;
     float light=uvSun*(.63+.37*max(dotP,0.));
+
+    #ifdef ZONE_EXTERIOR
+    if(i==14){
+      if(val>1.5)c=mix(vec3(1.,.888,.60),vec3(1.,.99,.77),moon);
+      else if(val<-.2)c=mix(vec3(.67,.61,.48)*fillColor,vec3(1.,.988,.851),.46+.51*uvSun+.2*N.y);
+      else c=mix(vec3(1.,.883,.53),vec3(.93,1.,1.),moon*.52);
+    }else{
+      c=mix(darks[i]*vec3(.51,.64,.79),lights[i]*.965,clamp(.35+dotP*.61+.16*N.y,0.,1.));
+      c+=.15*keyColor*edge;
+    }
+    #elif defined(ZONE_FOLIAGE)
+    if(i==4){
+      #if FINISH_QUALITY >= 2
+      float crown=field(p.xy*vec2(1.8,3.85)+p.z*vec2(.7,.41));
+      #else
+      float crown=ripples(p.xy*vec2(1.8,3.85)+p.z*vec2(.7,.41));
+      #endif
+      float patches=smoothstep(.519,.61,crown+.21*dotP+.16*N.y);
+      float trans=clamp(.16+N.y*.29+.33*dotP+patches*.25+.26*exposed+val,0.,1.);
+      trans+=.24*height+.067*(patches-.5);
+      c=mix(darks[i]*vec3(.62,.49,.63),lights[i]*.994,clamp(trans,0.,1.));
+      c+=keyColor*.146*smoothstep(.37,.79,crown)*height;
+      c+=lights[i]*(.18*edge+.16*patches*uvSun+.06*height);
+      c+=keyColor*exposed*(.24*edge+.13*smoothstep(.62,.79,crown));
+    }else{
+      c=mix(darks[i]*.65,lights[i]*keyColor,clamp(.11+.19*uplight+.61*light+val,0.,1.));
+      c+=edge*.15*keyColor;
+    }
+    #else
+    float towards=pow(max(0.,dot(-V,L)),8.);
+    float pulse=.92+.08*sin(clock*2.14);
+
 // Only transmit the tree's shadow within the window openings. Wall shadows stay solid.
-    if(!originalModel && N.y>.58 && exposed<1. && p.z> -2.4 && p.z<4.03 && p.y<1.3){
+    #ifndef ZONE_LIVING
+    if(!originalModel && N.y>.58 && exposed<1. && p.z>-2.4 && p.z<4.03 && p.y<1.3){
       vec3 windowHit=p+L*((-2.6-p.z)/L.z);
-      vec3 canopy=p+L*((-4.65-p.z)/L.z);
       vec2 m=abs((windowHit.xy-vec2(.65,1.71))/vec2(1.93,.96));
       float inside=1.-smoothstep(.96,1.,max(m.x,m.y));
-      float foliage=1.-smoothstep(.74,1.22,length((canopy.xy-vec2(-1.366,2.276))/vec2(1.98,1.16)));
-      vec2 leafUV=canopy.xy*vec2(6.2,8.4)+sin(clock*.72+p.zx*1.36)*.052;
+      if(inside>.001){
+        vec3 canopy=p+L*((-4.65-p.z)/L.z);
+        float foliage=1.-smoothstep(.74,1.22,length((canopy.xy-vec2(-1.366,2.276))/vec2(1.98,1.16)));
+        if(foliage>.001){
+          vec2 leafUV=canopy.xy*vec2(6.2,8.4)+sin(clock*.72+p.zx*1.36)*.052;
+          float opening=smoothstep(.516,.687,field(leafUV));
+          light+=inside*foliage*opening*(1.-exposed)*.84;
+        }
+      }
       vec3 sideHit=p+L*((-3.4-p.x)/L.x);
-      vec3 lateral=p+L*((-5.899-p.x)/L.x);
       vec2 ms=abs((sideHit.zy-vec2(-.99,1.82))/vec2(1.22,.732));
-      float west=(1.-smoothstep(.965,1.,max(ms.x,ms.y)))*(1.-smoothstep(.88,1.3,length((lateral.zy-vec2(-3.63,2.41))/vec2(2.1,1.3))));
-      float vents=smoothstep(.45,.686,field(lateral.zy*vec2(5.34,7.9)+sin(clock*.62+p.zx*1.36)*.046));
-      light+=west*vents*(1.-exposed)*.92;
-      float opening=smoothstep(.516,.687,field(leafUV));
-      light+=inside*foliage*opening*(1.-exposed)*.84;
-    }else if(!originalModel && N.y>.58 && exposed<1. && p.z>=4.03 && p.z<11.0 && p.x>-4.45 && p.x<4.4 && p.y<1.4){
+      float westMask=1.-smoothstep(.965,1.,max(ms.x,ms.y));
+      if(westMask>.001){
+        vec3 lateral=p+L*((-5.899-p.x)/L.x);
+        float west=westMask*(1.-smoothstep(.88,1.3,length((lateral.zy-vec2(-3.63,2.41))/vec2(2.1,1.3))));
+        if(west>.001){
+          float vents=smoothstep(.45,.686,field(lateral.zy*vec2(5.34,7.9)+sin(clock*.62+p.zx*1.36)*.046));
+          light+=west*vents*(1.-exposed)*.92;
+        }
+      }
+    }
+    #endif
+    #ifndef ZONE_BEDROOM
+    #ifndef ZONE_LIVING
+    else
+    #endif
+    if(!originalModel && N.y>.58 && exposed<1. && p.z>=4.03 && p.z<11.0 && p.x>-4.45 && p.x<4.4 && p.y<1.4){
       vec3 westHit=p+L*((-4.42-p.x)/L.x);
-      vec3 canopyW=p+L*((-6.25-p.x)/L.x);
       vec2 mw=abs((westHit.zy-vec2(7.62,1.65))/vec2(2.48,1.12));
       float insideW=1.-smoothstep(.96,1.,max(mw.x,mw.y));
-      float foliageW=1.-smoothstep(.72,1.34,length((canopyW.zy-vec2(7.85,2.25))/vec2(2.65,1.45)));
-      vec2 leafW=canopyW.zy*vec2(4.9,7.1)+sin(clock*.58+p.zx*1.25)*.048;
-      float openW=smoothstep(.47,.69,field(leafW));
-      light+=insideW*foliageW*openW*(1.-exposed)*.88;
+      if(insideW>.001){
+        vec3 canopyW=p+L*((-6.25-p.x)/L.x);
+        float foliageW=1.-smoothstep(.72,1.34,length((canopyW.zy-vec2(7.85,2.25))/vec2(2.65,1.45)));
+        if(foliageW>.001){
+          vec2 leafW=canopyW.zy*vec2(4.9,7.1)+sin(clock*.58+p.zx*1.25)*.048;
+          float openW=smoothstep(.47,.69,field(leafW));
+          light+=insideW*foliageW*openW*(1.-exposed)*.88;
+        }
+      }
     }
+    #endif
 
-    float stone=i==0||i==1||i==11||i==12?1.:0.;
-    float farLayer=i==7||i==8||i==13||i==15?1.:0.;
-
-    if(stone>.5||i==11){
+    if(i==0||i==1||i==11||i==12){
       vec3 fill=darks[i]*fillColor*(.68+.24*uplight+.16*height);
       vec3 lit=lights[i]*keyColor;
       float surfaceLight=smoothstep(.0,1.,light*.92+.124+.03*val);
       c=mix(fill,lit,surfaceLight);
-float bounce=pow(clamp(.85+.14*N.x+.26*N.y,0.,1.),1.2);
+      float bounce=pow(clamp(.85+.14*N.x+.26*N.y,0.,1.),1.2);
+      #ifdef ZONE_LIVING
+      float windowSky=exp(-.16*length(p-vec3(-4.42,1.68,7.62)));
+      #elif defined(ZONE_BEDROOM)
+      float windowSky=exp(-.18*length(p-vec3(.64,1.82,-2.5)));
+      #else
       float windowSky=max(exp(-.18*length(p-vec3(.64,1.82,-2.5))),exp(-.16*length(p-vec3(-4.42,1.68,7.62))));
+      #endif
       c=mix(c,.72*lights[i]+.28*sky[1],(.115+.39*height+.44*windowSky)*bounce*(1.-uvSun)*(.91-.48*moon));
       c+=vec3(.018,.032,.044)*(1.-height)*(1.-max(0.,N.y));
       c+=keyColor*edge*.11*uvSun;
@@ -137,14 +251,48 @@ float bounce=pow(clamp(.85+.14*N.x+.26*N.y,0.,1.),1.2);
         vec2 w=max(fwidth(uv),vec2(.0001));
         vec2 ink=1.-smoothstep(vec2(0.),w+vec2(.003,.016),seam);
         c=mix(c,lights[2]*vec3(1.,.91,.84),.11+.21*light);
-        c*=.87+.079*hash(floor(uv))+.091*field(uv*vec2(3.3,7.));
+        #if FINISH_QUALITY >= 2
+        float plankVar=field(uv*vec2(3.3,7.));
+        #else
+        float plankVar=ripples(uv*vec2(3.3,7.));
+        #endif
+        c*=.87+.079*hash(floor(uv))+.091*plankVar;
         c*=1.-.165*max(ink.x,ink.y);
         c+=keyColor*pow(max(0.,dot(N,H)),16.)*.048*light;
       }
-
-    }
-    if(i==4){
+    }else if(i==5||i==6){
+      c=mix(darks[i]*.65,lights[i]*keyColor,clamp(.11+.19*uplight+.61*light+val,0.,1.));
+      c+=edge*.15*keyColor;
+      if(i==5){
+        #if FINISH_QUALITY >= 2
+        c+=keyColor*.061*smoothstep(.47,.71,field(vec2(p.x*7.+p.z*4.,p.y*1.34)));
+        #else
+        c+=keyColor*.061*smoothstep(.47,.71,ripples(vec2(p.x*7.+p.z*4.,p.y*1.34)));
+        #endif
+      }else{
+        c*=.71+.29*smoothstep(.0,.29,p.y);
+      }
+    }else if(i==2){
+      c=mix(darks[i]*.76,lights[i],clamp(.18+.43*light+.22*uplight+.38*val,0.,1.));
+      c+=vec3(.22,.146,.035)*edge;
+      c+=vec3(.30,.23,.13)*pow(max(0.,dot(H,N)),11.)*exposed;
+    }else if(i==3){
+      float tint3=.32+.27*day+.15*dotP;
+      c=mix(darks[3],lights[3],clamp(tint3+val,0.,1.))+vec3(.04,.08,.08)*moon;
+      c*=.81+.35*light+.14*height;
+    }else if(i==10){
+      float tint10=.14+.39*smoothstep(.14,.26,dotP)+.26*dotP;
+      c=mix(darks[10],lights[10],clamp(tint10+val,0.,1.));
+      if(val>.9)c=mix(vec3(.54,.71,.76),vec3(.97,.982,.96),smoothstep(.06,.16,dotP)*.7+.3*max(0.,N.y));
+      c*=.87+.14*light+.12*uplight;
+      c+=edge*keyColor*.41;
+      c*=.84+.16*smoothstep(.0,.47,p.y);
+    }else if(i==4){
+      #if FINISH_QUALITY >= 2
       float crown=field(p.xy*vec2(1.8,3.85)+p.z*vec2(.7,.41));
+      #else
+      float crown=ripples(p.xy*vec2(1.8,3.85)+p.z*vec2(.7,.41));
+      #endif
       float patches=smoothstep(.519,.61,crown+.21*dotP+.16*N.y);
       float trans=clamp(.16+N.y*.29+.33*dotP+patches*.25+.26*exposed+val,0.,1.);
       trans+=.24*height+.067*(patches-.5);
@@ -152,39 +300,21 @@ float bounce=pow(clamp(.85+.14*N.x+.26*N.y,0.,1.),1.2);
       c+=keyColor*.146*smoothstep(.37,.79,crown)*height;
       c+=lights[i]*(.18*edge+.16*patches*uvSun+.06*height);
       c+=keyColor*exposed*(.24*edge+.13*smoothstep(.62,.79,crown));
-    }
-    if(i==5||i==6){
-      c=mix(darks[i]*.65,lights[i]*keyColor,clamp(.11+.19*uplight+.61*light+val,0.,1.));
-      c+=edge*.15*keyColor;
-      if(i==5)c+=keyColor*.061*smoothstep(.47,.71,field(vec2(p.x*7.+p.z*4.,p.y*1.34)));
-      if(i==6)c*=.71+.29*smoothstep(.0,.29,p.y);
-    }
-    if(i==2){
-      c=mix(darks[i]*.76,lights[i],clamp(.18+.43*light+.22*uplight+.38*val,0.,1.));
-      c+=vec3(.22,.146,.035)*edge;
-      c+=vec3(.30,.23,.13)*pow(max(0.,dot(H,N)),11.)*exposed;
-    }
-    if(i==3)c*=.81+.35*light+.14*height;
-    if(i==10){
-      c*=.87+.14*light+.12*uplight;
-      c+=edge*keyColor*.41;
-      c*=.84+.16*smoothstep(.0,.47,p.y);
-    }
-    if(i==9){
+    }else if(i==9){
       c=mix(darks[9]*.76,lights[9]*1.14,clamp(.44+.38*N.y+.44*dotP,0.,1.));
       c+=.36*vec3(.35,.98,1.)*(fres+.53*exp(-abs(p.y-2.63)*2.9))*pulse;
-    }
-    if(i==14){
+    }else if(i==14){
       if(val>1.5)c=mix(vec3(1.,.888,.60),vec3(1.,.99,.77),moon);
       else if(val<-.2)c=mix(vec3(.67,.61,.48)*fillColor,vec3(1.,.988,.851),.46+.51*uvSun+.2*N.y);
       else c=mix(vec3(1.,.883,.53),vec3(.93,1.,1.),moon*.52);
-    }
-    if(farLayer>.5){
+    }else{
       c=mix(darks[i]*vec3(.51,.64,.79),lights[i]*.965,clamp(.35+dotP*.61+.16*N.y,0.,1.));
       c+=.15*keyColor*edge;
     }
+
 // Local occlusion in metres. Large shadows still use the cached depth pass.
-    if(p.z> -3.1 && p.z<4.03 && p.x<5.8 && p.x> -3.51){
+    #ifndef ZONE_LIVING
+    if(p.z>-3.1 && p.z<4.03 && p.x<5.8 && p.x>-3.51){
       if(p.y<.055&&N.y>.7){
         vec2 bed=max(abs(p.xz-vec2(-2.05,-.25))-vec2(1.05,1.59),0.);
         vec2 desk=max(abs(p.xz-vec2(.74,-1.52))-vec2(.29,.34),0.);
@@ -199,7 +329,11 @@ float bounce=pow(clamp(.85+.14*N.x+.26*N.y,0.,1.),1.2);
           float edging=1.-smoothstep(.004,.009,min(abs(edgeDist-.071),abs(edgeDist-.129)));
           float woven=abs(fract((q.x+q.y)*7.)-.5);
           c=mix(c,lights[1],.47*edging+.36*step(.08,edgeDist)*step(edgeDist,.12)*step(woven,.22));
+          #if FINISH_QUALITY >= 2
           c*=.96+.045*field(p.xz*26.);
+          #else
+          c*=.96+.045*ripples(p.xz*26.);
+          #endif
           vec2 polar=p.xz-vec2(.343,.232);
           float r=length(polar);
           float phi=atan(polar.y,polar.x);
@@ -221,41 +355,42 @@ float bounce=pow(clamp(.85+.14*N.x+.26*N.y,0.,1.),1.2);
         ao*=1.-.49*exp(-7.*length(p.xz-vec2(2.83,-1.4)));
         ao*=1.-.45*exp(-10.*length(p.xz-vec2(.62,-1.57)));
       }
-      if(i==5){
-        c=mix(c,lights[2],.09+.13*uplight+.16*light+.1*val);
-      }
+      if(i==5)c=mix(c,lights[2],.09+.13*uplight+.16*light+.1*val);
       if(i==3||i==6||i==5||i==10)c+=sky[1]*.052*uplight+keyColor*.14*light;
       if(i==3&&val>0.5)c=mix(c,lights[1],.32);
       if(i==10&&val<-.39)c*=.56;
       if(i==4&&val<-.6)c=mix(vec3(.63,.176,.14),vec3(1.,.61,.34),.36*uplight+.54*light);
       if(i==14&&val>1.5)c=vec3(1.,.862,.565);
-      // Two warm pools, cool monitor spill, and a dim utility light.
-      vec3 bedL=originalModel?vec3(-.55,1.67,-1.55)-p:vec3(-.55,1.46,-1.55)-p;
-      vec3 deskL=originalModel?vec3(.42,1.93,-1.46)-p:vec3(.425,1.492,-1.61)-p;
-      vec3 entryL=vec3(4.26,2.26,-.3)-p;
-      vec3 screenL=originalModel?vec3(1.75,1.95,-1.3)-p:vec3(1.78,1.39,-1.46)-p;
-      float pools=fall(bedL*2.03)*max(.085,.29+.71*dot(N,normalize(bedL)))
-         +fall(deskL*2.65)*max(.065,.22+.78*dot(N,normalize(deskL)))
-         +fall(entryL*1.49)*max(0.,.23+.77*dot(N,normalize(entryL)));
-      vec3 warmth=vec3(1.,.532,.183);
       // Room bounce, occlusion under the desk and the near-wall falloff.
-      float ambient=smoothstep(-.22,2.56,p.y);
-      float direct=max(light,.05);
-      float indirect=clamp(1.-.926*direct,0.,1.);
-      float cavity=exp(-.7*abs(p.x-1.85))*smoothstep(.24,1.18,-p.z)*(1.-smoothstep(.55,.89,p.y));
-      float ceiling=smoothstep(2.39,2.866,p.y);
       if(i!=14&&i!=9){
+        vec3 bedL=originalModel?vec3(-.55,1.67,-1.55)-p:vec3(-.55,1.46,-1.55)-p;
+        float b2=dot(bedL,bedL);
+        vec3 deskL=originalModel?vec3(.42,1.93,-1.46)-p:vec3(.425,1.492,-1.61)-p;
+        float d2=dot(deskL,deskL);
+        vec3 entryL=vec3(4.26,2.26,-.3)-p;
+        float e2=dot(entryL,entryL);
+        float pools=(1./(1.+4.1209*b2))*max(.085,.29+.71*dot(N,bedL)*inversesqrt(b2+1e-6))
+                   +(1./(1.+7.0225*d2))*max(.065,.22+.78*dot(N,deskL)*inversesqrt(d2+1e-6))
+                   +(1./(1.+2.2201*e2))*max(0.,.23+.77*dot(N,entryL)*inversesqrt(e2+1e-6));
+        vec3 warmth=vec3(1.,.532,.183);
+        float ambient=smoothstep(-.22,2.56,p.y);
+        float direct=max(light,.05);
+        float indirect=clamp(1.-.926*direct,0.,1.);
+        float cavity=exp(-.7*abs(p.x-1.85))*smoothstep(.24,1.18,-p.z)*(1.-smoothstep(.55,.89,p.y));
+        float ceiling=smoothstep(2.39,2.866,p.y);
         c*=1.-indirect*(.212-.19*ambient+.23*moon+.255*ceiling+.49*cavity);
         c*=1.-.112*(1.-uplight);
         c+=light*vec3(.18,.162,.068)*(.97-.69*moon);
         c+=vec3(.075,.061,.043)*exp(-1.98*abs(p.y-1.51))*(1.-moon);
         c+=vec3(.061,.12,.19)*exp(-1.93*abs(p.z+2.3))*uplight;
-        if(p.x< -1.4)c+=vec3(.113,.092,.039)*exp(-1.91*abs(p.x+3.31))*(1.-moon);
+        if(p.x<-1.4)c+=vec3(.113,.092,.039)*exp(-1.91*abs(p.x+3.31))*(1.-moon);
         c+=warmth*pools*(.52+1.25*moon);
       }
-      c+=vec3(.05,.52,.61)*pulse*fall(screenL*2.75)*(.28+.72*max(0.,dot(N,normalize(screenL))))*(.37+.72*moon);
+      vec3 screenL=originalModel?vec3(1.75,1.95,-1.3)-p:vec3(1.78,1.39,-1.46)-p;
+      float s2=dot(screenL,screenL);
+      c+=vec3(.05,.52,.61)*pulse*(1./(1.+7.5625*s2))*(.28+.72*max(0.,dot(N,screenL)*inversesqrt(s2+1e-6)))*(.37+.72*moon);
       ao*=1.-.25*exp(-p.y*7.)*(1.-max(N.y,0.));
-      if(p.z< -2.49)ao*=1.-.21*exp(-11.*abs(p.y-2.81));
+      if(p.z<-2.49)ao*=1.-.21*exp(-11.*abs(p.y-2.81));
       if(i==3 && val>.12 && p.x>1.26&&p.x<2.2&&p.y>.53&&p.y<1.31&&p.z>-.51){
         float u=dot(p.xz-vec2(1.765,-.13),vec2(.925,.38));
         c*=.908+.092*smoothstep(-.35,.33,u)+.146*smoothstep(.66,1.21,p.y);
@@ -271,7 +406,15 @@ float bounce=pow(clamp(.85+.14*N.x+.26*N.y,0.,1.),1.2);
       if(i!=14)c*=1.-.18*(1.-smoothstep(.0,.12,abs(p.y-.88)))*smoothstep(.5,.77,p.z*-.96)*step(p.x,-1.);
       c*=ao;
       c+=towards*keyColor*.053*smoothstep(1.2,5.,len);
-    }else if(p.z>=4.03 && p.z<11.28 && p.x>-4.65 && p.x<4.65 && p.y<3.2){
+    }
+    #endif
+    #ifndef ZONE_BEDROOM
+    #ifndef ZONE_LIVING
+    else if(p.z>=4.03 && p.z<11.28 && p.x>-4.65 && p.x<4.65 && p.y<3.2)
+    #else
+    if(p.z>=3.94 && p.z<11.28 && p.x>-4.65 && p.x<4.65 && p.y<3.2)
+    #endif
+    {
       // Expanded Living Room: rich midnight blue depth paired with controlled golden pools over the photo table.
       if(p.y<.055&&N.y>.7){
         vec2 tbl=max(abs(p.xz-vec2(.18,7.52))-vec2(2.14,.98),0.);
@@ -293,7 +436,11 @@ float bounce=pow(clamp(.85+.14*N.x+.26*N.y,0.,1.),1.2);
           float inner=1.-smoothstep(.004,.010,abs(edgeDist-.29));
           float woven=abs(fract((q.x+q.y)*6.5)-.5);
           c=mix(c,lights[1],.42*border+.26*inner+.30*step(.095,edgeDist)*step(edgeDist,.145)*step(woven,.22));
+          #if FINISH_QUALITY >= 2
           c*=.95+.05*field(p.xz*24.);
+          #else
+          c*=.95+.05*ripples(p.xz*24.);
+          #endif
           vec2 corner=abs(q-vec2(2.71,1.38));
           float motif=1.-smoothstep(.005,.011,abs(max(corner.x,corner.y)-.10));
           c=mix(c,lights[2]*mix(.52,.94,light),.46*motif*step(edgeDist,.34));
@@ -308,63 +455,59 @@ float bounce=pow(clamp(.85+.14*N.x+.26*N.y,0.,1.),1.2);
         ao*=1.-.44*exp(-9.*length(p.xz-vec2(-1.58,8.12)));
         ao*=1.-.46*exp(-11.*length(p.xz-vec2(1.84,6.92)));
       }
-      if(i==5){
-        c=mix(c,lights[2],.07+.11*uplight+.14*light+.08*val);
-      }
+      if(i==5)c=mix(c,lights[2],.07+.11*uplight+.14*light+.08*val);
       if(i==3||i==6||i==5||i==10)c+=sky[1]*.048*uplight+keyColor*.13*light;
       if(i==3&&val>0.5)c=mix(c,lights[1],.32);
       if(i==10&&val<-.39)c*=.56;
       if(i==4&&val<-.6)c=mix(vec3(.63,.176,.14),vec3(1.,.61,.34),.36*uplight+.54*light);
       if(i==14&&val>1.5)c=vec3(1.,.862,.565);
-      // Focused warm pools over the photo table & reading corner; tighter falloff keeps midnight blue walls deep!
-      vec3 pendL=vec3(-.78,1.98,7.52)-p;
-      vec3 pendC=vec3(.18,1.98,7.52)-p;
-      vec3 pendR=vec3(1.14,1.98,7.52)-p;
-      vec3 taskL=vec3(-1.28,1.29,7.90)-p;
-      vec3 floorL=vec3(-1.94,1.72,10.27)-p;
-      vec3 wallL=vec3(-.15,2.22,4.28)-p;
-      vec3 miniPL=vec3(-1.56,.99,6.94)-p;
-      vec3 giantPL=vec3(-2.62,1.52,4.76)-p;
-      // Downward-biased pendant cones illuminate the photo table cleanly without washing out the ceiling or far walls.
-      float coneL=smoothstep(-.25,.75,normalize(pendL).y);
-      float coneC=smoothstep(-.25,.75,normalize(pendC).y);
-      float coneR=smoothstep(-.25,.75,normalize(pendR).y);
-      float rawPools=
-         .54*fall(pendL*1.45)*(.28+.72*coneL)*max(.10,.26+.74*dot(N,normalize(pendL)))
-        +.62*fall(pendC*1.38)*(.28+.72*coneC)*max(.10,.26+.74*dot(N,normalize(pendC)))
-        +.54*fall(pendR*1.45)*(.28+.72*coneR)*max(.10,.26+.74*dot(N,normalize(pendR)))
-        +.56*fall(taskL*2.45)*max(.08,.22+.78*dot(N,normalize(taskL)))
-        +.68*fall(floorL*1.65)*max(.08,.24+.76*dot(N,normalize(floorL)))
-        +.34*fall(wallL*1.95)*max(.05,.24+.76*dot(N,normalize(wallL)));
-      // Smooth soft-shoulder tone curve prevents oak tabletop from clipping to blown-out yellow-white!
-      float pools=rawPools/(1.+.68*rawPools);
-      vec3 warmth=vec3(1.,.545,.205);
-      float ambient=smoothstep(-.22,2.56,p.y);
-      float direct=max(light,.05);
-      float indirect=clamp(1.-.926*direct,0.,1.);
-      float underTable=exp(-1.1*length(max(abs(p.xz-vec2(.18,7.52))-vec2(1.95,.82),0.)))*(1.-smoothstep(.45,.82,p.y));
-      float ceiling=smoothstep(2.39,2.87,p.y);
+      // Focused warm pools over the photo table & reading corner; shared dot/inversesqrt avoids 11 redundant ops!
       if(i!=14&&i!=9){
+        vec3 pendL=vec3(-.78,1.98,7.52)-p; float pl2=dot(pendL,pendL); float plInv=inversesqrt(pl2+1e-6);
+        vec3 pendC=vec3(.18,1.98,7.52)-p;  float pc2=dot(pendC,pendC); float pcInv=inversesqrt(pc2+1e-6);
+        vec3 pendR=vec3(1.14,1.98,7.52)-p; float pr2=dot(pendR,pendR); float prInv=inversesqrt(pr2+1e-6);
+        vec3 taskL=vec3(-1.28,1.29,7.90)-p; float tl2=dot(taskL,taskL); float tlInv=inversesqrt(tl2+1e-6);
+        vec3 floorL=vec3(-1.94,1.72,10.27)-p; float fl2=dot(floorL,floorL); float flInv=inversesqrt(fl2+1e-6);
+        vec3 wallL=vec3(-.15,2.22,4.28)-p; float wl2=dot(wallL,wallL); float wlInv=inversesqrt(wl2+1e-6);
+        float coneL=smoothstep(-.25,.75,pendL.y*plInv);
+        float coneC=smoothstep(-.25,.75,pendC.y*pcInv);
+        float coneR=smoothstep(-.25,.75,pendR.y*prInv);
+        float rawPools=
+           .54*(1./(1.+2.1025*pl2))*(.28+.72*coneL)*max(.10,.26+.74*dot(N,pendL)*plInv)
+          +.62*(1./(1.+1.9044*pc2))*(.28+.72*coneC)*max(.10,.26+.74*dot(N,pendC)*pcInv)
+          +.54*(1./(1.+2.1025*pr2))*(.28+.72*coneR)*max(.10,.26+.74*dot(N,pendR)*prInv)
+          +.56*(1./(1.+6.0025*tl2))*max(.08,.22+.78*dot(N,taskL)*tlInv)
+          +.68*(1./(1.+2.7225*fl2))*max(.08,.24+.76*dot(N,floorL)*flInv)
+          +.34*(1./(1.+3.8025*wl2))*max(.05,.24+.76*dot(N,wallL)*wlInv);
+        float pools=rawPools/(1.+.68*rawPools);
+        vec3 warmth=vec3(1.,.545,.205);
+        float ambient=smoothstep(-.22,2.56,p.y);
+        float direct=max(light,.05);
+        float indirect=clamp(1.-.926*direct,0.,1.);
+        float underTable=exp(-1.1*length(max(abs(p.xz-vec2(.18,7.52))-vec2(1.95,.82),0.)))*(1.-smoothstep(.45,.82,p.y));
+        float ceiling=smoothstep(2.39,2.87,p.y);
         c*=1.-indirect*(.212-.18*ambient+.235*moon+.26*ceiling+.45*underTable);
         c*=1.-.108*(1.-uplight);
         c+=light*vec3(.17,.155,.068)*(.96-.66*moon);
         c+=vec3(.072,.059,.042)*exp(-1.90*abs(p.y-1.48))*(1.-moon);
-        // Cool moonlight / sky bounce coming from the panoramic west window.
         float westBounce=exp(-.52*abs(p.x+4.42)-.14*abs(p.z-7.62));
         c+=vec3(.055,.114,.198)*westBounce*(.36+.64*uplight)*(.65+.55*moon);
         c+=vec3(.105,.076,.038)*westBounce*(1.-moon)*(.32+.68*uplight);
         c+=warmth*pools*(.38+.88*moon);
       }
       // Subtle cyan standby glow from mini 3D printer on table and corner giant 3D printer.
+      vec3 miniPL=vec3(-1.56,.99,6.94)-p; float mp2=dot(miniPL,miniPL);
+      vec3 giantPL=vec3(-2.62,1.52,4.76)-p; float gp2=dot(giantPL,giantPL);
       float cyanPools=
-         .88*fall(miniPL*3.3)*(.26+.74*max(0.,dot(N,normalize(miniPL))))
-        +1.18*fall(giantPL*1.58)*(.26+.74*max(0.,dot(N,normalize(giantPL))));
+         .88*(1./(1.+10.89*mp2))*(.26+.74*max(0.,dot(N,miniPL)*inversesqrt(mp2+1e-6)))
+        +1.18*(1./(1.+2.4964*gp2))*(.26+.74*max(0.,dot(N,giantPL)*inversesqrt(gp2+1e-6)));
       c+=vec3(.06,.54,.64)*pulse*cyanPools*(.38+.82*moon);
       ao*=1.-.24*exp(-p.y*7.)*(1.-max(N.y,0.));
       c+=vec3(.075,.070,.028)*smoothstep(.08,.79,light)*(1.-moon);
       c*=ao;
       c+=towards*keyColor*.048*smoothstep(1.2,5.,len);
     }
+    #endif
 
 // Apply real-world scales in metres. A mipmapped tile keeps the fine fibres stable
 // when the camera moves, and suppresses fine grain when it becomes sub-pixel.
@@ -379,20 +522,24 @@ float bounce=pow(clamp(.85+.14*N.x+.26*N.y,0.,1.),1.2);
         float board=floor(q.y*2.72);
         float tone=hash(vec2(board,2.11))-.5;
         if(floorBoard)q.x+=tone*1.916;
+        #ifndef ZONE_LIVING
         else if(ax.z>.69&&abs(p.z+1.752)<.024&&p.x<-.89)q=q.yx;
+        #endif
         vec4 oak=texture2D(swatch,q);
         float grain=oak.r-.5;
+        #if FINISH_QUALITY >= 2
         float pore=texture2D(swatch,q*vec2(1.64,2.4)).a-.5;
+        #else
+        float pore=oak.a-.5;
+        #endif
         float fibre=grain*.66+pore*.22;
         if(floorBoard){
-          // Shift grain by board without repeating knots on neighbouring planks.
           c=mix(c,vec3(.933,.704,.494)*(.57+.49*light+.21*uplight),.235*(1.-.65*moon));
           c+=vec3(.053,.029,.012)*tone;
           c*=1.+.72*fibre;
         }else{
           c*=vec3(1.045,.964,.905)+vec3(.96,1.12,1.22)*fibre;
           c+=vec3(.090,.050,.034)*smoothstep(.06,.293,grain)*(.36+.64*uplight);
-          // Soft waxed timber sheen — broken by wood pores so it never reads as glossy plastic.
           float sheen=pow(clamp(dot(H,N),0.,1.),6.)*(.012+.026*oak.a)*(.2+.8*light);
           c+=sheen*keyColor;
         }
@@ -404,23 +551,30 @@ float bounce=pow(clamp(.85+.14*N.x+.26*N.y,0.,1.),1.2);
           c=c*vec3(.97,.927,.856)*(1.+brush*.26)+vec3(.14,.095,.046)*strip;
           c+=keyColor*(.010+.038*light)*max(0.,r.y);
         }else{
-          // Matte anodized / powder-coated dark metal with fine bead-blast texture.
+          #if FINISH_QUALITY >= 2
           float bead=texture2D(swatch,uv*3.4).b-.5;
+          #else
+          float bead=brush*.65;
+          #endif
           c*=1.+brush*.15+bead*.12;
           c+=strip*vec3(.026,.032,.040)*(.58+.42*uplight);
         }
       }else if(cloth){
         bool rug=p.y<.06&&N.y>.68;
-        bool drape=(p.z< -2.08&&i==1&&abs(val-.09)<.004)
+        bool drape=(p.z<-2.08&&i==1&&abs(val-.09)<.004)
           ||(p.x<-3.88&&p.z>4.6&&p.z<10.55&&(i==1||i==11||i==12));
         vec2 q=uv*(rug?1.85:2.85);
         if(drape)q=vec2(p.x+p.z*.38,p.y)*2.45;
         vec4 yarn=texture2D(swatch,q);
+        #if FINISH_QUALITY >= 2
         vec4 linen=texture2D(swatch,uv*vec2(.56,.68));
         c*=1.+(yarn.g-.5)*.46+(linen.g-.5)*.14+(linen.b-.5)*.13;
-        // Soft velvety/powdery grazing falloff on woven cloth, zero plastic specular lobe.
+        #else
+        c*=1.+(yarn.g-.5)*.54+(yarn.b-.5)*.15;
+        #endif
         c+=vec3(.064,.072,.078)*pow(1.-ndv,2.2)*(.68+.42*yarn.g);
         if(rug)c=mix(c,c.gbr*.64+c*.36,.069);
+        #ifndef ZONE_LIVING
         // Stitched, quilted chevrons on the bedspread.
         if(i==12&&val<-.26&&p.z<1.65&&p.x<-.885&&p.y>.41){
           vec2 stitch=vec2(p.x+2.05,p.z+max(0.,1.03-p.y)*.925);
@@ -433,20 +587,27 @@ float bounce=pow(clamp(.85+.14*N.x+.26*N.y,0.,1.),1.2);
           float thread=.5+.5*cos((dist.x+dist.y)*125.6637);
           c+=vec3(.084,.106,.118)*(1.-smoothstep(.0,.016+soft,line))*thread*(1.-smoothstep(.008,.029,soft));
         }
+        #endif
         if(drape){
            float warp=cos((p.z<4.0?p.x:p.z)*71.+(p.z<4.0?p.z:p.x)*12.);
            c*=1.+.024*warp;
            c=mix(c,lights[1],.075+.11*light);
         }
       }else if(i==1&&val>=.3){
-        // Matte cotton paper & book pages with fine cellulose tooth.
         vec4 sheet=texture2D(swatch,uv*3.4);
         c*=vec3(1.024,.996,.940)*(1.+.26*(sheet.b-.5)+.13*(sheet.a-.5));
       }else if(i==0||i==1||i==11||i==12){
-        // Matte limewash plaster with subtle trowel variation; zero glossy shine.
         vec4 plaster=texture2D(swatch,uv*.74);
+        #if FINISH_QUALITY >= 2
         float tooth=texture2D(swatch,uv*2.82).b-.5;
         float tint=texture2D(swatch,uv*.28).b-.5;
+        #elif FINISH_QUALITY == 1
+        float tooth=plaster.a-.5;
+        float tint=texture2D(swatch,uv*.28).b-.5;
+        #else
+        float tooth=plaster.a-.5;
+        float tint=(plaster.b-.5)*.8;
+        #endif
         float strength=i==0||i==12?1.08:.62;
         c*=1.+strength*(.235*(plaster.b-.5)+.115*tooth+.155*tint);
         c+=strength*vec3(.055,.030,.011)*tint;
@@ -456,6 +617,6 @@ float bounce=pow(clamp(.85+.14*N.x+.26*N.y,0.,1.),1.2);
         }
       }
     }
-
+    #endif
   }
 `

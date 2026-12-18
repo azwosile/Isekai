@@ -7,14 +7,25 @@ import {loungeWindow} from './lounge-window.ts'
 import {furnish} from './lounge-furnish.ts'
 import {oakTable, photographs, tabletopProps} from './photo-table.ts'
 
-export async function livingRoom(paint:T.ShaderMaterial){
+export interface LivingRoomOptions {
+  readonly sharedFoliageGeo?: T.BufferGeometry
+  readonly materials?: {
+    readonly living?: T.Material
+    readonly exterior?: T.Material
+    readonly foliage?: T.Material
+  }
+}
+
+export async function livingRoom(paint:T.ShaderMaterial, options?:LivingRoomOptions){
  const root=new T.Group(), decor=new T.Group(), exterior=new T.Group()
+ const livingMat=options?.materials?.living??paint
  const g=new Builder()
+ const tableBuilder=new Builder()
  const box=(c:number,x:number,y:number,z:number,w:number,h:number,d:number,t=0,r=0)=>{
-   if(r)g.add(new RoundedBoxGeometry(w,h,d,2,r),c,x,y,z,t)
+   if(r)g.add(new RoundedBoxGeometry(w,h,d,1,r),c,x,y,z,t)
    else g.box(c,x,y,z,w,h,d,t)
  }
- const cylinder=(c:number,x:number,y:number,z:number,r:number,h:number,top=r,t=0)=>g.disk(c,x,y,z,r,h,top,t,28)
+ const cylinder=(c:number,x:number,y:number,z:number,r:number,h:number,top=r,t=0)=>g.disk(c,x,y,z,r,h,top,t,20)
 
  // Architectural shell of the expanded Living Room (x: -4.48..4.48, z: 4.126..11.08, y: 0..2.865).
  // Floor top sits at y = 0.000 (SLOT 0, tone 0) so oak planks continue seamlessly through the doorway!
@@ -38,14 +49,19 @@ export async function livingRoom(paint:T.ShaderMaterial){
  box(Q,TABLETOP_BOUNDS.centerX,.011,TABLETOP_BOUNDS.centerZ,6.02,.022,3.36,-.16,.008)
 
  // West wall with panoramic rain-streaked window, curtains, distant skyline, and outdoor tree.
- const win=loungeWindow(g,decor,exterior,paint)
+ const win=loungeWindow(g,decor,exterior,paint,{
+   sharedFoliageGeo:options?.sharedFoliageGeo,
+   exteriorMat:options?.materials?.exterior,
+   foliageMat:options?.materials?.foliage,
+ })
 
  // Rear feature wall, artwork, sofa, reading chair, bookcase, pleated lamp, plants & corner giant 3D printer.
  furnish(g)
 
- // Hero centerpiece: Giant oak photo table + Stage 1/B storytelling props + hanging pendant light bar.
- oakTable(g)
- tabletopProps(g,decor,paint)
+ // Hero centerpiece separated into foreground table mesh (renderOrder=-2) so hardware Early-Z
+ // rejects occluded wall/floor/furniture fragments behind the giant oak table!
+ oakTable(tableBuilder)
+ tabletopProps(tableBuilder,decor,paint)
 
  // Ceiling oak lighting rail & 3 symmetric warm brass/linen pendant lamps centered above the giant photo table.
  box(B,TABLETOP_BOUNDS.centerX,2.825,TABLETOP_BOUNDS.centerZ,2.52,.075,.14,.14,.012)
@@ -55,12 +71,15 @@ export async function livingRoom(paint:T.ShaderMaterial){
    cylinder(A,px,2.14,TABLETOP_BOUNDS.centerZ,.042,.05,.032,.18)
    // Tapered warm linen-glass dome shade + glowing warm filament bulb.
    cylinder(W,px,2.04,TABLETOP_BOUNDS.centerZ,.21,.15,.08,.16)
-   g.add(new T.TorusGeometry(.21,.008,8,36).rotateX(Math.PI/2),A,px,1.965,TABLETOP_BOUNDS.centerZ,.18)
+   g.add(new T.TorusGeometry(.21,.008,6,24).rotateX(Math.PI/2),A,px,1.965,TABLETOP_BOUNDS.centerZ,.18)
    cylinder(H,px,1.98,TABLETOP_BOUNDS.centerZ,.058,.04,.045,2)
  }
 
- const model=g.build(paint)
- root.add(model,win.outsideTree)
+ const table=tableBuilder.build(livingMat)
+ table.renderOrder=-2
+ const model=g.build(livingMat)
+ model.renderOrder=-1
+ root.add(table,model,win.outsideTree)
 
  // Scattered & layered Polaroid and picture-book photographs covering the giant table.
  const paper=await photographs(paint)
@@ -72,12 +91,19 @@ export async function livingRoom(paint:T.ShaderMaterial){
    root,
    decor,
    exterior,
+   table,
    model,
+   outsideTree:win.outsideTree,
    prints:paper.prints,
-   atlas:paper.atlas,
+   get atlas(){
+     return paper.atlas
+   },
    anchors:TABLETOP_ANCHORS,
    palette(index:number){
      paper.palette(index)
+   },
+   setQuality(q:0|1|2){
+     paper.setQuality(q)
    },
    ready:Promise.resolve()
  }

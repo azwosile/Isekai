@@ -3,9 +3,9 @@ import * as T from 'three'
 // Depth-tested additive light proxies. They never blur the rendered frame.
 export function halos(clock:{value:number},moon:{value:number}){
   const geometry=new T.InstancedBufferGeometry()
-  const quad=new T.PlaneGeometry(2,2)
-  geometry.index=quad.index
-  geometry.setAttribute('position',quad.getAttribute('position'))
+  const disc=new T.CircleGeometry(1,8)
+  geometry.index=disc.index
+  geometry.setAttribute('position',disc.getAttribute('position'))
   const centers:number[]=[],kind:number[]=[]
   function emit(x:number,y:number,z:number,r:number,t:number){
     centers.push(x,y,z,r);kind.push(t)

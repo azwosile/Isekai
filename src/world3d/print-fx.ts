@@ -84,6 +84,81 @@ export function createPrintUniforms(): PrintSharedUniforms {
 }
 
 /**
+ * Pure idle WhiteTide Skinned Anime NPR Material (ZERO discard / ZERO fbm) so hardware Early-Z
+ * stays 100% active on Q-Sylvia's 103.5k skinned triangles during normal gameplay.
+ */
+export function makeIdleSylviaNPRMaterial(
+  srcMap: T.Texture | null,
+  keyDir: T.Vector3,
+  keyCol: T.Vector3,
+  fillCol: T.Vector3,
+  maxAniso: number,
+): T.ShaderMaterial {
+  if (srcMap) {
+    srcMap.colorSpace = T.NoColorSpace
+    srcMap.anisotropy = Math.min(4, maxAniso)
+    srcMap.needsUpdate = true
+  }
+  return new T.ShaderMaterial({
+    side: T.DoubleSide,
+    uniforms: {
+      map: { value: srcMap },
+      keyDir: { value: keyDir },
+      keyCol: { value: keyCol },
+      fillCol: { value: fillCol },
+      lit: { value: 1 },
+    },
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <skinning_pars_vertex>
+      varying vec2 vUv;
+      varying vec3 vWorldNormal;
+      varying vec3 vViewNormal;
+      varying vec3 vWorldPos;
+      void main() {
+        vUv = uv;
+        #include <beginnormal_vertex>
+        #include <skinbase_vertex>
+        #include <skinnormal_vertex>
+        #include <defaultnormal_vertex>
+        #include <begin_vertex>
+        #include <skinning_vertex>
+        vec4 wp = modelMatrix * vec4(transformed, 1.0);
+        vWorldPos = wp.xyz;
+        vWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
+        vViewNormal = normalize(normalMatrix * objectNormal);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D map;
+      uniform vec3 keyDir, keyCol, fillCol;
+      uniform float lit;
+      varying vec2 vUv;
+      varying vec3 vWorldNormal;
+      varying vec3 vViewNormal;
+      varying vec3 vWorldPos;
+      void main() {
+        vec3 base = texture2D(map, vUv).rgb;
+        vec3 N = normalize(vWorldNormal);
+        if (!gl_FrontFacing) N = -N;
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 Vn = normalize(vViewNormal + vec3(0.0, 0.0, 1e-5));
+        vec3 L = normalize(mix(normalize(vec3(-0.32, 0.55, 0.77)), keyDir, 0.35 * lit));
+        float cel = smoothstep(-0.22, 0.36, dot(N, L));
+        vec3 shadowTint = mix(vec3(0.84, 0.85, 0.96), mix(vec3(0.86, 0.88, 0.97), fillCol * 0.55 + 0.45, 0.35), lit);
+        vec3 lightTint = mix(vec3(1.01, 1.00, 1.00), mix(vec3(1.0), keyCol * 0.22 + 0.80, 0.5), lit);
+        float edge = smoothstep(0.04, 0.58, abs(Vn.z));
+        vec3 edgeTint = mix(vec3(0.79, 0.79, 0.94), vec3(1.0), edge);
+        float rimMask = pow(1.0 - max(0.0, dot(N, V)), 3.2) * (0.4 + 0.6 * max(0.0, N.y));
+        vec3 col = base * mix(shadowTint, lightTint, cel) * edgeTint + vec3(0.06, 0.09, 0.13) * rimMask;
+        gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+      }
+    `,
+  })
+}
+
+/**
  * Layer 1: WhiteTide-compatible Skinned Anime NPR Material with bottom-to-top blue-light printing.
  */
 export function makePrintableSylviaNPRMaterial(
@@ -483,7 +558,7 @@ function silhouetteRadius(normY: number): number {
 export class BlueCloudPrintFX {
   readonly shared: PrintSharedUniforms
   readonly group = new T.Group()
-  private ghostGroup = new T.Group()
+  readonly ghostClones: T.SkinnedMesh[] = []
   private pointCloud: T.Points
   private pointMat: T.ShaderMaterial
   private scanRingGroup = new T.Group()
@@ -539,23 +614,27 @@ export class BlueCloudPrintFX {
       depthTwin.name = `${orig.name}_CloudDepth`
       depthTwin.userData.isGhostClone = true
       depthTwin.frustumCulled = false
+      depthTwin.visible = false
       depthTwin.renderOrder = 13
       depthTwin.bind(orig.skeleton, orig.bindMatrix)
       depthTwin.position.copy(orig.position)
       depthTwin.quaternion.copy(orig.quaternion)
       depthTwin.scale.copy(orig.scale)
       parent.add(depthTwin)
+      this.ghostClones.push(depthTwin)
 
       const twin = new T.SkinnedMesh(orig.geometry, ghostMat)
       twin.name = `${orig.name}_CloudGhost`
       twin.userData.isGhostClone = true
       twin.frustumCulled = false
+      twin.visible = false
       twin.renderOrder = 14
       twin.bind(orig.skeleton, orig.bindMatrix)
       twin.position.copy(orig.position)
       twin.quaternion.copy(orig.quaternion)
       twin.scale.copy(orig.scale)
       parent.add(twin)
+      this.ghostClones.push(twin)
     }
 
     // Layer 3: Area-weighted surface point-cloud (2,800 particles)
@@ -937,6 +1016,12 @@ export class BlueCloudPrintFX {
     this.group.visible = false
   }
 
+  setGhostClonesVisible(visible: boolean): void {
+    for (let i = 0; i < this.ghostClones.length; i++) {
+      this.ghostClones[i]!.visible = visible
+    }
+  }
+
   /**
    * Evaluates all 5 VFX layers deterministically for any normalized progress `p ∈ [0, 1]`.
    * Works identically for live playback (2.2s / 1.1s) AND frozen 0%–100% scrubber inspection!
@@ -959,6 +1044,7 @@ export class BlueCloudPrintFX {
       this.shared.uCloudRise.value = 0
       this.shared.uFinishFlash.value = 0
       this.group.visible = false
+      this.setGhostClonesVisible(false)
       return { cutY: -0.05, cloudRise: 0, sylviaVisible: false, phaseLabel: '2D 终端待命' }
     }
 
@@ -969,6 +1055,7 @@ export class BlueCloudPrintFX {
       this.shared.uCloudRise.value = 0
       this.shared.uFinishFlash.value = 0
       this.group.visible = false
+      this.setGhostClonesVisible(false)
       return { cutY: 1.0, cloudRise: 0, sylviaVisible: true, phaseLabel: '成型完成 · 3D 自由移动' }
     }
 
@@ -984,6 +1071,7 @@ export class BlueCloudPrintFX {
     const ghostFadeIn = smooth(0.08, 0.24, p)
     const ghostFadeOut = 1 - smooth(0.82, 0.92, p)
     const ghostAlpha = ghostFadeIn * ghostFadeOut
+    this.setGhostClonesVisible(ghostAlpha > 0.002)
 
     // Scan ring sweeps shoe soles (-0.02) -> ahoge tip (1.06) during p ∈ [0.22, 0.88]
     const scanT = clamp((p - 0.22) / 0.66, 0, 1)
