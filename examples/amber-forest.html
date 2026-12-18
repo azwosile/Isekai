@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>琥珀林 · 2D 横版场景体验</title>
+    <style>
+      :root { color-scheme: dark; font-family: "Microsoft YaHei", system-ui, sans-serif; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; min-height: 100%; background: #0d0b20; }
+      body { overflow: hidden; }
+      #game { position: fixed; inset: 0; width: 100vw; height: 100vh; outline: none; background: #171938; }
+      #hud { position: fixed; inset: 0; pointer-events: none; color: #ffe5b2; }
+      .topbar, .bottombar { position: absolute; left: clamp(18px, 4vw, 62px); right: clamp(18px, 4vw, 62px); display: flex; justify-content: space-between; gap: 16px; }
+      .topbar { top: clamp(18px, 4vh, 38px); align-items: start; }
+      .bottombar { bottom: clamp(18px, 4vh, 36px); align-items: end; }
+      .panel { border: 1px solid #ffdb9e4d; background: #171329c9; box-shadow: 0 12px 38px #08061570; backdrop-filter: blur(7px); }
+      .title { padding: 14px 20px 12px; min-width: 275px; }
+      .title strong { display: block; font: 600 21px/1.2 Georgia, serif; letter-spacing: .12em; }
+      .title small { display: block; margin-top: 7px; color: #e9a988; letter-spacing: .18em; font-size: 11px; }
+      .stats { min-width: 210px; padding: 13px 17px; text-align: right; font-size: 14px; line-height: 1.8; }
+      .stats b { color: #ffe0a1; font-weight: 600; }
+      .hint { padding: 12px 18px; color: #f5d7a6; font-size: 14px; line-height: 1.75; }
+      .hint kbd { display: inline-block; min-width: 28px; padding: 1px 7px; margin: 0 2px; border: 1px solid #ffd99180; border-radius: 5px; background: #392b4e; color: #fff0c4; text-align: center; }
+      .objective { max-width: 360px; padding: 12px 17px; font-size: 13px; line-height: 1.6; color: #f1b88f; text-align: right; }
+      #toast { position: fixed; left: 50%; top: 18%; transform: translate(-50%, -12px); opacity: 0; padding: 13px 20px; border: 1px solid #ffdb9e80; background: #211632e8; color: #ffe6af; box-shadow: 0 14px 38px #090716aa; transition: opacity .2s, transform .2s; pointer-events: none; }
+      #toast.show { opacity: 1; transform: translate(-50%, 0); }
+      #reset { position: fixed; right: 18px; bottom: 18px; pointer-events: auto; border: 1px solid #ffd99955; border-radius: 6px; padding: 7px 11px; background: #171329aa; color: #f8d9a3; cursor: pointer; }
+      #reset:hover { background: #3a2a4c; }
+      @media (max-width: 640px) {
+        .stats { min-width: 160px; font-size: 12px; }
+        .title { min-width: 210px; padding: 11px 14px; }
+        .title strong { font-size: 17px; }
+        .hint { font-size: 12px; padding: 9px 12px; }
+        .objective { display: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game" tabindex="0" aria-label="琥珀林 2D 横版场景"></canvas>
+    <div id="hud">
+      <div class="topbar">
+        <div class="panel title"><strong>琥珀林 · 星穹入口</strong><small>FOREST OF AMBER / SLICE 01</small></div>
+        <div class="panel stats"><div>星光 <b id="stars">0 / 5</b></div><div id="terminal">打印终端 · 等待靠近</div></div>
+      </div>
+      <div class="bottombar">
+        <div class="panel hint"><kbd>A</kbd><kbd>D</kbd> 移动　<kbd>W</kbd><kbd>↑</kbd><kbd>Space</kbd> 跳跃　<kbd>E</kbd> 互动</div>
+        <div class="panel objective" id="objective">穿过断桥，收集沿途星光，前往右侧的小型 3D 打印终端。</div>
+      </div>
+    </div>
+    <div id="toast"></div>
+    <button id="reset" type="button">重新开始</button>
+    <script>
+      (() => {
+        const canvas = document.querySelector('#game')
+        const ctx = canvas.getContext('2d')
+        const starsEl = document.querySelector('#stars')
+        const terminalEl = document.querySelector('#terminal')
+        const objectiveEl = document.querySelector('#objective')
+        const toastEl = document.querySelector('#toast')
+        const VIEW_W = 1600, VIEW_H = 900, WORLD_W = 3200
+        const platforms = [
+          { x: 0, y: 760, w: 930, h: 140 }, { x: 1275, y: 760, w: 1925, h: 140 },
+          { x: 410, y: 615, w: 270, h: 24, oneWay: true }, { x: 760, y: 535, w: 250, h: 24, oneWay: true },
+          { x: 1025, y: 640, w: 230, h: 24, oneWay: true }, { x: 1370, y: 585, w: 260, h: 24, oneWay: true },
+          { x: 1745, y: 500, w: 245, h: 24, oneWay: true }, { x: 2080, y: 625, w: 270, h: 24, oneWay: true },
+          { x: 2460, y: 545, w: 220, h: 24, oneWay: true },
+        ]
+        const blockers = [
+          { id: 'amber-root', x: 865, y: 694, w: 58, h: 66 },
+          { id: 'paper-sentinel', x: 2185, y: 686, w: 44, h: 74 },
+        ]
+        const stars = [
+          { id: 'star-01', x: 350, y: 680 }, { id: 'star-02', x: 570, y: 555 },
+          { id: 'star-03', x: 895, y: 462 }, { id: 'star-04', x: 1520, y: 510 }, { id: 'star-05', x: 2530, y: 474 },
+        ]
+        const keys = new Set()
+        const player = { x: 160, y: 686, w: 44, h: 74, vx: 0, vy: 0, facing: 1, grounded: true }
+        let collected = new Set(), terminalActive = false, gateOpen = false, jumpQueued = false, interactQueued = false
+        let cameraX = 0, time = 0, last = performance.now(), toastTimer = 0, view = { scale: 1, ox: 0, oy: 0, dpr: 1 }
+        const clamp = (n, min, max) => Math.max(min, Math.min(max, n))
+        const say = (message) => { toastEl.textContent = message; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200) }
+        const resize = () => {
+          view.dpr = Math.min(devicePixelRatio || 1, 2)
+          canvas.width = Math.round(innerWidth * view.dpr); canvas.height = Math.round(innerHeight * view.dpr)
+          view.scale = Math.min(innerWidth / VIEW_W, innerHeight / VIEW_H)
+          view.ox = (innerWidth - VIEW_W * view.scale) / 2; view.oy = (innerHeight - VIEW_H * view.scale) / 2
+        }
+        addEventListener('resize', resize); resize()
+        const reset = () => { player.x = 160; player.y = 686; player.vx = player.vy = 0; player.facing = 1; player.grounded = true; collected = new Set(); terminalActive = gateOpen = false; say('已回到琥珀林入口') }
+        document.querySelector('#reset').addEventListener('click', reset)
+        addEventListener('keydown', (event) => {
+          if (!['KeyA','KeyD','ArrowLeft','ArrowRight','KeyW','ArrowUp','Space','KeyE'].includes(event.code)) return
+          event.preventDefault(); keys.add(event.code)
+          if (!event.repeat && ['KeyW','ArrowUp','Space'].includes(event.code)) jumpQueued = true
+          if (!event.repeat && event.code === 'KeyE') interactQueued = true
+        })
+        addEventListener('keyup', (event) => { keys.delete(event.code) })
+        addEventListener('blur', () => { keys.clear(); jumpQueued = interactQueued = false })
+        const poly = (fill, points) => { ctx.beginPath(); ctx.moveTo(points[0], points[1]); for (let i = 2; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]); ctx.closePath(); ctx.fillStyle = fill; ctx.fill() }
+        const stroke = (color, width, points) => { ctx.beginPath(); ctx.moveTo(points[0], points[1]); for (let i = 2; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1]); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke() }
+        const star = (x, y, r, alpha = 1) => { ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4); ctx.shadowColor = `rgba(255, 222, 138, ${alpha})`; ctx.shadowBlur = 20; poly(`rgba(255,232,164,${alpha})`, [0,-r,r*.36,-r*.36,r,0,r*.36,r*.36,0,r,-r*.36,r*.36,-r,0,-r*.36,-r*.36]); ctx.restore() }
+        const pine = (x, y, scale, color) => { ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale); ctx.fillStyle = color; ctx.fillRect(-4, -75, 8, 75); for (let i = 0; i < 5; i++) poly(color, [0,-140+i*18,-34+i*4,-88+i*18,34-i*4,-88+i*18]); ctx.restore() }
+        function background() {
+          const sky = ctx.createLinearGradient(0, 0, 0, VIEW_H); sky.addColorStop(0, '#171938'); sky.addColorStop(.38, '#4d3a68'); sky.addColorStop(.72, '#ba6c78'); sky.addColorStop(1, '#f0ae7f'); ctx.fillStyle = sky; ctx.fillRect(0,0,VIEW_W,VIEW_H)
+          const glow = ctx.createRadialGradient(1040,275,40,1040,275,350); glow.addColorStop(0,'#ffeeb5aa'); glow.addColorStop(.45,'#ffcc9c46'); glow.addColorStop(1,'#ffb78900'); ctx.fillStyle = glow; ctx.fillRect(500,0,1100,650)
+          ctx.fillStyle = '#fff0ba'; ctx.beginPath(); ctx.arc(1040,275,76,0,Math.PI*2); ctx.fill()
+          let seed = 108; const random = () => ((seed = (Math.imul(seed,1664525)+1013904223) >>> 0) / 4294967296)
+          for (let i=0; i<130; i++) { let x=(random()*2700-cameraX*.08)%VIEW_W; const y=70+random()*380; ctx.fillStyle=`rgba(255,242,189,${.22+random()*.55})`; ctx.beginPath(); ctx.arc(x<0?x+VIEW_W:x,y,1+random()*1.8,0,Math.PI*2); ctx.fill() }
+          for (const ridge of [{ y:520, amp:104, color:'#3b3158', factor:.12 },{ y:588, amp:90, color:'#382947', factor:.22 },{ y:650, amp:72, color:'#30223c', factor:.36 }]) { const points=[0,VIEW_H]; for(let x=-50;x<=VIEW_W+50;x+=28) { const wx=x+cameraX*ridge.factor; points.push(x,ridge.y-ridge.amp*(.45+.55*Math.sin(wx*.004+ridge.factor*9))) } points.push(VIEW_W,VIEW_H); poly(ridge.color,points) }
+          for (let i=-1; i<10; i++) pine(i*190-((cameraX*.26)%190),690,.8+(i%3)*.1,'#29233f')
+          ctx.fillStyle='#f5b67f22'; ctx.fillRect(0,535,VIEW_W,120); ctx.globalAlpha=.16; for(let i=0;i<5;i++){const y=575+i*28+Math.sin(time*.15+i)*5; stroke('#ffd2a0',2,[0,y,400,y-12,820,y+8,1600,y-6])} ctx.globalAlpha=1
+        }
+        function terrain() {
+          for (const p of platforms) { const x=p.x-cameraX; if(x>VIEW_W||x+p.w<0) continue; if(p.h>40){const g=ctx.createLinearGradient(0,p.y,0,VIEW_H);g.addColorStop(0,'#211b32');g.addColorStop(1,'#100e22');ctx.fillStyle=g;ctx.fillRect(x,p.y,p.w,p.h);stroke('#e37c69',3,[x,p.y,x+p.w,p.y]);stroke('#ffbd7c77',1,[x,p.y+9,x+p.w,p.y+9]);for(let blade=x+20;blade<x+p.w;blade+=43){const sway=Math.sin(blade*.08+time)*5;stroke('#563950',2,[blade,p.y+5,blade-4+sway,p.y-15]);stroke('#75465a',1,[blade+4,p.y+4,blade+8+sway,p.y-8])}} else {ctx.fillStyle=p.oneWay?'#493452':'#30233e';ctx.fillRect(x,p.y,p.w,p.h);ctx.fillStyle='#d68070';ctx.fillRect(x,p.y,p.w,5);ctx.fillStyle='#ffd091aa';ctx.fillRect(x+12,p.y+4,p.w-24,2);for(let knot=x+23;knot<x+p.w-15;knot+=46){ctx.fillStyle='#7d4d61';ctx.fillRect(knot,p.y+10,14,5)}} }
+          const gap=930-cameraX; if(gap<VIEW_W&&gap+345>0){ctx.fillStyle='#100d20';ctx.fillRect(gap,760,345,140);for(let i=0;i<10;i++)stroke('#4f3154',3,[gap+22+i*33,780,gap+22+i*33+Math.sin(i)*9,875])}
+        }
+        function gate() {
+          const x=3000-cameraX; if(x<-180||x>VIEW_W+180)return; ctx.save();ctx.translate(x,760);ctx.fillStyle='#151127';ctx.fillRect(-9,-205,18,205);ctx.fillRect(161,-205,18,205);ctx.fillStyle='#502d4d';ctx.fillRect(-29,-220,210,20);ctx.strokeStyle='#e08a6d';ctx.lineWidth=4;ctx.strokeRect(-29,-220,210,20);ctx.strokeStyle=gateOpen?'#ffde9d':'#723f60';ctx.lineWidth=8;ctx.beginPath();ctx.arc(80,-128,81,Math.PI,0);ctx.stroke();for(let i=0;i<7;i++){const y=-190+i*24+(gateOpen?Math.sin(time*1.4+i)*4:0);stroke(gateOpen?'#f6c27c88':'#482b50',3,[-10,y,170,y])}ctx.restore()
+        }
+        function drawBlocker(b) { const x=b.x-cameraX; if(x+b.w<0||x>VIEW_W)return;ctx.save();ctx.translate(x+b.w/2,b.y+b.h);if(b.id==='amber-root'){ctx.fillStyle='#3a2045';ctx.fillRect(-b.w/2,-b.h,b.w,b.h);for(let i=0;i<5;i++)stroke('#a95f68',7,[0,0,-31+i*15+Math.sin(time*.4+i)*5,-48-i*7]);star(0,-78,9,.8)}else{ctx.fillStyle='#241a36';ctx.beginPath();ctx.ellipse(0,-39,27,41,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e19b7d';ctx.beginPath();ctx.arc(0,-85,21,0,Math.PI*2);ctx.fill();ctx.fillStyle='#3d2a54';ctx.fillRect(-31,-64,62,11);ctx.fillStyle='#ffd28e';ctx.fillRect(-11,-87,6,4);ctx.fillRect(5,-87,6,4)}ctx.restore() }
+        function drawTerminal() { const x=2860-cameraX;if(x<-150||x>VIEW_W+150)return;ctx.save();ctx.translate(x,760);ctx.fillStyle='#17142d';ctx.fillRect(-57,-75,114,75);ctx.fillStyle='#5a3b5a';ctx.fillRect(-48,-67,96,51);ctx.fillStyle=terminalActive?'#ffdf98':'#9a6780';ctx.fillRect(-31,-50,62,24);ctx.strokeStyle='#f8bc86';ctx.lineWidth=3;ctx.strokeRect(-31,-50,62,24);ctx.fillStyle='#291d3b';ctx.fillRect(-13,-81,26,10);ctx.fillStyle=terminalActive?'#ffd99b':'#d66e74';ctx.beginPath();ctx.arc(0,-86,6+Math.sin(time*3)*1.5,0,Math.PI*2);ctx.fill();ctx.fillStyle='#f1af79';ctx.fillRect(-46,-10,92,8);ctx.restore() }
+        function drawPlayer() { const x=player.x-cameraX+22,y=player.y+player.h;ctx.save();ctx.translate(x,y);ctx.scale(player.facing,1);ctx.translate(0,player.grounded?Math.sin(time*7)*1.5:0);ctx.fillStyle='#0b0a1c66';ctx.beginPath();ctx.ellipse(0,4,31,8,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#f6c39a';ctx.beginPath();ctx.arc(0,-60,17,0,Math.PI*2);ctx.fill();ctx.fillStyle='#3c274f';ctx.beginPath();ctx.arc(-3,-65,20,Math.PI,Math.PI*1.86);ctx.lineTo(18,-40);ctx.lineTo(7,-48);ctx.lineTo(-16,-43);ctx.closePath();ctx.fill();poly('#6653a0',[-22,-42,22,-42,28,1,0,13,-28,1]);poly('#efb07d',[-6,-37,4,-37,7,6,-10,6]);stroke('#ffdfa6',4,[19,-31,35,-12]);stroke('#e9a373',3,[-18,0,-25,16]);stroke('#e9a373',3,[13,3,19,17]);ctx.fillStyle='#ffdf95';ctx.shadowColor='#ffd790';ctx.shadowBlur=14;ctx.beginPath();ctx.arc(38,-15,5,0,Math.PI*2);ctx.fill();ctx.restore() }
+        function draw() {
+          ctx.setTransform(view.dpr*view.scale,0,0,view.dpr*view.scale,view.ox*view.dpr,view.oy*view.dpr); ctx.clearRect(0,0,VIEW_W,VIEW_H); background(); terrain(); gate(); blockers.forEach(drawBlocker); stars.forEach(s=>{if(!collected.has(s.id))star(s.x-cameraX,s.y+Math.sin(time*2.4+s.x)*5,14,.82+Math.sin(time*2+s.x)*.1)}); drawTerminal(); drawPlayer();
+          const vignette=ctx.createRadialGradient(VIEW_W/2,VIEW_H/2,300,VIEW_W/2,VIEW_H/2,900);vignette.addColorStop(0,'#09091b00');vignette.addColorStop(1,'#09091b99');ctx.fillStyle=vignette;ctx.fillRect(0,0,VIEW_W,VIEW_H)
+        }
+        function land(prevBottom,nextBottom) { let result; if(player.vy<0)return; for(const p of platforms){if(player.x+player.w<=p.x||player.x>=p.x+p.w)continue;if(prevBottom<=p.y&&nextBottom>=p.y)result=result===undefined?p.y:Math.min(result,p.y)} return result }
+        function update(dt) {
+          time+=dt; const left=keys.has('KeyA')||keys.has('ArrowLeft'),right=keys.has('KeyD')||keys.has('ArrowRight'),dir=Number(right)-Number(left); player.vx+=(dir*580-player.vx)*Math.min(1,dt*12); if(dir)player.facing=dir>0?1:-1; if(jumpQueued&&player.grounded){player.vy=-710;player.grounded=false} jumpQueued=false
+          if(interactQueued){interactQueued=false; if(Math.abs(player.x+22-2860)<=135){terminalActive=true;gateOpen=true;say('终端已同步，回程门开启');}else say('靠近右侧的打印终端后再按 E')}
+          const prevBottom=player.y+player.h; player.x=clamp(player.x+player.vx*dt,0,WORLD_W-player.w); for(const b of blockers){if(player.y+68<=b.y||player.y>=b.y+b.h)continue;if(player.x+player.w>b.x&&player.x<b.x+b.w){player.x=player.vx>0?b.x-player.w:b.x+b.w;player.vx=0}}
+          player.vy+=1850*dt;const nextBottom=player.y+player.h+player.vy*dt,result=land(prevBottom,nextBottom);player.y+=player.vy*dt;player.grounded=false;if(result!==undefined){player.y=result-player.h;player.vy=0;player.grounded=true} if(player.y>VIEW_H+80){player.x=160;player.y=686;player.vx=player.vy=0;say('落入断桥，已回到安全点')}
+          for(const s of stars){if(collected.has(s.id))continue;if(Math.hypot(player.x+22-s.x,player.y+37-(s.y+Math.sin(time*2.4+s.x)*5))<55){collected.add(s.id);say('获得一枚星光');}}
+          cameraX+=(clamp(player.x-510,0,WORLD_W-VIEW_W)-cameraX)*Math.min(1,dt*6); starsEl.textContent=`${collected.size} / ${stars.length}`; terminalEl.textContent=terminalActive?'打印终端 · 已同步':Math.abs(player.x+22-2860)<135?'打印终端 · 按 E 激活':'打印终端 · 等待靠近'; objectiveEl.textContent=terminalActive?'回到终端附近，观察琥珀回程门的光线变化。':'穿过断桥，收集沿途星光，前往右侧的小型 3D 打印终端。'
+        }
+        function loop(now) { const dt=Math.min((now-last)/1000,.05);last=now;update(dt);draw();requestAnimationFrame(loop) }
+        canvas.focus(); say('欢迎来到琥珀林，向右探索吧'); requestAnimationFrame(loop)
+      })()
+    </script>
+  </body>
+</html>
