@@ -198,10 +198,10 @@
         color: var(--ink-muted);
       }
 
-      /* 3-card showcase grid */
+      /* 2x2 showcase grid */
       .cards {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 20px;
         align-items: stretch;
       }
@@ -523,14 +523,14 @@
           <div class="eyebrow">M1 竖切实机成果 · SHOWCASE HUB</div>
           <h1 id="hub-title">相纸之间 · 可玩实机演示合集</h1>
           <p class="hero-desc">
-            以下三份单页交互包分别验证 <strong>2D 异世界风铃连跳与轻战斗</strong>、<strong>3D 午夜公寓与客厅巨型相片桌</strong>，以及
-            <strong>18.1 cm Q 版希尔薇娅 Web 绑骨试装</strong>。全部为自包含离线 HTML，既可通过 <code>npm run dev</code> 访问
+            以下四份单页交互包分别验证 <strong>2D 异世界风铃连跳与轻战斗</strong>、<strong>3D 午夜公寓与客厅巨型相片桌</strong>、
+            <strong>18.1 cm Q 版希尔薇娅 Web 绑骨试装</strong>，以及 <strong>3D 拍空调入画 → 2D 四季快切与《汐》跳台联调原型</strong>。全部为自包含离线 HTML，既可通过 <code>npm run dev</code> 访问
             <code>/demos/</code>，也可直接双击本地文件打开。
           </p>
         </div>
         <div class="hero-meta" aria-label="阶段指标">
           <div class="meta-cell">
-            <strong>3 份单页包</strong>
+            <strong>4 份单页包</strong>
             <span>零外链离线直开</span>
           </div>
           <div class="meta-cell">
@@ -774,6 +774,86 @@
             <div class="card-footer">
               <span class="file-note">./sylvia-q-preview.html</span>
               <a class="btn-enter" href="./sylvia-q-preview.html">直接进入演示 →</a>
+            </div>
+          </div>
+        </article>
+
+        <!-- Card 4: Four-Season AC Polaroid Cross-Dim Demo (v1) -->
+        <article class="card" data-demo="season-ac">
+          <div class="card-media">
+            <img
+              id="hero-season-ac"
+              src="./thumbs/season-ac-3d.jpg"
+              alt="3D 巨型相片桌 Q 版希尔薇娅与空调遥控器、拍立得及实时 2D 相片"
+              width="640"
+              height="360"
+            />
+            <div class="media-badges">
+              <span class="tag"><i class="tag-dot" style="background: #f59bb5"></i>3D ↔ 2D 跨维联调</span>
+              <span class="size-badge">7.91 MiB · 离线包</span>
+            </div>
+          </div>
+          <div class="strip" role="group" aria-label="四季回廊空调跨维演示画面切换">
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="true"
+              aria-label="3D 桌面开场"
+              data-target="hero-season-ac"
+              data-src="./thumbs/season-ac-3d.jpg"
+              data-alt="3D 巨型相片桌 Q 版希尔薇娅与空调遥控器、拍立得及实时 2D 相片"
+            >
+              <img src="./thumbs/season-ac-3d.jpg" alt="" loading="lazy" />
+            </button>
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="false"
+              aria-label="空调拍入 2D"
+              data-target="hero-season-ac"
+              data-src="./thumbs/season-ac-polaroid.jpg"
+              data-alt="拍立得将 3D 空调拍成相纸飞入桌上的 2D 实时相片"
+            >
+              <img src="./thumbs/season-ac-polaroid.jpg" alt="" loading="lazy" />
+            </button>
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="false"
+              aria-label="春·花风弹跳"
+              data-target="hero-season-ac"
+              data-src="./thumbs/season-ac-spring.jpg"
+              data-alt="2D 春季花苞弹跳台与樱风上升气流"
+            >
+              <img src="./thumbs/season-ac-spring.jpg" alt="" loading="lazy" />
+            </button>
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="false"
+              aria-label="夏·破冰热铃"
+              data-target="hero-season-ac"
+              data-src="./thumbs/season-ac-summer.jpg"
+              data-alt="2D 夏季冰障融化与炎夏热风铃借力起跳"
+            >
+              <img src="./thumbs/season-ac-summer.jpg" alt="" loading="lazy" />
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="card-kicker">04 / 3D 客厅 + Q 版手办 + 2D 四季《汐》联调（v1）</div>
+            <h2>四季回廊 · 空调跨维演示</h2>
+            <p class="card-summary">
+              复用白潮客厅相片桌与 18.1 cm 绑骨 Q 版希尔薇娅：在 3D 获取空调并用拍立得拍入 2D 相片，解锁 2D 空中瞬切春夏秋冬与 4 段《汐》风铃连跳关卡。
+            </p>
+            <ul class="controls-list">
+              <li><kbd>WASD / E</kbd><span>3D 桌面上拿空调 → 拍立得拍入 2D → 钻画</span></li>
+              <li><kbd>1 2 3 4</kbd><span>2D 即时切换 春 / 夏 / 秋 / 冬（<kbd>R / K / 右键</kbd> 循环）</span></li>
+              <li><kbd>J / ↓+J</kbd><span>挥斩 / 下劈风铃与冰封留影守卫刷新跳冲</span></li>
+              <li><kbd>Q / E</kbd><span>快捷切维 / 终点小型打印机回 3D（实时同步当前季节）</span></li>
+            </ul>
+            <div class="card-footer">
+              <span class="file-note">./season-ac-demo.html</span>
+              <a class="btn-enter" href="./season-ac-demo.html">直接进入演示 →</a>
             </div>
           </div>
         </article>

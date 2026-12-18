@@ -13,12 +13,12 @@
   <a href="https://github.com/users/azwosile/projects/2/views/3">开发看板</a>
 </p>
 
-> **当前阶段** · [M1 双世界竖切实机推进中](https://github.com/azwosile/Isekai/milestone/2) · 3 份可玩实机演示与 Web 级 Q 版希尔薇娅模型（3.89 MiB GLB）已落地 · 5 人 70 小时多 AI Agent 协作<br>
+> **当前阶段** · [M1 双世界竖切实机推进中](https://github.com/azwosile/Isekai/milestone/2) · 4 份可玩实机演示（含 3D 拍空调入画 ↔ 2D 四季联调）与 Web 级 Q 版希尔薇娅模型（3.89 MiB GLB）已落地 · 5 人 70 小时多 AI Agent 协作<br>
 > **技术路线** · Three.js + Canvas 2D · Vite + TypeScript · [多引擎评估](docs/05-HTML5技术架构与多引擎评估.md) · [选型讨论 #2](https://github.com/azwosile/Isekai/discussions/2) · [实机成果总览](docs/09-实机演示与阶段成果总览.md)
 
 ## 实机成果与可玩演示
 
-当前仓库已集成 **3 份零外链离线实机演示**、**演示总览入口**与 **Web 级 Q 版希尔薇娅 GLB 模型**。本地拉取后只需一步即可浏览全部演示：
+当前仓库已集成 **4 份零外链离线实机演示**、**演示总览入口**与 **Web 级 Q 版希尔薇娅 GLB 模型**。本地拉取后只需一步即可浏览全部演示：
 
 ```sh
 npm ci
@@ -26,7 +26,7 @@ npm run dev
 # 启动后访问 /demos/ 打开实机演示中心，或访问 / 预览双画布主框架
 ```
 
-也可以直接双击以下单页文件离线运行（无需构建或联网）：[`public/demos/index.html`](public/demos/index.html) · [`ginkgo-atrium.html`](public/demos/ginkgo-atrium.html) · [`modern-room-explore.html`](public/demos/modern-room-explore.html) · [`sylvia-q-preview.html`](public/demos/sylvia-q-preview.html) · 详细参数与键位见 [09 · 实机演示与阶段成果总览](docs/09-实机演示与阶段成果总览.md)。
+也可以直接双击以下单页文件离线运行（无需构建或联网）：[`public/demos/index.html`](public/demos/index.html) · [`season-ac-demo.html`](public/demos/season-ac-demo.html) · [`ginkgo-atrium.html`](public/demos/ginkgo-atrium.html) · [`modern-room-explore.html`](public/demos/modern-room-explore.html) · [`sylvia-q-preview.html`](public/demos/sylvia-q-preview.html) · 详细参数与键位见 [09 · 实机演示与阶段成果总览](docs/09-实机演示与阶段成果总览.md)。
 
 <table>
   <tr>
@@ -81,11 +81,37 @@ npm run dev
       <sub>终点小型 3D 打印机切回桌面保留实时 2D 相片，按 E 往返画中</sub>
     </td>
   </tr>
+  <tr>
+    <td width="33%" align="center">
+      <a href="docs/09-实机演示与阶段成果总览.md#24-四季回廊--3d-拍空调入画--2d-四季汐跳台联调v1">
+        <img src="docs/figures/showcase/season-ac-3d.jpg" alt="3D 客厅巨型相片桌 Q 版希尔薇娅、空调遥控器与拍立得" />
+      </a>
+      <br />
+      <strong>四季回廊 · 3D 桌面 Q 版联调</strong><br />
+      <sub>真实白潮客厅相片桌 + 18.1 cm Q 版手办拾取空调遥控器 · <a href="public/demos/season-ac-demo.html">离线包 (7.91 MiB)</a></sub>
+    </td>
+    <td width="33%" align="center">
+      <a href="docs/09-实机演示与阶段成果总览.md#24-四季回廊--3d-拍空调入画--2d-四季汐跳台联调v1">
+        <img src="docs/figures/showcase/season-ac-polaroid.jpg" alt="拍立得将 3D 空调拍成相纸飞入桌上的 2D 实时相片" />
+      </a>
+      <br />
+      <strong>拍立得拍空调入画 · 跨维解锁</strong><br />
+      <sub>取景闪光后空调相纸飞入 2D 实时画片，解锁四季即时切换</sub>
+    </td>
+    <td width="33%" align="center">
+      <a href="docs/09-实机演示与阶段成果总览.md#24-四季回廊--3d-拍空调入画--2d-四季汐跳台联调v1">
+        <img src="docs/figures/showcase/season-ac-spring.jpg" alt="2D 四季回廊春季花风弹跳与《汐》风铃连跳" />
+      </a>
+      <br />
+      <strong>2D 四季快切 × 《汐》风铃跳台</strong><br />
+      <sub>1–4 / R 瞬切春夏秋冬（花苞/融冰/秋风铃/冻河冻守卫）</sub>
+    </td>
+  </tr>
 </table>
 
 | 本地命令 | 用途 |
 | :--- | :--- |
-| `npm run dev` | 启动开发服务器：访问 `/demos/` 体验 3 份实机演示，访问 `/` 预览双画布主框架 |
+| `npm run dev` | 启动开发服务器：访问 `/demos/` 体验 4 份实机演示，访问 `/` 预览双画布主框架 |
 | `npm run check` | 依次执行类型检查（`tsc --noEmit`）、22 项无头测试与生产构建，与 PR CI 一致 |
 | `npm run preview` | 在本地预览 `dist/` 生产包（同步托管 `/demos/` 与 `/assets/models/`） |
 | `npm test` | 运行 `src/` 下跨次元状态机、2D 物理与 3D 桌面锚点回归测试 |
@@ -112,7 +138,7 @@ npm run dev
 
 [完整主线与机关设计](docs/01-游戏总策划案-GDD.md) · [开场跨缝分镜](docs/06-相纸之间-拍立得跨维方案.md) · [故事主题定稿 #5](https://github.com/azwosile/Isekai/discussions/5) · [跨维小谜题 #47](https://github.com/azwosile/Isekai/discussions/47) · [主线接入 #34](https://github.com/azwosile/Isekai/issues/34)
 
-**当前进度**　双画布主框架（[#9](https://github.com/azwosile/Isekai/issues/9)）、跨次元共享状态机（[#10](https://github.com/azwosile/Isekai/issues/10)）、2D 首屏基线（[PR #38](https://github.com/azwosile/Isekai/pull/38)）、故事主题**《试印版人生》**（[#5](https://github.com/azwosile/Isekai/discussions/5)）以及上述 3 份可玩实机演示、`src/world2d/ginkgo-course.ts`、`src/world3d/tabletop-anchors.ts`、轻量化 Q 版模型 `sylvia-q-ep4-web.glb` 均已落地；正式玩法主循环将在 M1/M2 经 [#13](https://github.com/azwosile/Isekai/issues/13)、[#19](https://github.com/azwosile/Isekai/issues/19)、[#34](https://github.com/azwosile/Isekai/issues/34) 串联。**剩余 `TBD` 仅剩 2D 正式素材场景主题与数量（[#31](https://github.com/azwosile/Isekai/discussions/31)），以及从 [#36](https://github.com/azwosile/Isekai/discussions/36) / [#47](https://github.com/azwosile/Isekai/discussions/47) 中终选的 1–2 个 MVP 跨维日用品/纸面谜题**。
+**当前进度**　双画布主框架（[#9](https://github.com/azwosile/Isekai/issues/9)）、跨次元共享状态机（[#10](https://github.com/azwosile/Isekai/issues/10)）、2D 首屏基线（[PR #38](https://github.com/azwosile/Isekai/pull/38)）、故事主题**《试印版人生》**（[#5](https://github.com/azwosile/Isekai/discussions/5)）以及上述 4 份可玩实机演示（含 3D 拍空调入画 ↔ 2D 四季联调）、`src/world2d/ginkgo-course.ts`、`src/world3d/tabletop-anchors.ts`、轻量化 Q 版模型 `sylvia-q-ep4-web.glb` 均已落地；正式玩法主循环将在 M1/M2 经 [#13](https://github.com/azwosile/Isekai/issues/13)、[#19](https://github.com/azwosile/Isekai/issues/19)、[#34](https://github.com/azwosile/Isekai/issues/34) 串联。**剩余 `TBD` 仅剩 2D 正式素材场景主题与数量（[#31](https://github.com/azwosile/Isekai/discussions/31)），以及从 [#36](https://github.com/azwosile/Isekai/discussions/36) / [#47](https://github.com/azwosile/Isekai/discussions/47) 中终选的 1–2 个 MVP 跨维日用品/纸面谜题**。
 
 ## 核心跨次元循环
 
@@ -147,7 +173,7 @@ flowchart LR
 │   │   └── preview.ts                   # 3D 双画布预览适配器
 │   └── ui/                              # 预览层样式与 HUD 预留
 ├── public/
-│   ├── demos/                           # 实机演示中心（index.html）+ 3 份离线单页演示 + 缩略图
+│   ├── demos/                           # 实机演示中心（index.html）+ 4 份离线单页演示 + 缩略图
 │   └── assets/models/                   # Web 级轻量化 Q 版希尔薇娅模型（sylvia-q-ep4-web.glb + 说明）
 ├── experiments/
 │   └── modern-room/                     # 3D 午夜公寓与客厅巨型相片桌模块化 TS/GLSL 源码快照
