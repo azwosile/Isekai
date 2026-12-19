@@ -29,6 +29,18 @@ function runSteps(sim: SeasonSimulation, ticks: number, makeInput: (tick: number
 }
 
 const NO_INPUT: SeasonInput = { axis: 0, down: false, holdJump: false }
+const EXPECTED_ROOM_IDS = ['1-1', '1-2', '2-2', '3-1', '4-1', '5-2', '6-1', '6-2']
+const EXPECTED_ROOM_COUNT = EXPECTED_ROOM_IDS.length
+const EXPECTED_ROOM_META: readonly (readonly [chapter: number, slot: number])[] = [
+  [0, 0],
+  [0, 1],
+  [1, 1],
+  [2, 0],
+  [3, 0],
+  [4, 1],
+  [5, 0],
+  [5, 1],
+]
 
 /** Synthetic pose for mechanic fixture tests only. Room route tests never write sim.player. */
 function pose(sim: SeasonSimulation, x: number, y: number, on: SeasonSimulation['player']['on'] = null): void {
@@ -205,13 +217,10 @@ test('2-2 回旋秋铃 is a forced leftward return even when swung while facing 
   assert.equal(sim.player.face, -1)
 })
 
-test('Room-chain invariants: 12 single-exit rising rooms, minimal surfaces, six leaves, terminal on top', () => {
+test('Room-chain invariants: 8 single-exit rising rooms, minimal surfaces, six leaves, terminal on top', () => {
   const sim = createSeasonSimulation({ acUnlocked: true })
-  assert.equal(sim.rooms.length, 12)
-  assert.deepEqual(
-    sim.rooms.map((room) => room.id),
-    ['1-1', '1-2', '2-1', '2-2', '3-1', '3-2', '4-1', '4-2', '5-1', '5-2', '6-1', '6-2'],
-  )
+  assert.equal(sim.rooms.length, EXPECTED_ROOM_COUNT)
+  assert.deepEqual(sim.rooms.map((room) => room.id), EXPECTED_ROOM_IDS)
   assert.equal(sim.slabs.length, new Set(sim.slabs.map((s) => s.id)).size)
   assert.equal(sim.bells.length, new Set(sim.bells.map((b) => b.id)).size)
   assert.ok(sim.slabs.length <= 45, `room budget: ${sim.slabs.length} slabs must stay at or below 45 (old map had 56)`)
@@ -222,8 +231,7 @@ test('Room-chain invariants: 12 single-exit rising rooms, minimal surfaces, six 
   let upwardExits = 0
   for (const room of sim.rooms) {
     assert.equal(room.index, sim.rooms.indexOf(room))
-    assert.equal(room.chapter, Math.floor(room.index / 2))
-    assert.equal(room.slot, room.index % 2)
+    assert.deepEqual([room.chapter, room.slot], EXPECTED_ROOM_META[room.index])
     assert.equal(room.originX, courseRoomOriginX(room.index))
     assert.equal(room.width, COURSE_ROOM_WIDTH)
     assert.equal(room.entrySlab.kind, 'stone')
@@ -267,7 +275,7 @@ test('Room-chain invariants: 12 single-exit rising rooms, minimal surfaces, six 
       assert.equal(COURSE_TERMINAL.y, room.terminal.y)
     }
   }
-  assert.ok(upwardExits >= 9, `most rooms must exit well above their entry, got ${upwardExits}/11`)
+  assert.equal(upwardExits, sim.rooms.length - 1, `every portal must sit well above its entry, got ${upwardExits}`)
   assert.ok(sim.slabs.every((s) => s.x + s.w <= COURSE_WORLD_END), 'all slabs must lie inside the allocated slots')
   for (let section = 0; section < 6; section++) {
     assert.equal(sim.rooms[roomIndexForSection(section)]!.chapter, section)
@@ -276,7 +284,7 @@ test('Room-chain invariants: 12 single-exit rising rooms, minimal surfaces, six 
 })
 
 test('Portal/terminal gate: a room goal is inert until its required seasons and bells were actually done', () => {
-  for (let index = 0; index < 12; index++) {
+  for (let index = 0; index < EXPECTED_ROOM_COUNT; index++) {
     const sim = createSeasonSimulation({ acUnlocked: true, room: index })
     const room = sim.rooms[index]!
     assert.equal(roomRequirementsMet(sim), false, `${room.id} requirements must reset on room entry`)
@@ -312,8 +320,8 @@ const Ch34Solvers = SOLVERS_CH34 as Record<string, (sim: SeasonSimulation, style
 
 function solveCurrentRoom(sim: SeasonSimulation): SeasonInput {
   const id = sim.rooms[sim.roomIndex]?.id
-  if (id === '1-1' || id === '1-2' || id === '2-1' || id === '2-2') return solveCh12(sim)
-  if (id === '3-1' || id === '3-2' || id === '4-1' || id === '4-2') {
+  if (id === '1-1' || id === '1-2' || id === '2-2') return solveCh12(sim)
+  if (id === '3-1' || id === '4-1') {
     const solver = Ch34Solvers[id]
     assert.ok(solver, `no 3/4 solver for ${id}`)
     return solver(sim, sim.style)
@@ -366,8 +374,8 @@ function driveRoom(sim: SeasonSimulation, maxTicks = 2400): RoomTestOutcome {
 }
 
 for (const style of [0, 1] as const) {
-  for (let index = 0; index < 12; index++) {
-    test(`Single-route room ${index + 1}/12 (style ${style}) — real input solver enters its portal`, () => {
+  for (let index = 0; index < EXPECTED_ROOM_COUNT; index++) {
+    test(`Single-route room ${index + 1}/${EXPECTED_ROOM_COUNT} (style ${style}) — real input solver enters its portal`, () => {
       const sim = createSeasonSimulation({ style, acUnlocked: true, room: index })
       const room = sim.rooms[index]!
       driveRoom(sim)
@@ -386,18 +394,17 @@ for (const style of [0, 1] as const) {
 }
 
 for (const style of [0, 1] as const) {
-  test(`Full 12-room single-route chain (style ${style}) — six leaves, no resets, top printer`, () => {
+  test(`Full 8-room single-route chain (style ${style}) — six leaves, no resets, top printer`, () => {
     const sim = createSeasonSimulation({ style, acUnlocked: true })
-    let totalTicks = 0
-    for (let index = 0; index < 12; index++) {
+    for (let index = 0; index < EXPECTED_ROOM_COUNT; index++) {
       assert.equal(sim.roomIndex, index)
       const room = sim.rooms[index]!
       assert.equal(roomRequirementsMet(sim), false, `requirements must be empty at ${room.id} entry/reset`)
-      totalTicks += driveRoom(sim).ticks
+      driveRoom(sim)
       if (room.terminal) break
     }
-    const last = sim.rooms[11]!
-    assert.equal(sim.roomIndex, 11)
+    const last = sim.rooms[EXPECTED_ROOM_COUNT - 1]!
+    assert.equal(sim.roomIndex, EXPECTED_ROOM_COUNT - 1)
     assert.equal(sim.section, 6)
     assert.equal(sim.nearTerminal, true)
     assert.equal(sim.player.on, last.terminal!.slab)
@@ -409,13 +416,8 @@ for (const style of [0, 1] as const) {
     assert.equal(sim.thornResets, 0)
     assert.equal(sim.icicleResets, 0)
     assert.equal(sim.guardResets, 0)
-    assert.equal(sim.events.filter((event) => event.type === 'roomClear').length, 11)
-    assert.equal(sim.events.filter((event) => event.type === 'roomEnter').length, 11)
-    const oldFullCollectionTicks = style === 0 ? 2676 : 2788
-    assert.ok(
-      totalTicks >= Math.ceil(oldFullCollectionTicks * 1.3),
-      `single-route completion ${totalTicks} ticks must remain at least 1.3x the old full route ${oldFullCollectionTicks} ticks`,
-    )
+    assert.equal(sim.events.filter((event) => event.type === 'roomClear').length, EXPECTED_ROOM_COUNT - 1)
+    assert.equal(sim.events.filter((event) => event.type === 'roomEnter').length, EXPECTED_ROOM_COUNT - 1)
   })
 }
 
@@ -425,8 +427,8 @@ for (const style of [0, 1] as const) {
  * it is the cheap always-on regression guard against someone widening a room into a straight run.
  */
 for (const style of [0, 1] as const) {
-  for (let index = 0; index < 12; index++) {
-    test(`No-switch run-right cheese probe cannot clear room ${index + 1}/12 (style ${style})`, () => {
+  for (let index = 0; index < EXPECTED_ROOM_COUNT; index++) {
+    test(`No-switch run-right cheese probe cannot clear room ${index + 1}/${EXPECTED_ROOM_COUNT} (style ${style})`, () => {
       const sim = createSeasonSimulation({ style, acUnlocked: true, room: index })
       const room = sim.rooms[index]!
       for (let tick = 0; tick < 900; tick++) {

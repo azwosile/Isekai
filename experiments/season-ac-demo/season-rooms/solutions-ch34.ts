@@ -26,7 +26,7 @@ import {
 } from '../season-course.ts'
 import { ROOM_SPECS } from './index.ts'
 
-export const ROOM_IDS = ['3-1', '3-2', '4-1', '4-2']
+export const ROOM_IDS = ['3-1', '4-1']
 
 export function roomIndex(roomId) {
   return ROOM_SPECS.findIndex((r) => r.id === roomId)
@@ -347,8 +347,7 @@ function ch4Solver(roomId, eventBase = null) {
 
 function makeSolver(roomId, eventBase = null) {
   if (roomId === '3-1') return ch31AirSolver(eventBase)
-  if (roomId === '3-2') return ch3Solver(roomId, eventBase)
-  if (roomId === '4-1' || roomId === '4-2') return ch4Solver(roomId, eventBase)
+  if (roomId === '4-1') return ch4Solver(roomId, eventBase)
   throw new Error(`unknown room id ${roomId}`)
 }
 

@@ -57,12 +57,12 @@ try {
   console.log('2D start:', JSON.stringify({ x: start.x, y: start.y, season: start.season, leaves: start.leaves }))
 
   const rooms = await page.evaluate(() => window.seasonDemo.getRooms())
-  assert.equal(rooms.length, 12, 'the single route must consist of twelve rooms')
+  assert.equal(rooms.length, 8, 'after the requested cuts the single route must consist of eight rooms')
   assert.deepEqual(
     rooms.map((room) => room.id),
-    ['1-1', '1-2', '2-1', '2-2', '3-1', '3-2', '4-1', '4-2', '5-1', '5-2', '6-1', '6-2'],
+    ['1-1', '1-2', '2-2', '3-1', '4-1', '5-2', '6-1', '6-2'],
   )
-  assert.equal(rooms.filter((room) => room.portal).length, 11, 'all eleven normal rooms share a portal exit')
+  assert.equal(rooms.filter((room) => room.portal).length, 7, 'all seven normal rooms share a portal exit')
   assert.equal(rooms.at(-1).portal, null, 'the final room keeps its top printer terminal instead of a portal')
   for (const room of rooms.filter((room) => room.portal)) {
     assert.ok(room.portal.r > 0)

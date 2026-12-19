@@ -12,7 +12,7 @@
 // `style` is accepted for signature parity; movement style is read by the engine from sim.style.
 import { findTargetBell } from '../season-course.ts'
 
-export const ROOM_IDS = ['5-1', '5-2', '6-1', '6-2']
+export const ROOM_IDS = ['5-2', '6-1', '6-2']
 
 function input(overrides = {}) {
   return {
@@ -147,7 +147,6 @@ function solve6_2(sim, _style = 0) {
 }
 
 export const SOLVERS = Object.freeze({
-  '5-1': solve5_1,
   '5-2': solve5_2,
   '6-1': solve6_1,
   '6-2': solve6_2,

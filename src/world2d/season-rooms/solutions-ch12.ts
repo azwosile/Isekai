@@ -21,7 +21,7 @@ import { findTargetBell } from '../season-course.ts'
  * lives in a WeakMap keyed by the sim object and is cleared with resetSolve(sim).
  */
 
-export const SOLVABLE_ROOM_IDS = ['1-1', '1-2', '2-1', '2-2']
+export const SOLVABLE_ROOM_IDS = ['1-1', '1-2', '2-2']
 
 function view(sim) {
   const p = sim.player
@@ -152,56 +152,38 @@ function createSolver21() {
   }
 }
 
-/** 2-2 金叶回廊 — summer thermal lift → autumn wind jump → mid-air autumn bell → top-left ledge. */
+/** 2-2 金叶回廊 — summer thermal launch → air-switch Autumn → extended wind ride → far-right bell → top-left portal. */
 function createSolver22() {
   let thermal = false
-  let jumped = false
   let launched = false
   return {
     reset() {
       thermal = false
-      jumped = false
       launched = false
     },
     tick(sim) {
       const { p, x, on } = view(sim)
       const input = { axis: 1, down: false, holdJump: true }
-      if (sim.season === 'summer') {
-        if (on === '夏岸' && x >= 250 && !thermal) {
-          // Ring the thermal bell from the summer bank; it auto-aims at 金台 (x=830).
+      if (!thermal) {
+        if (sim.season === 'summer' && on === '夏岸' && x >= 250) {
+          // Ring 渡夏热铃 from the summer bank.
           input.pressAttack = true
           thermal = true
-          return input
-        }
-        if (on === '金台') {
-          // Landed on 金台; become autumn so the leaf platform below is solid.
-          input.setSeason = 'autumn'
-          return input
         }
         return input
       }
-      // Autumn: walk right off 金台 into the tailwind corridor (no jump: release holdJump
-      // so the wind carries us far right to 回旋秋铃 at x=1220).
       if (launched) {
+        // Returned by the forceDir:-1 autumn bell; ride left into the top-left portal.
         input.axis = -1
         return input
       }
-      if (on === '金台') {
-        if (!jumped && x >= 395) {
-          input.pressJump = true
-          jumped = true
-        }
-        return input
-      }
-      if (jumped) {
-        // Airborne in the wind stream: ring 回旋秋铃 with ← once we are in its ellipse.
-        if (!launched && p.vy > 0 && p.y >= 540 && x >= 1110) {
-          input.pressAttack = true
-          input.axis = -1
-          launched = true
-          return input
-        }
-        if (launched) input.axis = -1
+      // The thermal launch stays in the extended autumn wind. Switch to Autumn in the
+      // air and keep flying right until 回旋秋铃 is reachable; no landing platform needed.
+      if (sim.season !== 'autumn') input.setSeason = 'autumn'
+      if (sim.season === 'autumn' && p.slashCD <= 0 && findTargetBell(sim, -1, false, false, false)) {
+        input.axis = -1
+        input.pressAttack = true
+        launched = true
         return input
       }
       return input
@@ -212,7 +194,6 @@ function createSolver22() {
 const FACTORIES = {
   '1-1': createSolver11,
   '1-2': createSolver12,
-  '2-1': createSolver21,
   '2-2': createSolver22,
 }
 
