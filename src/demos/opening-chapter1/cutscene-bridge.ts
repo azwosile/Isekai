@@ -294,7 +294,7 @@ export async function createCutsceneBridge(
     audio.stop()
     tabletop.group.visible = false
     stage.game.view.render(stage.game.sim, false, { hideActor: true, hideTerminalBadge: true })
-    audio.printing()
+
   }
 
   function renderPrintFrame(printTime: number): void {

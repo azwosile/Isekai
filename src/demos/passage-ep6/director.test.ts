@@ -12,7 +12,7 @@ import {
 for (const style of [0, 1] as const) {
   test('Passage 8-room live demo, default entry season, style ' + style, () => {
     const s = createSeasonSimulation({ style, acUnlocked: true })
-    assert.equal(s.season, 'winter', 'Room 0 (1-1) must start in winter so the frozen stream is solid')
+    assert.equal(s.season, 'autumn', 'Room 0 (1-1) must begin with unfrozen water')
     const ai = new Director()
     const finalRoom = s.rooms[COURSE_ROOM_COUNT - 1]!
     for (let i = 0; i < 9000 && !(s.nearTerminal && s.player.on === finalRoom.terminal?.slab); i++) {
@@ -50,4 +50,21 @@ test('Passage Director stays deterministic when renderer drains sim.events every
   assert.equal(countCollectedLeaves(s), 6)
   assert.equal(totalRespawns, 0)
   assert.equal(s.fallResets + s.waterResets + s.thornResets + s.icicleResets + s.guardResets, 0)
+})
+
+test('Preview drives the real final-room inputs with no prior collectible requirement', async () => {
+  const { enterRoom } = await import('../../world2d/season-course.ts')
+  const sim = createSeasonSimulation({ style: 0, acUnlocked: true })
+  sim.assist = true
+  const ai = new Director()
+  enterRoom(sim,sim.rooms.length-1)
+  for (let i=0; i<600 && !(sim.nearTerminal && sim.player.on); i++) {
+    stepSeasonSimulation(sim, ai.input(sim))
+    sim.events.length=0
+  }
+  assert.equal(sim.nearTerminal,true)
+  assert.equal(sim.season,'autumn')
+  assert.equal(sim.runHits,2)
+  assert.equal(sim.player.on,sim.rooms.at(-1)?.terminal?.slab)
+  assert.equal(countCollectedLeaves(sim),1)
 })

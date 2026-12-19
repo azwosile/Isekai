@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>异世界 · 试印版人生 — 序章至第一关连贯演示</title>
+    <title>试印版人生 · 四季回廊与风的刻度</title>
   </head>
   <body>
     <main id="app" data-phase="title">
@@ -35,25 +35,19 @@
       <section id="titleOverlay" class="title-overlay" aria-label="开始界面">
         <div class="title-scrim" aria-hidden="true"></div>
         <div class="title-panel">
-          <p class="title-eyebrow">序章 · 02:17 · 午夜公寓 → 第一关 · 四季回廊</p>
-          <h1 class="title-main">异世界 · 试印版人生</h1>
-          <p class="title-sub">ISEKAI · TRIAL PRINT LIFE</p>
-          <p class="title-desc">
-            从月光卧室醒来，穿过白潮公寓走到客厅相片桌西侧工作垫，举起拍立得自拍跨入《四季回廊》，抵达打印终端返回客厅。
-          </p>
-          <div class="title-cta-row">
-            <button id="startBtn" class="primary-btn" type="button">开始游戏</button>
-            <span class="key-pill">Enter / Space</span>
+          <p class="imprint"><i></i> ISEKAI <b>✦</b> 02:17</p>
+          <h1 class="title-main">试印版人生</h1>
+          <p class="subtitle">四季回廊<span>·</span>风的刻度</p>
+          <div class="play-choices">
+            <button id="startBtn" type="button"><span>开始第一关</span><small>ENTER</small></button>
+            <button id="previewBtn" type="button"><span>直达衔接</span><small>6-2　终台</small></button>
+            <button id="prologueBtn" type="button"><span>从序章开始</span><small>午夜公寓</small></button>
           </div>
           <div class="title-secondary-row">
             <button id="titleQualityBtn" class="ghost-btn" type="button">画质：高</button>
             <button id="titleAudioBtn" class="ghost-btn" type="button">声音：开</button>
             <button id="titleHelpBtn" class="ghost-btn" type="button">操作提示</button>
-            <a id="titleBackDemos" class="ghost-btn" href="./demos/index.html">返回演示中心</a>
           </div>
-        </div>
-        <div class="title-corner-note">
-          <span>3D 等身白潮公寓 · 实时渲染</span>
         </div>
       </section>
 
@@ -140,9 +134,9 @@
           </div>
 
           <div class="level-actions">
-            <button id="autoDemoBtn" class="util-btn" type="button">自动演示：关</button>
+            <button id="autoDemoBtn" title="从当前房间入口演示，按移动键可接手" class="util-btn" type="button">自动演示：关</button>
             <button id="restartLevelBtn" class="util-btn" type="button">重开第一关</button>
-            <button id="returnStartBtn" class="util-btn" type="button">返回开头</button>
+            <button id="returnStartBtn" class="util-btn" type="button">返回标题</button>
           </div>
         </div>
 
@@ -154,30 +148,37 @@
 
         <button id="terminalPrompt" class="interact-prompt" type="button" hidden>
           <span class="prompt-key">E</span>
-          <span class="prompt-text">启动蓝光打印返回客厅</span>
+          <span class="prompt-text">启动试印</span>
         </button>
       </section>
 
-      <!-- Phase 7 & 8: 3D Print Return Banner & Chapter 1 Complete Card -->
-      <div id="printBanner" class="print-banner" hidden>
-        <span class="phase-tag">蓝光云图打印 · 返回白潮客厅</span>
-      </div>
-
-      <section id="completeOverlay" class="complete-overlay" hidden aria-label="第一章通关结算">
-        <div class="complete-card">
-          <p class="title-eyebrow">第一章通关 · 试印完成</p>
-          <h2>已打印返回白潮客厅</h2>
-          <p id="completeStats" class="complete-stats">房间 0 / 8 · 金叶 0 / 6 · 风铃 0</p>
-          <div class="complete-actions">
-            <button id="replayAllBtn" class="primary-btn" type="button">从头重玩</button>
-            <button id="replayLevelBtn" class="ghost-btn" type="button">重玩第一关</button>
-          </div>
-          <div class="complete-links">
-            <a id="linkLevel2" class="ghost-btn" href="./level2.html">前往第二关</a>
-            <a id="linkPrism" class="ghost-btn" href="./prism-combat.html">棱瓣回廊 · 花灵战</a>
-            <a id="linkDemos" class="ghost-btn" href="./demos/index.html">返回演示中心</a>
-          </div>
+      <section id="printBanner" class="printing" aria-live="polite" hidden>
+        <div id="fault">
+          <span class="fault-code"><b>!</b> ERR_404</span>
+          <div><strong>1:1 立体深度层丢失</strong><span>切换至 Q 版试印模式</span></div>
         </div>
+        <div id="quip" class="aside"><b>希尔薇娅</b><span>……这下真把自己打印成手办了。</span></div>
+      </section>
+      <section id="completeOverlay" class="wind-title" hidden aria-label="第二章　风的刻度">
+        <div class="wind-copy">
+          <svg class="dial" viewBox="0 0 340 340" aria-hidden="true">
+            <circle cx="170" cy="170" r="160" stroke-dasharray="1 7.38" stroke-width="6"/>
+            <circle cx="170" cy="170" r="152"/><circle cx="170" cy="170" r="167" stroke-dasharray="130 17 16 94"/>
+            <path d="M170 2l4 13-4 14-4-14zM170 338l4-13-4-14-4 14z" fill="currentColor"/>
+          </svg>
+          <p><i></i>CHAPTER 02<i></i></p>
+          <h2>风的刻度</h2>
+          <svg class="wind-sign" viewBox="0 0 230 40" aria-hidden="true">
+            <path d="M1 21Q38 16 69 21C119 30 142 14 127 8C121 5 115 10 119 14M31 26C89 38 146 16 183 20L225 23M57 15C80 14 101 23 111 8M140 29Q154 34 182 28" />
+            <path fill="currentColor" d="M114 23l2 5 5 2-5 2-2 7-2-7-6-2 6-2z"/>
+          </svg>
+        </div>
+        <nav aria-label="章节选择">
+          <button id="continueBtn" type="button">进入第二关　↵</button>
+          <button id="againBtn" type="button">重看衔接</button>
+          <button id="replayLevelBtn" type="button">重玩第一关</button>
+          <button id="replayAllBtn" type="button">返回标题</button>
+        </nav>
       </section>
 
       <!-- Help Modal -->
@@ -203,7 +204,9 @@
                 <li><b>跨缝阶段</b>：按住 <b>D</b> 让希尔薇娅跨过金色接缝</li>
                 <li><b>A / D</b> 移动，<b>Space / W</b> 单跳，<b>Shift</b> 空中冲刺</li>
                 <li><b>J</b> 挥斩击铃借力，<b>1–4 / R</b> 切换春夏秋冬</li>
-                <li><b>B</b> 回到本房入口，顶部终点打印机按 <b>E</b> 蓝光打印返回客厅</li>
+                <li><b>B</b> 回到本房入口，<b>E</b> 在终台启动试印</li>
+                <li><b>自动演示</b> 从当前房间入口开始，按移动键接手</li>
+                <li><b>直达衔接</b> 自动跑完最后一间，按 <b>E</b> 试印，标题出现后按 <b>Enter</b> 进入第二关</li>
               </ul>
             </div>
           </div>

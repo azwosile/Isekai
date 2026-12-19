@@ -311,6 +311,25 @@ test('Portal/terminal gate: a room goal is inert until its required seasons and 
   }
 })
 
+test('Chapter 1 starts in Autumn: Winter must be switched to before crossing stream / thorns', () => {
+  for (const [index, hazard] of [[0, 'water'], [1, 'thorns']] as const) {
+    const sim = createSeasonSimulation({ acUnlocked: true, room: index })
+    const room = sim.rooms[index]!
+    assert.equal(room.entrySeason, 'autumn', `${room.id} must not start in Winter`)
+    assert.deepEqual(room.requiredSeasons, ['winter', 'spring'], `${room.id}: Winter then Spring are both required`)
+    assert.equal(sim.season, 'autumn')
+    for (let tick = 0; tick < 240; tick++) {
+      stepSeasonSimulation(sim, { axis: 1, down: false, holdJump: false }, COURSE_STEP)
+      if (sim.events.some((event) => event.type === 'respawn')) break
+    }
+    assert.equal(sim.roomIndex, index, `${room.id}: walking on without switching Winter must not reach the portal`)
+    assert.ok(
+      sim.events.some((event) => event.type === 'respawn' && event.reason === hazard),
+      `${room.id}: Autumn without switching Winter must fail to the ${hazard} hazard`,
+    )
+  }
+})
+
 type RoomTestOutcome = {
   ticks: number
   nextRoomIndex: number

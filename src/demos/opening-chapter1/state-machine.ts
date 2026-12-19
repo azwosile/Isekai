@@ -62,7 +62,7 @@ export const WAKEUP_SWAP_TIME = 1.98
 
 export const APPROACH_DURATION = 0.65
 export const PASSAGE_ARRIVAL_TIME = 14.8
-export const PRINT_COMPLETE_TIME = 3.21
+export const PRINT_COMPLETE_TIME = 8.24
 
 /** Verified walkable bedroom carpet spawn point directly beside the right edge of the double bed. */
 export const BEDROOM_RUG_SPAWN: PlayerPoseXZ = {

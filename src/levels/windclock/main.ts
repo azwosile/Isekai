@@ -1,3 +1,4 @@
+import type { ChapterFrame } from '../../demos/opening-chapter1/next-chapter.ts'
 import { createStage } from '../../bridge/runtime.ts'
 import { createMainStore, triggerMiniPrinterReturn, type MainWorld } from '../../bridge/integration.ts'
 import type { DimensionState, PlayerSnapshot } from '../../shared/state/types.ts'
@@ -19,6 +20,7 @@ declare global {
   }
 }
 
+const chapterLink = (window.frameElement as ChapterFrame | null)?.chapterLink
 const resolveAsset = (url: string) => window.__windAsset?.(url) ?? url
 const store = createMainStore()
 const progress = new WindProgress(store)
@@ -82,6 +84,9 @@ const stage = createStage<MainWorld, DimensionState<MainWorld>>({
   if (key === 'world_2d') return canvas2
   const c = document.createElement('canvas')
   c.tabIndex = 0
+  // The runtime focuses a newly activated surface. During preloading, the
+  // chapter title still owns Enter and the other controls in the parent.
+  c.inert = !!chapterLink && !started
   c.setAttribute('aria-label', '白潮客厅 · 希尔薇娅与相片桌')
   host.append(c)
   canvas3 = c
@@ -220,7 +225,7 @@ function openPage(kind: 'help' | 'pause' | 'ending' | 'restart') {
     : kind === 'help' ? '第二关 · 风的刻度' : '已暂停　 /　风的刻度'
   el('#resume').textContent = end ? '等身漫游' : confirm ? '取消' : '继续'
   el('#restart').textContent = confirm ? '确定重开' : '重新试玩'
-  el('#original').hidden = Boolean(window.__windAsset) || confirm
+  el('#original').hidden = (!chapterLink && Boolean(window.__windAsset)) || confirm
   settings()
   if (!menu.open) menu.showModal()
   menu.scrollTop = 0
@@ -478,36 +483,69 @@ function read() {
   }
 }
 
-const chapter1Handoff = readChapter1Handoff()
+const chapter1Handoff = chapterLink?.payload ?? readChapter1Handoff()
+
+if (chapterLink) {
+  const home = el<HTMLAnchorElement>('#original')
+  home.textContent = '返回标题'
+  home.removeAttribute('href')
+  home.tabIndex = 0
+  home.setAttribute('role', 'button')
+  home.addEventListener('click', () => {
+    const info = world.getRuntimeInfo()
+    chapterLink.exit({ muted: sound.muted, quality: info.gpu.quality, palette: info.paletteIdx })
+  }, { signal })
+  home.addEventListener('keydown', e => {
+    if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); home.click() }
+  }, { signal })
+}
 
 async function boot() {
   progress.begin()
   if (chapter1Handoff) {
     progress.setWind(chapter1Handoff.lastSeason)
-    clearChapter1Handoff()
+    if (!chapterLink) clearChapter1Handoff()
   }
   await stage.activate('reality_3d')
   await Promise.all([world.ready, tower.ready])
   if (signal.aborted) return
+  if (chapterLink) {
+    const settings = chapterLink.preferences()
+    const info = world.getRuntimeInfo()
+    for (let i = (settings.quality - info.gpu.quality + 3) % 3; i > 0; i--) world.cycleQuality()
+    for (let i = (settings.palette - info.paletteIdx + 4) % 4; i > 0; i--) world.cyclePalette()
+  }
   fit()
   tower.photo(0.016, false)
   world.mark2DDirty()
-  started = true
   stage.update({ dt: 0, pointer })
+  if (chapterLink) chapterLink.ready(play, dispose)
+  else play()
+}
+
+function play() {
+  if (signal.aborted || started) return
+  if (chapterLink && chapterLink.preferences().muted !== sound.muted) mute()
+  started = true
+  canvas3.inert = false
+  canvas3.focus({ preventScroll: true })
+  fit()
   refreshHUD()
   el('#play').hidden = false
   el('#load').hidden = true
   if (chapter1Handoff) {
     hud.showItemPickup(
       'handoff_remote',
-      `房间 ${chapter1Handoff.clearedRooms}/${chapter1Handoff.roomCount} · 金叶 ${chapter1Handoff.leaves}/6 · 风铃 ${chapter1Handoff.chimes}`,
+      chapterLink?.preview
+        ? '终台试印成功。按 2 切换夏风，铺平纸桥。'
+        : `四季回廊 ${chapter1Handoff.clearedRooms}/${chapter1Handoff.roomCount}　金叶 ${chapter1Handoff.leaves}/6　风铃 ${chapter1Handoff.chimes}`,
     )
   }
   run()
 }
 
 const ready = boot()
-const qaMode = new URLSearchParams(location.search).has('qa')
+const qaMode = chapterLink?.qa ?? new URLSearchParams(location.search).has('qa')
 async function qaPrepareBoss() {
   if (!qaMode) return
   progress.mount()
@@ -525,10 +563,13 @@ async function qaPrepareBoss() {
 }
 window.__windclock = qaMode ? { read, ready, qaPrepareBoss, qaShowItem: (id: Parameters<HUD['showItemPickup']>[0]) => hud.showItemPickup(id), handoff: chapter1Handoff } : { read, ready }
 ready.catch(error => {
+  if (chapterLink) { chapterLink.failed(error); return }
   console.error(error)
   el('#load span').textContent = '未能展开相纸。请使用支持 WebGL 2 的浏览器并开启图形加速。' + String(error)
 })
-if (import.meta.hot) import.meta.hot.dispose(() => {
+function dispose() {
+  if (signal.aborted) return
+  started = false
   hud.hideItemPickup()
   lifetime.abort()
   cancelAnimationFrame(raf)
@@ -536,4 +577,5 @@ if (import.meta.hot) import.meta.hot.dispose(() => {
   stage.dispose()
   tower.dispose()
   sound.dispose()
-})
+}
+if (import.meta.hot) import.meta.hot.dispose(dispose)

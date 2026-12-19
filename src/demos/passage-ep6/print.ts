@@ -50,7 +50,11 @@ export async function miniPrinter(
   const base = contact(studio.scene, pp.x, pp.y + 0.0007, pp.z, 0.14, 0.095, 0.59)
   studio.scene.add(body, fx.group)
   studio.skip.push(body, fx.group, base)
-  function update(t: number) {
+  const head = body.getObjectByName('Head')
+  const animatedHead = head?.quaternion.clone()
+  const turn = mix.clipAction(animations.find((a) => a.name === 'Q_Turn_L')!).play()
+  turn.paused = true
+  function update(t: number, chapterOutro = false) {
     const p = clamp((t - 0.47) / 2.66)
     const result = fx.apply(p, t, pp, yaw)
     body.visible = result.sylviaVisible
@@ -59,12 +63,25 @@ export async function miniPrinter(
     base.material.opacity = 0.55 * S(0.14, 0.51, p)
     idle.time = t % idle.getClip().duration
     const dur = hello.getClip().duration
-    const greet = (t - 3.1) % 4.32
+    const greet = chapterOutro ? t - 3.1 : (t - 3.1) % 4.32
     const amt = S(0, 0.2, greet) * (1 - S(dur - 0.2, dur, greet))
     hello.time = clamp(greet, 0, dur - 0.001)
-    idle.setEffectiveWeight(1 - amt)
-    hello.setEffectiveWeight(amt)
+    const look = chapterOutro ? S(4.38, 5.38, t) : 0
+    const turnAmount = Math.sin(Math.PI * look)
+    turn.time = look * (turn.getClip().duration - 0.001)
+    turn.setEffectiveWeight(turnAmount)
+    idle.setEffectiveWeight((1-amt) * (1-turnAmount))
+    hello.setEffectiveWeight(amt * (1-turnAmount))
+    // Restore the clip pose before adding the gaze, even on a held animation frame.
+    if (head && animatedHead) head.quaternion.copy(animatedHead)
     mix.update(0)
+    if (head && animatedHead) animatedHead.copy(head.quaternion)
+    body.rotation.y = yaw + 1.425 * look
+    if (chapterOutro && head) {
+      const glance = S(3.05, 3.46, t) * (1 - S(3.66, 4.24, t))
+      head.rotateX(0.24 * glance - 0.205 * S(4.46, 5.2, t))
+      head.rotateY(0.25 * glance + 0.24 * Math.sin(Math.PI * S(4.15, 5, t)))
+    }
   }
   update(0)
   return { body, update, anchor: pp, fx, shared }

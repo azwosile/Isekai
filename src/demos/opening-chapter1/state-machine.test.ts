@@ -267,11 +267,13 @@ test('clampCameraRay stops camera rays before apartment walls', () => {
   assert.equal(openDist, 2.0)
 })
 
-test('Level 1 8-room remaster starts 1-1 in winter and final-room terminal teleport stays stable when stepped', () => {
+test('Level 1 8-room remaster starts 1-1 in autumn and final-room terminal teleport stays stable when stepped', () => {
   const sim = createSeasonSimulation({ style: 0, acUnlocked: true })
   assert.equal(sim.rooms.length, COURSE_ROOM_COUNT)
   assert.equal(sim.rooms[0]?.id, '1-1')
-  assert.equal(sim.season, 'winter')
+  assert.equal(sim.season, 'autumn')
+  assert.equal(sim.player.x - sim.rooms[0]!.originX, 40)
+  assert.equal(sim.player.y, 660)
 
   const finalIndex = sim.rooms.length - 1
   assert.equal(enterRoom(sim, finalIndex), true)
@@ -297,4 +299,18 @@ test('Level 1 8-room remaster starts 1-1 in winter and final-room terminal telep
   assert.equal(sim.nearTerminal, true)
   assert.equal(sim.roomIndex, finalIndex)
   assert.equal(sim.section, 6)
+})
+
+test('Trial print stays on the desk through the reaction and ends only at the Windclock title', () => {
+  const level = jumpToPhase(createInitialOpeningState(), 'level1')
+  const printing = beginPrintReturn(level)
+  assert.equal(beginPrintReturn(printing), printing)
+  const reaction = advancePrintReturn(printing, 4.85)
+  assert.equal(reaction.phase,'print-return')
+  const pan = advancePrintReturn(reaction, 2.7)
+  assert.equal(pan.phase,'print-return')
+  const title = advancePrintReturn(pan, 1)
+  assert.equal(title.phase,'complete')
+  assert.equal(advancePrintReturn(title, 60),title)
+  assert.equal(beginPrintReturn(title),title)
 })

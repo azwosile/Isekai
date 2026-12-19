@@ -25,7 +25,7 @@ export async function course(
     const s = createSeasonSimulation({ acUnlocked: true, initialSeason: season, room: roomIndex })
     view.snapSeason(season)
     view.snapCamera(s)
-    view.render(s, false, { hideActor: true, hideTerminalBadge: true })
+    view.render(s, false, { hideActor: true, hideHints: true, hideTerminalBadge: true })
     const plate = document.createElement('canvas')
     plate.width = 768
     plate.height = 432
@@ -41,7 +41,7 @@ export async function course(
     view.resetEffects()
     view.snapSeason(sim.season)
     view.snapCamera(sim)
-    view.render(sim, false, { hideActor: true, hideTerminalBadge: true })
+    view.render(sim, false, { hideActor: true, hideHints: true, hideTerminalBadge: true })
   }
   reset()
   function preview(clock: number, actor = false) {
@@ -49,6 +49,7 @@ export async function course(
     view.render(sim, false, { hideActor: !actor, hideTerminalBadge: true })
   }
   function retry() {
+    pilot = new Director()
     respawnAtCheckpoint(sim, 'manual')
     view.snapSeason(sim.season)
     view.snapCamera(sim)

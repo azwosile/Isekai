@@ -122,6 +122,41 @@ export class AudioDirector {
     for (const [i, n] of [587, 740, 880, 1175].entries()) this.note(n, 0.88, 0.052, 0.065 * i)
   }
 
+  // Band-limited noise: one dry paper rip, then the softer draft over the desk.
+  air(duration: number, low: number, high: number, volume: number, offset = 0) {
+    const c = this.ctx
+    if (!c || !this.bus || this.muted) return
+    const buffer = c.createBuffer(1, Math.ceil(c.sampleRate * duration), c.sampleRate)
+    const wave = buffer.getChannelData(0)
+    for (let n=0; n<wave.length; n++) {
+      const u = n / wave.length
+      wave[n] = (Math.random()*2-1) * Math.sin(Math.PI*u) *
+        (duration < 1 ? 0.55 + 0.45*Math.sin(137*u+13*Math.sin(5*u)) : 0.8 + 0.2*Math.sin(12*u))
+    }
+    const source = c.createBufferSource(), filter = c.createBiquadFilter(), gain = c.createGain()
+    source.buffer = buffer
+    filter.type = 'bandpass'
+    filter.Q.value = 0.85
+    const at = c.currentTime + offset
+    filter.frequency.setValueAtTime(low,at)
+    filter.frequency.exponentialRampToValueAtTime(high,at + duration)
+    gain.gain.value = volume
+    source.connect(filter).connect(gain).connect(this.bus)
+    source.start(at)
+  }
+  fracture() {
+    this.note(1047, 1.45, 0.058)
+    this.note(263, 1.25, 0.05, 0.09, 95, 'triangle')
+    this.air(0.34, 3800, 720, 0.135, 0.066)
+    this.air(0.36, 1100, 5200, 0.14, 0.75)
+    this.note(157, 0.54, 0.064, 0.82, 69, 'triangle')
+    this.note(880, 0.68, 0.042, 1.35)
+  }
+  wind() {
+    this.air(3.18, 380, 1450, 0.18)
+    this.air(0.51, 2100, 970, 0.067, 0.21)
+    for (const [i,n] of [523,784,1047,1175].entries()) this.note(n, 1.74, 0.035, 0.42 + i * .32)
+  }
   printing() {
     this.note(131, 2.72, 0.068, 0.27, 1175)
     this.note(198, 2.65, 0.034, 0.35, 1500, 'triangle')

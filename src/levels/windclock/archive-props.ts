@@ -14,7 +14,7 @@ const SHELF_NODE = new T.Vector3(shelf.x, shelf.y + 0.16, shelf.z)
 
 // Same finish indices and shader as the merged apartment. Static cabinet,
 // tracks, book-stack watch pedestal, lift bracket and frame batch once.
-function furniture(paint: T.Material) {
+export function furniture(paint: T.Material) {
   const b = new Builder()
   const round = (finish: number, x: number, y: number, z: number, w: number, h: number, d: number, tone = 0) =>
     b.add(new RoundedBoxGeometry(w, h, d, 1, Math.min(0.012, h / 3)), finish, x, y, z, tone)
@@ -157,7 +157,7 @@ function art(w: number, h: number) {
   return { ctx, texture, mat }
 }
 
-function blueprint() {
+export function blueprint() {
   const { ctx: c, mat } = art(384, 512)
   const fill = c.createLinearGradient(0, 0, 320, 512)
   fill.addColorStop(0, '#1575aa')

@@ -1,4 +1,5 @@
 import './opening.css'
+import { createNextChapter } from './next-chapter.ts'
 import * as T from 'three'
 import { common as roomSunCommon } from '../../../experiments/modern-room/roomSun.ts'
 import { SoundKit } from '../../shared/audio/sound-kit.ts'
@@ -46,7 +47,7 @@ import {
   type WakeupBeat,
 } from './state-machine.ts'
 import { createWakeupPoseController, type SleepClearanceEntry } from './wakeup-pose.ts'
-import { buildLevel2HandoffUrl, saveChapter1Handoff } from '../../shared/chapter-handoff.ts'
+import { createFirstPrint, RIFT_TIME } from './first-print.ts'
 import { createRoamController } from './roam-controller.ts'
 import { createGuideVfx } from './guide-vfx.ts'
 import { createCutsceneBridge } from './cutscene-bridge.ts'
@@ -147,7 +148,7 @@ async function main(): Promise<void> {
 
   const printBanner = byId('printBanner')
   const completeOverlay = byId('completeOverlay')
-  const completeStats = byId('completeStats')
+
   const helpModal = byId('helpModal')
 
   const paletteBtn = byId<HTMLButtonElement>('paletteBtn')
@@ -206,6 +207,18 @@ async function main(): Promise<void> {
   })
   const { stage, audio } = bridge
   const { studio, renderer } = stage
+  const firstPrint = await createFirstPrint(bridge)
+  let riftTime = -1
+  let requested = false
+  let preview = false
+  function releaseTerminal() {
+    nextChapter.clear()
+    riftTime = -1
+    requested = false
+    preview = false
+    delete app.dataset.rift
+    firstPrint.reset()
+  }
 
   // 2. Load EP6 full-size Sylvia (`sylvia-full-high.glb`) sharing WhiteTide room lighting for Title / Wake-up / Roam
   setProgress(76, '正在唤醒等身希尔薇娅…')
@@ -335,6 +348,41 @@ async function main(): Promise<void> {
     levelToastTimer = 2.0
   }
 
+  const nextChapter = createNextChapter(
+    () => ({ muted, palette: paletteIndex, quality }),
+    () => { audio.stop(); clearInputs() },
+    settings => {
+      resetAllToTitle()
+      applyMuted(settings.muted)
+      applyQuality(settings.quality as 0 | 1 | 2)
+      applyPalette(settings.palette)
+      lastRaf = 0
+      requestAnimationFrame(animate)
+    },
+  )
+
+  function prepareNextChapter() {
+    const stats = bridge.getLevel1Stats()
+    nextChapter.prepare({
+      version: 1,
+      fromChapter: 'chapter1',
+      completedAt: Date.now(),
+      clearedRooms: preview ? 1 : stats.roomCount,
+      roomCount: stats.roomCount,
+      leaves: stats.leaves,
+      chimes: stats.chimes,
+      lastSeason: stats.season,
+      carryRemote: true,
+    }, preview)
+  }
+
+  function continueGame() {
+    if (state.phase !== 'complete' || nextChapter.active) return
+    if (!nextChapter.prepared) prepareNextChapter()
+    nextChapter.enter()
+  }
+  byId('continueBtn').addEventListener('click', continueGame)
+
   function syncPhaseUI(): void {
     const p = state.phase
     app.dataset.phase = p
@@ -357,36 +405,12 @@ async function main(): Promise<void> {
     levelHud.hidden = p !== 'level1'
     printBanner.hidden = p !== 'print-return'
     completeOverlay.hidden = p !== 'complete'
+    if (p === 'complete' && !nextChapter.prepared) prepareNextChapter()
 
     if (p === 'roam') {
       updateRoamHud()
     } else if (p === 'level1') {
       updateLevel1Hud()
-    } else if (p === 'complete') {
-      const stats = bridge.getLevel1Stats()
-      const clearedRooms = stats.nearTerminal
-        ? stats.roomCount
-        : Math.min(stats.roomCount, stats.roomIndex + 1)
-      completeStats.textContent = `房间 ${clearedRooms} / ${stats.roomCount} · 金叶 ${stats.leaves} / 6 · 风铃 ${stats.chimes}`
-      const handoff = {
-        version: 1 as const,
-        fromChapter: 'chapter1' as const,
-        completedAt: Date.now(),
-        clearedRooms,
-        roomCount: stats.roomCount,
-        leaves: stats.leaves,
-        chimes: stats.chimes,
-        lastSeason: stats.season,
-        carryRemote: true as const,
-      }
-      saveChapter1Handoff(handoff)
-      const link2 = document.getElementById('linkLevel2') as HTMLAnchorElement | null
-      if (link2) {
-        const baseHref = link2.dataset.baseHref ?? link2.getAttribute('href') ?? './level2.html'
-        link2.dataset.baseHref = baseHref
-        link2.href = buildLevel2HandoffUrl(baseHref, handoff)
-        link2.textContent = '携四季遥控器前往第二关 · 风的刻度 →'
-      }
     }
 
     resizeSurfaces()
@@ -454,19 +478,21 @@ async function main(): Promise<void> {
     seasonButtons.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.season === stats.season)
     })
+    autoDemoBtn.hidden = preview
     autoDemoBtn.textContent = autoDemo ? '自动演示：开' : '自动演示：关'
 
     let guideHtml = stats.roomHint
     if (!autoDemo && stats.roomIndex === 0 && stats.playerX - COURSE_ROOM_ORIGIN_X < 320) {
-      guideHtml = '<b>A / D</b> 移动 · <b>Space</b> 单跳 · <b>Shift</b> 空冲 · <b>J</b> 挥斩 · <b>1–4 / R</b> 换季'
+      guideHtml = '<b>A / D</b> 移动　<b>4</b> 冻住溪流　<b>1</b> 切春踩花苞　<b>J</b> 击铃　<b>Space</b> 跳跃　<b>Shift</b> 空冲'
     }
+    if (preview) guideHtml = '四时协奏顶　·　最后一记秋铃'
     if (stats.nearTerminal) {
       guideHtml = '已抵达顶部小型 3D 打印机 — 按 <b>E</b> 启动蓝光打印返回客厅'
     }
     if (levelGuide.innerHTML !== guideHtml) {
       levelGuide.innerHTML = guideHtml
     }
-    terminalPrompt.hidden = !stats.nearTerminal
+    terminalPrompt.hidden = !stats.nearTerminal || riftTime < RIFT_TIME || requested
   }
 
   function enterRoamPhase(resetPos: boolean): void {
@@ -513,7 +539,20 @@ async function main(): Promise<void> {
     bridge.renderCutsceneFrame(PASSAGE_ARRIVAL_TIME)
   }
 
+  function playCourse(lastRoom = false) {
+    if (!muted) audio.enable()
+    autoDemo = false
+    enterLevel1Phase(true)
+    if (lastRoom) {
+      preview = true
+      bridge.enterLevel1Room(stage.game.sim.rooms.length - 1)
+      updateLevel1Hud()
+    }
+  }
+
   function enterLevel1Phase(fresh = false): void {
+    releaseTerminal()
+    blackoutCurtain.style.opacity = '0'
     wakeupPose.restore()
     ep6Actor.root.visible = false
     audio.stop()
@@ -533,10 +572,11 @@ async function main(): Promise<void> {
     guideVfx.update(clock, false, false, 0, 0, false)
     autoDemo = false
     clearInputs()
-    bridge.preparePrintReturn()
+    delete app.dataset.rift
+    firstPrint.begin()
     state = jumpToPhase(state, 'print-return', startTime)
     syncPhaseUI()
-    bridge.renderPrintFrame(startTime)
+    firstPrint.frame(startTime)
   }
 
   function triggerStartGame(): void {
@@ -569,11 +609,13 @@ async function main(): Promise<void> {
   function triggerLevel1TerminalPrint(): void {
     if (state.phase !== 'level1') return
     if (!stage.game.sim.nearTerminal) return
+    if (riftTime < RIFT_TIME) { requested = true; return }
     state = beginPrintReturn(state)
     enterPrintReturnPhase(0)
   }
 
   function resetAllToTitle(): void {
+    releaseTerminal()
     debugSleepCamOverride = null
     wakeupSwappedToStanding = false
     wakeupBlackSfxPlayed = false
@@ -664,10 +706,10 @@ async function main(): Promise<void> {
         return
       case 'complete':
         bridge.teleportLevel1ToTerminal()
-        enterPrintReturnPhase(3.4)
-        state = jumpToPhase(state, 'complete', 3.4)
+        enterPrintReturnPhase(8.4)
+        state = jumpToPhase(state, 'complete', 8.4)
         syncPhaseUI()
-        bridge.renderPrintFrame(3.4)
+        firstPrint.frame(8.4)
         return
     }
   }
@@ -924,17 +966,34 @@ async function main(): Promise<void> {
           levelToastTimer -= dt
           if (levelToastTimer <= 0) levelToast.hidden = true
         }
-        if (dt > 0 && !muted) audio.music(levelClock)
-        bridge.stepLevel1(dt, sampleLevel1Input, autoDemo, handleLevel1Event)
-        updateLevel1Hud()
-        if (autoDemo && stage.game.sim.nearTerminal && stage.game.sim.player.on) {
-          triggerLevel1TerminalPrint()
+        if (riftTime < 0) {
+          if (dt > 0 && !muted) audio.music(levelClock)
+          bridge.stepLevel1(dt, sampleLevel1Input, autoDemo || preview, handleLevel1Event)
+          const sim = stage.game.sim
+          if (sim.nearTerminal && sim.player.on) {
+            riftTime = 0
+            app.dataset.rift = 'true'
+            clearInputs()
+            sim.player.vx = 0
+            sim.player.face = -1
+            levelToast.hidden = true
+            audio.fracture()
+          } else if (!sim.nearTerminal) requested = false
         }
+        if (riftTime >= 0) {
+          riftTime += dt
+          firstPrint.hold(riftTime,dt)
+          if (riftTime >= RIFT_TIME && (requested || (autoDemo && riftTime > 1.98))) {
+            triggerLevel1TerminalPrint()
+            break
+          }
+        }
+        updateLevel1Hud()
         break
       }
       case 'print-return': {
         state = advancePrintReturn(state, dt)
-        bridge.renderPrintFrame(state.printTime)
+        firstPrint.frame(state.printTime)
         if (state.phase === 'complete') {
           if (!muted) audio.passage()
           syncPhaseUI()
@@ -943,16 +1002,17 @@ async function main(): Promise<void> {
       }
       case 'complete': {
         state = { ...state, printTime: state.printTime + dt, phaseTime: state.phaseTime + dt }
-        bridge.renderPrintFrame(state.printTime)
+        firstPrint.frame(state.printTime)
         break
       }
     }
   }
 
   function animate(now: number): void {
+    if (nextChapter.active) return
     const dt = lastRaf ? Math.min(0.05, Math.max(0, (now - lastRaf) * 0.001)) : 0
     // Cap idle framerate slightly on static complete overlay while keeping Title & gameplay buttery 60fps
-    if (state.phase === 'complete' && now - lastStepAt < 30) {
+    if (state.phase === 'complete' && now - lastStepAt < 40) {
       requestAnimationFrame(animate)
       return
     }
@@ -964,6 +1024,7 @@ async function main(): Promise<void> {
 
   // --- Input & UI bindings ---
   window.addEventListener('keydown', (e) => {
+    if (nextChapter.active) return
     if (e.ctrlKey || e.metaKey || e.altKey || e.code === 'Tab') return
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
       e.preventDefault()
@@ -995,7 +1056,9 @@ async function main(): Promise<void> {
 
     if (state.phase === 'title') {
       if (e.code === 'Enter' || e.code === 'Space') {
-        triggerStartGame()
+        e.preventDefault()
+        if (e.target instanceof HTMLButtonElement && titleOverlay.contains(e.target)) e.target.click()
+        else playCourse()
       }
       return
     }
@@ -1036,7 +1099,21 @@ async function main(): Promise<void> {
       return
     }
 
+    if (state.phase === 'complete') {
+      if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault()
+        if (e.target instanceof HTMLButtonElement && completeOverlay.contains(e.target)) e.target.click()
+        else continueGame()
+      } else if (e.code === 'Escape') resetAllToTitle()
+      else if (e.code === 'KeyR') playCourse(true)
+      return
+    }
     if (state.phase === 'level1') {
+      if (e.code === 'Escape' && (preview || riftTime >= 0)) { resetAllToTitle(); return }
+      if (riftTime >= 0 || preview) {
+        if (e.code === 'KeyE') triggerLevel1TerminalPrint()
+        return
+      }
       if (e.code === 'KeyB') {
         bridge.retryLevel1Checkpoint()
         return
@@ -1097,7 +1174,10 @@ async function main(): Promise<void> {
   )
 
   // Button listeners
-  byId('startBtn').addEventListener('click', () => triggerStartGame())
+  byId('startBtn').addEventListener('click', () => playCourse())
+  byId('previewBtn').addEventListener('click', () => playCourse(true))
+  byId('againBtn').addEventListener('click', () => playCourse(true))
+  byId('prologueBtn').addEventListener('click', () => triggerStartGame())
   byId('skipWakeupBtn').addEventListener('click', () => {
     if (state.phase !== 'wakeup') return
     state = skipWakeup(state)
@@ -1116,31 +1196,25 @@ async function main(): Promise<void> {
   seasonButtons.forEach((btn, idx) => {
     btn.addEventListener('click', () => {
       btn.blur()
-      if (state.phase === 'level1') {
+      if (state.phase === 'level1' && !preview && riftTime < 0) {
         autoDemo = false
         queuedKeys.add(`Digit${idx + 1}`)
       }
     })
   })
   autoDemoBtn.addEventListener('click', () => {
+    if (state.phase !== 'level1' || preview || riftTime >= 0) return
+    autoDemoBtn.blur()
     autoDemo = !autoDemo
+    clearInputs()
+    if (autoDemo) bridge.retryLevel1Checkpoint()
     updateLevel1Hud()
   })
-  byId('restartLevelBtn').addEventListener('click', () => enterLevel1Phase(true))
+  byId('restartLevelBtn').addEventListener('click', () => playCourse())
   byId('returnStartBtn').addEventListener('click', () => resetAllToTitle())
   terminalPrompt.addEventListener('click', () => triggerLevel1TerminalPrint())
   byId('replayAllBtn').addEventListener('click', () => resetAllToTitle())
-  byId('replayLevelBtn').addEventListener('click', () => enterLevel1Phase(true))
-  const linkLevel2El = document.getElementById('linkLevel2') as HTMLAnchorElement | null
-  if (linkLevel2El) {
-    linkLevel2El.addEventListener('click', (e) => {
-      e.preventDefault()
-      const targetHref = linkLevel2El.href
-      document.body.style.transition = 'opacity 0.42s ease'
-      document.body.style.opacity = '0'
-      window.setTimeout(() => { location.href = targetHref }, 400)
-    })
-  }
+  byId('replayLevelBtn').addEventListener('click', () => playCourse())
 
   const cycleQuality = () => applyQuality(((quality + 2) % 3) as 0 | 1 | 2)
   qualityBtn.addEventListener('click', cycleQuality)

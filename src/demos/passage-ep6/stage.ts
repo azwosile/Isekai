@@ -309,14 +309,27 @@ export async function initStage(
     }
     overlays(ctx, t, cam, unit.cards[0]!.sheet, origin, scale, x, travel)
   }
-  function print(t: number) {
+  function print(t: number, chapterOutro = false) {
     ctx.clearRect(0, 0, film.width, film.height)
     hide()
+    // Direct starts skip the selfie sequence that usually exposes the first print.
+    if (chapterOutro && lastLens < 0) portraitLayers(flatten)
     unit.pose(18, 0)
     unit.camera.visible = true
     for (const p of prints) p.update(18, 222, 0, 0, 1, true)
     live.needsUpdate = true
-    mini.update(t)
+    mini.update(t, chapterOutro)
+    if (chapterOutro) {
+      // The two loose Polaroids pivot on their far edges, independently of the print underfoot.
+      for (const [i, delay] of [[2, 0], [3, 0.32]] as const) {
+        const card = unit.cards[i]!
+        const u = Math.max(0, t - 4.18 - delay)
+        const pitch = S(0, 0.42, u) * (0.23 + 0.13 * sin(9*u)) * Math.exp(-0.92*u)
+        card.sheet.rotation.x -= pitch
+        card.sheet.position.y += 0.068 * sin(pitch)
+        card.ao.material.opacity *= 1 - pitch * 1.9
+      }
+    }
     const k = S(0, 1.74, t)
     const center = local(mini.anchor)
     const target = center.clone().add(v(-0.062 * S(2.59, 4.21, t), 0.091 * k, 0))
@@ -327,6 +340,24 @@ export async function initStage(
     const angle = -0.45 + 0.305 * S(1.71, 5.56, t) + 0.061 * sin(t * 0.69)
     const eye = target.clone().add(v(r * sin(a) * sin(angle), r * cos(a), r * sin(a) * cos(angle)))
     const up = v(0, 0, -1).lerp(top, k).normalize()
+    if (chapterOutro) {
+      // Ease through a quarter orbit in studio coordinates. The last reverse shot
+      // keeps the figurine and the high north-wall print on the same sightline.
+      const arc = S(4.12, 7.05, t)
+      const pitch = lerp(endTilt, 0.178, arc)
+      const dist = lerp(r, 0.655, arc)
+      const az = lerp(angle, -1.69, arc)
+      target.x = center.x + lerp(target.x - center.x, -0.02, arc)
+      target.y = center.y + lerp(0.091*k, 0.169, arc)
+      target.z = center.z + 0.138*arc
+      if (arc > 0) {
+        eye.copy(center).add(v(
+          (target.x - center.x) * (1 - arc) + dist * cos(pitch) * sin(az),
+          lerp(0.091, 0, arc) + dist * sin(pitch),
+          dist * cos(pitch) * cos(az),
+        ))
+      }
+    }
     faceCamera(cam, eye, target, up)
     studio.draw(cam, 19 + t)
   }

@@ -45,6 +45,7 @@ export interface Assets2D {
 
 export interface Render2DOptions {
   readonly hideActor?: boolean
+  readonly hideHints?: boolean
   readonly hideTerminalBadge?: boolean
   /** Optional local course additions. Called in world space, beneath the actor. */
   readonly drawCourse?: (ctx: CanvasRenderingContext2D) => void
@@ -705,7 +706,9 @@ export class SeasonRenderer2D {
     this.ctx.globalAlpha = baseAlpha
   }
 
+  private hideHints = false
   private drawDiegeticBadge(x: number, y: number, key: string, text: string, bg: string, active = false): void {
+    if (this.hideHints) return
     const ctx = this.ctx
     ctx.save()
     ctx.font = '600 15px "Microsoft YaHei","PingFang SC",sans-serif'
@@ -2082,7 +2085,7 @@ export class SeasonRenderer2D {
       cx,
       cy,
       '门',
-      ready ? '传送门 · 进入下一间' : '传送门未启 · 完成本房必考',
+      ready ? '传送门 · 进入下一间' : '传送门未启 · 完成切季与击铃',
       ready ? 'rgba(22, 112, 108, 0.95)' : 'rgba(52, 67, 90, 0.92)',
       ready,
     )
@@ -2137,6 +2140,7 @@ export class SeasonRenderer2D {
     const activeRoom = this.roomOf(sim)
     const room = activeRoom ? this.lockRoomCamera(sim) : null
     const ctx = this.ctx
+    this.hideHints = !!options?.hideHints
     const hideActor = options?.hideActor ?? false
     const hideTerminalBadge = options?.hideTerminalBadge ?? false
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0)
@@ -2168,7 +2172,7 @@ export class SeasonRenderer2D {
 
     if (!hideActor) {
       const p = sim.player
-      this.drawTargetCues(sim, down)
+      if (!this.hideHints) this.drawTargetCues(sim, down)
 
       const floor = sim.slabs
         .filter((s) => isSlabSolid(s, sim.season) && groundedAt(p.x, s) && s.y + s.sinkOffset >= p.y - 2)

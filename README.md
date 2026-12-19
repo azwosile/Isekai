@@ -3,6 +3,9 @@
 <p align="center"><strong>《试印版人生》· 3D 现实房间 ↔ 2D 异世界画片　·　HTML5 跨次元冒险游戏</strong></p>
 
 <p align="center">
+  <a href="public/demos/opening-chapter1.html">两关连玩 · 下载单文件</a> ·
+  <a href="public/demos/opening-chapter1.html">两关连玩 · 下载单文件</a> ·
+  <a href="public/demos/opening-chapter1.html">两关连玩 · 下载单文件</a> ·
   <a href="#主工程一体化实机入口">主工程实机</a> ·
   <a href="docs/09-实机演示与阶段成果总览.md">实机演示</a> ·
   <a href="docs/10-第二关跨次元交互设计.md">第二关设计</a> ·
@@ -20,15 +23,34 @@
 > **当前阶段** · [M1 双世界竖切实机推进中](https://github.com/azwosile/Isekai/milestone/2) · **一体化跨维主工程（`src/main.ts`）已源码直拼落地**（白潮午夜客厅 Q 版 56 骨 9 动作桌 ↔ EP6 等身真实步行/小跑漫游 ↔ 手绘 WebP 2D 四季回廊 ↔ 5 层蓝光云图逐层打印 + 三档双边 GPU 接触 AO、分部位 `aoMask` 与实时性能监控，**61/61 单测通过**）· 另有 **13 份零外链离线单页演示**与 Q 版（`4.29 MB`）/ 等身双档动作 Web GLB（`4.84 / 2.45 MB`）<br>
 > **技术路线** · Three.js + Canvas 2D · Vite + TypeScript · [多引擎评估](docs/05-HTML5技术架构与多引擎评估.md) · [选型讨论 #2](https://github.com/azwosile/Isekai/discussions/2) · [实机成果总览](docs/09-实机演示与阶段成果总览.md) · [离线包下载](https://github.com/azwosile/Isekai/releases)
 
+## 两关连玩
+
+下载 [opening-chapter1.html](public/demos/opening-chapter1.html) 后用支持 WebGL 2 的桌面浏览器打开，所有素材已内嵌。选择「开始第一关」从四季回廊出发，也可以选择「从序章开始」探索公寓，或用「直达衔接」从 6-2 终台开始。
+
+抵达终台后按 **E** 试印。看到《风的刻度》标题后按 **Enter** 或点击「进入第二关」。遥控器和当前季节会随角色回到相片桌。第二关按 **H** 查看操作，按 **Esc** 暂停或返回标题。进度只在本次试玩期间保留。
+
+## 两关连玩
+
+下载 [opening-chapter1.html](public/demos/opening-chapter1.html) 后用支持 WebGL 2 的桌面浏览器打开，所有素材已内嵌。选择「开始第一关」从四季回廊出发，也可以选择「从序章开始」探索公寓，或用「直达衔接」从 6-2 终台开始。
+
+抵达终台后按 **E** 试印。看到《风的刻度》标题后按 **Enter** 或点击「进入第二关」。遥控器和当前季节会随角色回到相片桌。第二关按 **H** 查看操作，按 **Esc** 暂停或返回标题。进度只在本次试玩期间保留。
+
+## 两关连玩
+
+下载 [opening-chapter1.html](public/demos/opening-chapter1.html) 后用支持 WebGL 2 的桌面浏览器打开，所有素材已内嵌。选择「开始第一关」从四季回廊出发，也可以选择「从序章开始」探索公寓，或用「直达衔接」从 6-2 终台开始。
+
+抵达终台后按 **E** 试印。看到《风的刻度》标题后按 **Enter** 或点击「进入第二关」。遥控器和当前季节会随角色回到相片桌。第二关按 **H** 查看操作，按 **Esc** 暂停或返回标题。进度只在本次试玩期间保留。
+
 ## 主工程一体化实机入口
 
-主工程入口 [`index.html`](index.html) / [`src/main.ts`](src/main.ts) 已由早期双画布占位底座升级为**源码级一体化跨维主工程**：在统一 `DimensionStore` 驱动下直拼白潮午夜客厅、18.1 cm Q 版希尔薇娅拍立得自拍入画、同客厅 `T` 键无缝切 EP6 1.72 m 等身漫游、真实手绘 WebP 2D 8 间单解四季回廊（6 章 8 间房）与 5 层蓝光云图逐层打印回桌。正式开场到重制版第一关连贯流程入口为 [`opening.html`](opening.html)（离线包 [`public/demos/opening-chapter1.html`](public/demos/opening-chapter1.html)）。
+主工程入口 [`index.html`](index.html) / [`src/main.ts`](src/main.ts) 已由早期双画布占位底座升级为**源码级一体化跨维主工程**：在统一 `DimensionStore` 驱动下直拼白潮午夜客厅、18.1 cm Q 版希尔薇娅拍立得自拍入画、同客厅 `T` 键无缝切 EP6 1.72 m 等身漫游、真实手绘 WebP 2D 8 间单解四季回廊（6 章 8 间房）与 5 层蓝光云图逐层打印回桌。序章、《四季回廊》、第一次试印和《风的刻度》的连玩入口为 [`opening.html`](opening.html)（离线包 [`public/demos/opening-chapter1.html`](public/demos/opening-chapter1.html)）。
 
 ```sh
 npm ci
 npm run dev
 # 启动后访问 http://localhost:5173/ 启动一体化跨维主工程
-# 访问 http://localhost:5173/opening.html 体验正式开场 → 重制版 8 间房第一关连贯流程
+# 访问 http://localhost:5173/opening.html 体验两关连玩
+# 运行 npm run demo:opening 生成可独立打开的 out/opening-chapter1.html
 # 访问 http://localhost:5173/level2.html 试玩第二关「风的刻度」
 # 访问 http://localhost:5173/selfie-demo.html 观看独立「自拍入画」镜头样片
 # 访问 http://localhost:5173/boss-preview.html 查看暗黑希尔薇娅 Boss 材质与 2D 小人阶段
