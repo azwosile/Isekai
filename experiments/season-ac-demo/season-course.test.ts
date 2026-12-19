@@ -150,9 +150,13 @@ test('Seasonal mechanics: sinking lotus, crumbling leaf, vine chime, bud down-sl
   pose(budSim, bud.x, bud.y - 90)
   budSim.player.vy = 80
   stepSeasonSimulation(budSim, { axis: 0, down: true, holdJump: false, pressAttack: true }, COURSE_STEP)
-  assert.equal(budSim.budSlashBoosts, 1, 'Down-slashing a bloomed spring bud must trigger the strong bounce')
-  assert.ok(budSim.player.vy <= -1350, `Strong bud bounce should be at most -1350 vy, got ${budSim.player.vy}`)
-  assert.ok(budSim.budBounces >= beforeBounces + 1)
+  assert.equal(budSim.budBounces, beforeBounces, 'Down-slash must not bounce off a blossom bud or grant a jump')
+  assert.ok(budSim.player.vy >= 0, 'Down-slash must leave the fall physics intact, not turn it into an upward launch')
+  pose(budSim, bud.x, bud.y - 35)
+  budSim.player.vy = 80
+  stepSeasonSimulation(budSim, NO_INPUT, COURSE_STEP)
+  assert.ok(budSim.budBounces >= beforeBounces + 1, 'Normal contact with a bloomed bud must still bounce')
+  assert.ok(budSim.player.vy <= -1200, 'Normal contact uses the regular spring bounce, not a down-slash boost')
   assert.ok(budSim.aerialCombo >= 1)
 
   const windSim = createSeasonSimulation({ acUnlocked: true })

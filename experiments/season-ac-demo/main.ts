@@ -513,7 +513,6 @@ async function boot(): Promise<void> {
         update2DHud()
       } else if (ev.type === 'budBounce') {
         sfx.bounce()
-        if (ev.boosted) showToast('春绽强弹！刷新空中冲刺', 1.2)
       } else if (ev.type === 'bellHit') {
         sfx.chime(ev.chain)
         update2DHud()
@@ -599,7 +598,6 @@ async function boot(): Promise<void> {
       aerialCombo: sim.aerialCombo,
       bestAerialCombo: sim.bestAerialCombo,
       budBounces: sim.budBounces,
-      budSlashBoosts: sim.budSlashBoosts,
       iceSlideJumps: sim.iceSlideJumps,
       lotusTouches: sim.lotusTouches,
       crumbleTouches: sim.crumbleTouches,

@@ -170,7 +170,6 @@ export interface BlossomBud {
   readonly x: number
   readonly y: number
   readonly bounceVy: number
-  readonly slashBounceVy: number
   readonly updraftLeft: number
   readonly updraftRight: number
   readonly updraftTopY: number
@@ -326,7 +325,7 @@ export type SimEvent =
   | { type: 'jump'; iceBoost: boolean; x: number; y: number }
   | { type: 'dash'; x: number; y: number; dir: number }
   | { type: 'land'; x: number; y: number; speed: number }
-  | { type: 'budBounce'; id: number; boosted: boolean; x: number; y: number }
+  | { type: 'budBounce'; id: number; x: number; y: number }
   | { type: 'bellHit'; id: number; kind: BellKind; x: number; y: number; precise: boolean; chain: number }
   | { type: 'bellBlocked'; id: number; needSeason: SeasonId; x: number; y: number }
   | { type: 'guardShatter'; x: number; y: number }
@@ -374,7 +373,6 @@ export interface SeasonSimulation {
   thornResets: number
   icicleResets: number
   budBounces: number
-  budSlashBoosts: number
   iceSlideJumps: number
   lotusTouches: number
   crumbleTouches: number
@@ -490,7 +488,6 @@ function buildCourseWorld(): {
         x: originX + def.x,
         y: def.y,
         bounceVy: def.bounceVy ?? 1280,
-        slashBounceVy: def.slashBounceVy ?? 1380,
         updraftLeft: originX + (def.updraftLeft ?? def.x - 130),
         updraftRight: originX + (def.updraftRight ?? def.x + 230),
         updraftTopY: def.updraftTopY ?? def.y - 440,
@@ -717,7 +714,6 @@ export function createSeasonSimulation(options?: {
     thornResets: 0,
     icicleResets: 0,
     budBounces: 0,
-    budSlashBoosts: 0,
     iceSlideJumps: 0,
     lotusTouches: 0,
     crumbleTouches: 0,
@@ -816,18 +812,6 @@ export function findTargetBell(
     }
   }
   return nearest
-}
-
-export function findTargetBud(sim: SeasonSimulation): BlossomBud | null {
-  if (sim.season !== 'spring') return null
-  const p = sim.player
-  for (const bud of sim.buds) {
-    if (bud.cooldown > 0) continue
-    const dx = bud.x - p.x
-    const dy = bud.y - 16 - (p.y - 44)
-    if (Math.abs(dx) <= 125 && dy >= -24 && dy <= 165) return bud
-  }
-  return null
 }
 
 export function findTargetGuard(sim: SeasonSimulation, wide = false): SnapshotGuard | null {
@@ -1242,7 +1226,7 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
         sim.budBounces++
         sim.aerialCombo++
         sim.bestAerialCombo = Math.max(sim.bestAerialCombo, sim.aerialCombo)
-        sim.events.push({ type: 'budBounce', id: bud.id, boosted: false, x: bud.x, y: bud.y })
+        sim.events.push({ type: 'budBounce', id: bud.id, x: bud.x, y: bud.y })
       }
     }
   }
@@ -1327,7 +1311,7 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
     }
   }
 
-  // Melee / Down-Slash Resolution: 1) Active Bell -> 2) Bloomed Blossom Bud (↓+J 春绽强弹) -> 3) Frozen Guard
+  // Melee resolution: active bell first, then Frozen Guard. A down-slash never boosts off a blossom bud.
   let hitSomething = false
   if (!p.hit && p.strike > 0.008) {
     const activeBell = findTargetBell(sim, dx, input.down, false, false)
@@ -1382,42 +1366,16 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
         chain: p.chain,
       })
     } else {
-      // Check down-slash on Spring Blossom Bud (「春绽强弹」)
-      const bud = input.down ? findTargetBud(sim) : null
-      if (bud) {
+      const inactiveBell = findTargetBell(sim, dx, input.down, false, true)
+      if (inactiveBell && !isBellActive(inactiveBell, sim.season)) {
         p.hit = true
-        p.on = null
-        p.dash = 0
-        p.grace = 0
-        p.vy = -bud.slashBounceVy
-        p.bounce = 0.82
-        p.boost = Math.max(Math.abs(p.vx), 495)
-        p.airDash = 1
-        p.dashCD = 0
-        p.refresh = 0.42
-        p.usedBell = -1
-        bud.cooldown = 0.24
-        bud.pulse = 1
-        sim.budBounces++
-        sim.budSlashBoosts++
-        sim.runHits++
-        sim.aerialCombo++
-        sim.bestAerialCombo = Math.max(sim.bestAerialCombo, sim.aerialCombo)
-        sim.freeze = 0.032
-        hitSomething = true
-        sim.events.push({ type: 'budBounce', id: bud.id, boosted: true, x: bud.x, y: bud.y })
-      } else {
-        const inactiveBell = findTargetBell(sim, dx, input.down, false, true)
-        if (inactiveBell && !isBellActive(inactiveBell, sim.season)) {
-          p.hit = true
-          sim.events.push({
-            type: 'bellBlocked',
-            id: inactiveBell.id,
-            needSeason: inactiveBell.season,
-            x: inactiveBell.x,
-            y: inactiveBell.y,
-          })
-        }
+        sim.events.push({
+          type: 'bellBlocked',
+          id: inactiveBell.id,
+          needSeason: inactiveBell.season,
+          x: inactiveBell.x,
+          y: inactiveBell.y,
+        })
       }
     }
   }

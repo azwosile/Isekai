@@ -451,7 +451,6 @@ export function createSeasonStageController(
         sfx.season(ev.season)
       } else if (ev.type === 'budBounce') {
         sfx.bounce()
-        if (ev.boosted) store.dispatch({ type: 'isekai:toast', text: '春绽强弹！已刷新空中冲刺' })
       } else if (ev.type === 'bellHit') {
         sfx.chime(ev.chain)
       } else if (ev.type === 'bellBlocked') {

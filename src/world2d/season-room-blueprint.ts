@@ -20,7 +20,6 @@ export interface RoomBudSpec {
   readonly x: number
   readonly y: number
   readonly bounceVy?: number
-  readonly slashBounceVy?: number
   readonly updraftLeft?: number
   readonly updraftRight?: number
   readonly updraftTopY?: number
@@ -133,7 +132,6 @@ export function bud(key: string, x: number, y: number, options: Partial<Omit<Roo
     x,
     y,
     bounceVy: 1280,
-    slashBounceVy: 1380,
     updraftLeft: x - 130,
     updraftRight: x + 230,
     updraftTopY: y - 440,

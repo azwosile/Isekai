@@ -15,7 +15,6 @@ import {
   SEASON_ORDER,
   SWING_DURATION,
   findTargetBell,
-  findTargetBud,
   findTargetGuard,
   groundedAt,
   isBellActive,
@@ -485,9 +484,9 @@ export class SeasonRenderer2D {
         })
         this.spray(ev.x, ev.y - 3, 8, sim.season === 'winter' ? '#ffffff' : '#ffefb5', 0.48)
       } else if (ev.type === 'budBounce') {
-        this.shake = ev.boosted ? 3.2 : 2.3
-        this.flashes.push({ x: ev.x, y: ev.y - 16, size: ev.boosted ? 124 : 96, color: '#ffb8d1', kind: 'petal', duration: 0.4, t: 0 })
-        this.spray(ev.x, ev.y - 16, ev.boosted ? 28 : 20, '#ffd4e5', ev.boosted ? 1.45 : 1.2, 'petal')
+        this.shake = 2.3
+        this.flashes.push({ x: ev.x, y: ev.y - 16, size: 96, color: '#ffb8d1', kind: 'petal', duration: 0.4, t: 0 })
+        this.spray(ev.x, ev.y - 16, 20, '#ffd4e5', 1.2, 'petal')
       } else if (ev.type === 'bellHit') {
         this.shake = ev.precise ? 3.2 : 1.9
         const col = ev.kind === 'thermal' ? '#ffcf6e' : ev.kind === 'vine' ? '#ffb8d4' : ev.kind === 'winter' ? '#c8eeff' : '#a8fff2'
@@ -1917,16 +1916,6 @@ export class SeasonRenderer2D {
       const label = targetB.kind === 'thermal' ? '热铃高跃' : targetB.kind === 'vine' ? '藤铃攀跃' : '击铃借力'
       const below = targetB.y + 88 <= this.height - 52
       this.drawDiegeticBadge(targetB.x, targetB.y + (below ? 62 : -70), 'J', vertical + label, 'rgba(18, 86, 98, 0.92)', true)
-      return
-    }
-    const targetBud = down ? findTargetBud(sim) : null
-    if (targetBud) {
-      ctx.save()
-      ctx.globalAlpha = 0.74 + 0.22 * sin(this.clock * 12)
-      this.ellipse(targetBud.x, targetBud.y - 16, 38, 38, '#ffd0e2', 2.2)
-      ctx.restore()
-      this.drawAimArc(p.x, p.y - 46, targetBud.x, targetBud.y - 16, '#ffd0e2')
-      this.drawDiegeticBadge(targetBud.x, targetBud.y - 68, '↓+J', '春绽强弹', 'rgba(176, 56, 102, 0.94)', true)
       return
     }
     const targetG = findTargetGuard(sim)
