@@ -1,5 +1,5 @@
 import type { RoomSpec } from '../season-room-blueprint.ts'
-import { barrier, bell, icicle, leaf, slab, tailwind } from '../season-room-blueprint.ts'
+import { barrier, bell, leaf, slab, tailwind } from '../season-room-blueprint.ts'
 
 /**
  * Chapter 2 — 荷池融闸与秋风回廊 (summer → autumn).
@@ -64,19 +64,13 @@ export const CH2_ROOMS: readonly RoomSpec[] = [
       // the only way to get near 回旋秋铃 (x=1235); no-wind jump/dash stay far short.
       tailwind('回廊秋风', 440, 300, 800, 340, 960),
     ],
-    icicles: [
-      // Thin "late-autumn rime" strip just right of 金台: its lower hazard band
-      // (y 500..600, x 426..534) catches anyone who walks off / coyote-jumps from the
-      // edge, while the canonical jump from x≈395 passes above it (y≤458 there).
-      icicle('回廊垂冰', 440, 488, 80, 38),
-    ],
     bells: [
       // From 夏岸 in summer: rise 465, short speed-200 impulse → landing x≈373 on 金台.
       bell('渡夏热铃', 350, 560, 'thermal', 360, 520, { height: 285, speed: 200 }),
       // Mid-air at the far right edge of the wind stream (x=1235): every no-wind
-      // jump/jump+dash stays outside its ellipse.  Ring it with ← at y≈550-602 → rise 390
-      // → ~0.73s flight lands at x≈285-305 on 回风台, then walk into the exit.
-      bell('回旋秋铃', 1235, 550, 'autumn', 1235, 550, { height: 390, speed: 1350 }),
+      // jump/jump+dash stays outside its ellipse.  This return bell always throws LEFT
+      // (forceDir) so a right-facing or neutral swing cannot launch the player out of bounds.
+      bell('回旋秋铃', 1235, 550, 'autumn', 1235, 550, { height: 390, speed: 1350, forceDir: -1 }),
     ],
   },
 ]

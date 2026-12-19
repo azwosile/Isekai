@@ -180,6 +180,26 @@ test('Locked before AC snap, unlocks cleanly on AC snap', () => {
   assert.equal(sim.season, 'spring')
 })
 
+test('2-2 回旋秋铃 is a forced leftward return even when swung while facing right', () => {
+  const sim = createSeasonSimulation({ acUnlocked: true })
+  const roomIndex = sim.rooms.findIndex((room) => room.id === '2-2')
+  enterRoom(sim, roomIndex)
+  switchSeason(sim, 'autumn')
+  const room = sim.rooms[roomIndex]!
+  const bell = sim.bells.find(
+    (candidate) => candidate.kind === 'autumn' && candidate.x > room.originX + 1100 && candidate.x < room.originX + room.width,
+  )!
+  assert.equal(bell.forceDir, -1)
+  pose(sim, bell.x - 100, bell.y + 20)
+  sim.player.vx = 120
+  sim.player.face = 1
+  const before = sim.events.length
+  stepSeasonSimulation(sim, { axis: 1, down: false, holdJump: true, pressAttack: true }, COURSE_STEP)
+  assert.ok(sim.events.slice(before).some((event) => event.type === 'bellHit' && event.id === bell.id))
+  assert.ok(sim.player.vx < 0, 'Return bell must throw left even when the swing was right-facing')
+  assert.equal(sim.player.face, -1)
+})
+
 test('Room-chain invariants: 12 single-exit rising rooms, minimal surfaces, six leaves, terminal on top', () => {
   const sim = createSeasonSimulation({ acUnlocked: true })
   assert.equal(sim.rooms.length, 12)

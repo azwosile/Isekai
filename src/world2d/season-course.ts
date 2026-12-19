@@ -215,6 +215,8 @@ export interface SeasonBell {
   readonly speed: number
   readonly targetX: number
   readonly targetY: number
+  /** Optional authored fixed return direction; if set, the bell ignores the swing direction. */
+  readonly forceDir?: -1 | 1
   y: number
   ring: number
   lock: number
@@ -466,6 +468,7 @@ function buildCourseWorld(): {
         speed: def.speed ?? 540,
         targetX: originX + def.targetX,
         targetY: def.targetY,
+        ...(def.forceDir === undefined ? {} : { forceDir: def.forceDir }),
         ring: 0,
         lock: 0,
         lit: false,
@@ -1323,7 +1326,8 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
   if (!p.hit && p.strike > 0.008) {
     const activeBell = findTargetBell(sim, dx, input.down, false, false)
     if (activeBell) {
-      const side = dx || Math.sign(p.vx) || p.face
+      const side = activeBell.forceDir ?? (dx || Math.sign(p.vx) || p.face)
+      const launchDir = activeBell.forceDir ?? dx
       const plunge = input.down && !p.on
       const precise = Math.hypot(activeBell.x - p.x, activeBell.y - p.y + 46) < 98
       const maxRise = activeBell.kind === 'thermal' ? 465 : activeBell.kind === 'vine' ? 440 : 390
@@ -1342,8 +1346,8 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
       p.dash = 0
       p.land = 0
       p.vy = -Math.sqrt(2 * 3300 * rise)
-      const impulse = dx ? computeBellImpulse(activeBell, rise, p.x, p.y, dx) : activeBell.speed
-      p.vx = dx ? dx * impulse : plunge ? 0 : side * Math.min(200, Math.abs(p.vx) * 0.45)
+      const impulse = launchDir ? computeBellImpulse(activeBell, rise, p.x, p.y, launchDir) : activeBell.speed
+      p.vx = launchDir ? launchDir * impulse : plunge ? 0 : side * Math.min(200, Math.abs(p.vx) * 0.45)
       p.on = null
       p.grace = 0
       p.bounce = 1.18

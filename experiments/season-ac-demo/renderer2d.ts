@@ -20,6 +20,7 @@ import {
   groundedAt,
   isBellActive,
   isSlabSolid,
+  roomRequirementsMet,
   type BlossomBud,
   type CourseRoom,
   type HangingIcicle,
@@ -1967,6 +1968,24 @@ export class SeasonRenderer2D {
     }
   }
 
+  /** A readable in-world goal plate; the top HUD can otherwise cover thin exit zones. */
+  private drawExitSign(sim: SeasonSimulation): void {
+    const room = sim.rooms[sim.roomIndex]
+    const exit = room?.exit
+    if (!room || !exit) return
+    const ready = roomRequirementsMet(sim)
+    const cx = exit.x + exit.w * 0.5
+    const cy = clamp(exit.y + exit.h + 28, 212, this.height - 95)
+    this.drawDiegeticBadge(
+      cx,
+      cy,
+      '出',
+      ready ? '出口 · 进入下一间' : '出口未启 · 完成本房必考',
+      ready ? 'rgba(22, 112, 108, 0.95)' : 'rgba(52, 67, 90, 0.92)',
+      ready,
+    )
+  }
+
   private drawForeground(room: CourseRoom | null): void {
     const ctx = this.ctx
     const W = this.width
@@ -2018,6 +2037,7 @@ export class SeasonRenderer2D {
 
     const p = sim.player
     this.drawTargetCues(sim, down)
+    this.drawExitSign(sim)
 
     const floor = sim.slabs
       .filter((s) => isSlabSolid(s, sim.season) && groundedAt(p.x, s) && s.y + s.sinkOffset >= p.y - 2)

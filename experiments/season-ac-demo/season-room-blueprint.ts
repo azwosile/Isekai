@@ -36,6 +36,8 @@ export interface RoomBellSpec {
   readonly height?: number
   readonly speed?: number
   readonly sway?: number
+  /** Fixed landing direction for a return bell, independent of the player's swing direction. */
+  readonly forceDir?: -1 | 1
 }
 
 export interface RoomBarrierSpec {
