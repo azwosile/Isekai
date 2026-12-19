@@ -55,10 +55,6 @@ function finish(input) {
 
 // ---- per-room knobs ----------------------------------------------------------------
 const KNOBS = {
-  // 3-1 is a 4-season, 3-bell ladder: Winter slide → Summer thermal → Autumn bell →
-  // Spring vine. `mid` is the thermal landing, `mid2` the autumn-bell landing.
-  //   bell order: thermal → autumn → vine
-  '3-1': { entryStone: '坡脚石', thorns: '雪棘坡', mid: '融铃中台', mid2: '秋叶台', top: '藤铃高台', jumpX: 480, order: ['thermal', 'autumn', 'vine'], mid2WalkTo: 700 },
   // 3-2 adds a mid-air Autumn bell after the Spring vine: thermal → vine → (air) autumn.
   // The single vine arc falls short of the moved top stone, so the autumn chime is mandatory.
   '3-2': { entryStone: '棘前石', thorns: '雪棘脊', mid: '热铃台', mid2: null, top: '藤铃高台', jumpX: 480, order: ['thermal', 'vine', 'autumn'] },
@@ -80,6 +76,77 @@ function makeState(eventBase = null) {
 }
 
 // ---- Chapter 3: slide → airborne Summer melt → thermal → Spring vine left -------------
+
+/** 3-1 雪棘融铃 — no landing stones between the start and the top portal; three bells in one air chain. */
+function ch31AirSolver(eventBase = null) {
+  const st = { eventBase, thermalHit: false, autumnHit: false, vineHit: false }
+  return {
+    state: st,
+    next(sim) {
+      const room = sim.rooms[sim.roomIndex]
+      const p = sim.player
+      const s = sim.season
+      const on = p.on?.label ?? null
+      const input = clearInput(1)
+      const localX = p.x - room.originX
+      if (st.eventBase == null) st.eventBase = sim.events.length
+      for (const e of sim.events.slice(st.eventBase)) {
+        if (e.type !== 'bellHit') continue
+        if (e.kind === 'thermal') st.thermalHit = true
+        if (e.kind === 'autumn') st.autumnHit = true
+        if (e.kind === 'vine') st.vineHit = true
+      }
+
+      if (!st.thermalHit) {
+        if (on === '坡脚石') {
+          if (s !== 'winter') {
+            input.setSeason = 'winter'
+            input.axis = 0
+          }
+        } else if (on === '雪棘坡') {
+          input.axis = 1
+          if (localX >= 480) {
+            input.pressJump = true
+            input.holdJump = true
+          }
+        } else if (!p.on) {
+          input.axis = 1
+          input.holdJump = true
+          if (s !== 'summer') input.setSeason = 'summer'
+          if (s === 'summer' && p.slashCD <= 0 && findTargetBell(sim, 1, false, false, false)) {
+            input.pressAttack = true
+          }
+        }
+        return finish(input)
+      }
+
+      if (!st.autumnHit) {
+        // Stay right on the thermal arc until 秋铃 enters range, then hit left in midair.
+        if (s === 'autumn' && p.slashCD <= 0 && findTargetBell(sim, -1, false, false, false)) {
+          input.axis = -1
+          input.pressAttack = true
+        } else if (s !== 'autumn') {
+          input.setSeason = 'autumn'
+        }
+        return finish(input)
+      }
+
+      if (!st.vineHit) {
+        // No landing after 秋铃 either: switch to Spring in the air and hit 藤铃 left.
+        input.axis = -1
+        if (s !== 'spring') input.setSeason = 'spring'
+        if (s === 'spring' && p.slashCD <= 0 && findTargetBell(sim, -1, false, false, false)) {
+          input.pressAttack = true
+        }
+        return finish(input)
+      }
+
+      input.holdJump = true
+      input.axis = on === '藤铃高台' && atExit(sim) ? 0 : p.x > room.portal.x ? -1 : 1
+      return finish(input)
+    },
+  }
+}
 
 function ch3Solver(roomId, eventBase = null) {
   const k = KNOBS[roomId]
@@ -279,7 +346,8 @@ function ch4Solver(roomId, eventBase = null) {
 }
 
 function makeSolver(roomId, eventBase = null) {
-  if (roomId === '3-1' || roomId === '3-2') return ch3Solver(roomId, eventBase)
+  if (roomId === '3-1') return ch31AirSolver(eventBase)
+  if (roomId === '3-2') return ch3Solver(roomId, eventBase)
   if (roomId === '4-1' || roomId === '4-2') return ch4Solver(roomId, eventBase)
   throw new Error(`unknown room id ${roomId}`)
 }
