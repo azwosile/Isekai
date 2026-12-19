@@ -32,6 +32,7 @@ const SCRUB_ZONES = [
 export class DeskScene {
   readonly desk: DeskWorld
   readonly progress: WindProgress
+  onCleanStroke?: () => void
   onItemPickup?: (id: 'watch' | 'eraser' | 'magnet_b' | 'magnet_c' | 'blueprint') => void
   private shownEraserCard = false
   readonly sfx: SoundKit
@@ -173,7 +174,14 @@ export class DeskScene {
 
     const zone = SCRUB_ZONES[this.eraserZone]
     const overSketch = nx >= zone.minX && nx <= zone.maxX && nz >= zone.minZ && nz <= zone.maxZ
-    if (!overSketch) return false
+    if (!overSketch) {
+      // Never count a real stroke on the automatically selected next draft.
+      const other = SCRUB_ZONES[this.eraserZone === 0 ? 1 : 0]
+      const cleared = this.eraserZone === 0 ? this.progress.sketch2Erased : this.progress.sketchErased
+      if (cleared && nx >= other.minX && nx <= other.maxX && nz >= other.minZ && nz <= other.maxZ)
+        this.onCleanStroke?.()
+      return false
+    }
 
     if (this.rubSoundCooldown <= 0) {
       this.sfx.rub()

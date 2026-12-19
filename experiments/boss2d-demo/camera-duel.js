@@ -576,8 +576,12 @@
       meter.style.transform='scaleX(1)';
       message.textContent=tuneHint;
     }
+    function reportFocus() {
+      if (parent !== window) parent.postMessage({type:'boss-focus',state,
+        step:state==='focus'?step:'',final:duel.final}, '*');
+    }
     function setFocusStep(next){
-      step=next; age=0; aligned=0; pause=0; touchX=null; wantsShot=false;
+      step=next; reportFocus(); age=0; aligned=0; pause=0; touchX=null; wantsShot=false;
       hud.dataset.step=step;
       hud.dataset.feedback='';
       button.setAttribute('aria-label',step==='tune'?'调焦':'快门');
@@ -686,6 +690,7 @@
       if(duel.failure){keys.clear();tone(490,115,.72)}
       if(next==='raise')tone(530,1170,.28);
       if(next==='focus'){setFocusStep('seek');tone(1400,1200,.08)}
+      if(next!=='focus')reportFocus();
       if(next==='end')tone(660,1320,.58);
     }
     function move(dt) {

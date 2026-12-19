@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 
 export function gameSource() {
-  const files = ['combat2d.js', 'palm.js', 'game.js']
-  const parts = files.map(file => readFileSync(new URL('./src/' + file, import.meta.url), 'utf8'))
+  const files = ['voice.js', 'combat2d.js', 'palm.js', 'game.js']
+  const parts = files.map(file => readFileSync(new URL('./src/' + file, import.meta.url), 'utf8').replaceAll('\r\n', '\n'))
   return "(() => {\n'use strict';\n" + parts.join('\n') + '})();'
 }

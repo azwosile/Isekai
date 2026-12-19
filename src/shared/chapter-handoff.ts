@@ -9,6 +9,7 @@ export interface Chapter1HandoffPayload {
   readonly completedAt: number
   readonly clearedRooms: number
   readonly roomCount: number
+  readonly savedLeaves?: boolean
   readonly leaves: number
   readonly chimes: number
   readonly lastSeason: SeasonId
@@ -36,6 +37,7 @@ export function normalizeChapter1Handoff(raw: Partial<Chapter1HandoffPayload> | 
     completedAt: clampInt(raw.completedAt, 0, 9_999_999_999_999, Date.now()),
     clearedRooms: clampInt(raw.clearedRooms, 0, roomCount, roomCount),
     roomCount,
+    ...(raw.savedLeaves && raw.leaves === 6 ? { savedLeaves: true } : {}),
     leaves: clampInt(raw.leaves, 0, 6, 0),
     chimes: clampInt(raw.chimes, 0, 999, 0),
     lastSeason: parseSeason(raw.lastSeason, 'summer'),
@@ -47,6 +49,7 @@ export function buildLevel2HandoffUrl(baseHref: string, payload: Chapter1Handoff
   const params = new URLSearchParams()
   params.set('from', 'ch1')
   params.set('rooms', `${payload.clearedRooms}/${payload.roomCount}`)
+  if (payload.savedLeaves) params.set('savedLeaves', '1')
   params.set('leaves', String(payload.leaves))
   params.set('chimes', String(payload.chimes))
   params.set('season', payload.lastSeason)
@@ -64,6 +67,7 @@ export function parseChapter1HandoffFromSearch(search: string): Chapter1HandoffP
     completedAt: Date.now(),
     clearedRooms: Number(roomParts[0] ?? 8),
     roomCount: Number(roomParts[1] ?? 8),
+    savedLeaves: params.get('savedLeaves') === '1',
     leaves: Number(params.get('leaves') ?? 0),
     chimes: Number(params.get('chimes') ?? 0),
     lastSeason: parseSeason(params.get('season'), 'summer'),

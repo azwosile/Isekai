@@ -53,7 +53,9 @@ const full = () => !paper() && store.read.getState().worldFlags['world3d.avatarM
 const voice = new Narrator(import.meta.glob<string>('./voice/*.mp3', {
   eager: true, query: '?inline', import: 'default',
 }), el('#narration'))
-let story = windNarration(voice, scene.desk, paper)
+const chapter1Handoff = chapterLink?.payload ?? readChapter1Handoff()
+let story = windNarration(voice, scene.desk, paper, chapter1Handoff?.savedLeaves)
+scene.onCleanStroke = () => story.cleanStroke()
 const pointer = { x: 0, y: 0 }
 let canvas3!: HTMLCanvasElement
 let world: WhiteTideStageAdapter
@@ -259,7 +261,7 @@ async function restart() {
   tower.reset()
   world.resetLocal()
   voice.reset()
-  story = windNarration(voice, scene.desk, paper)
+  story = windNarration(voice, scene.desk, paper, chapter1Handoff?.savedLeaves)
   if (stage.current !== 'reality_3d') await stage.activate('reality_3d')
   tower.photo(0, false)
   world.mark2DDirty()
@@ -290,6 +292,7 @@ function activate(key: string) {
   if (key === '4') { setWind('winter'); return }
   if (key === 'K') { if (paper()) tower.rewind(); else scene.rewind(); return }
   if (paper()) {
+    if (tower.tower.interaction === 'return') story.returning(tower.tower)
     const res = tower.interact()
     if (res === 'terminal' || res === 'return') void print(res)
     else if (res === 'first' || res === 'second') beginEcho(res === 'first' ? 1 : 2)
@@ -361,6 +364,7 @@ function hotkey(e: KeyboardEvent) {
     return
   }
   if (code === 'KeyM') mute()
+  if (code === 'KeyK' && !paper() && !full()) story.pressK()
   if (code === 'KeyP') { hud.perf = !hud.perf; refreshHUD() }
   if (code === 'KeyT' && !paper()) {
     e.stopImmediatePropagation()
@@ -462,7 +466,7 @@ function tick(now: number) {
     stage.update({ dt, pointer })
     if (!locked() && !full()) {
       if (paper()) story.tower(dt, tower.tower, tower.renderer)
-      else story.desk(dt, tower.tower)
+      else story.desk(dt, tower.tower, scene.erasing)
     }
   }
   if (scene.echo || world.isTransitionBusy() || store.read.getState().pending) voice.cancelAside()
@@ -519,7 +523,6 @@ function read() {
   }
 }
 
-const chapter1Handoff = chapterLink?.payload ?? readChapter1Handoff()
 
 if (chapterLink) {
   const home = el<HTMLAnchorElement>('#original')

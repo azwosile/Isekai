@@ -1808,6 +1808,7 @@ const printDemoFrame = document.querySelector('#printDemoFrame');
 function openRepoPrintTransitionDemo() {
   cancelAnimationFrame(pendingFrame);
   printDemoLayer.hidden = false;
+  narrationLabel.classList.add('camera');
   clearInput();
   printDemoFrame.src = './print-transition-demo.html?autoplay=1&duel=1&v=focus7';
   printDemoFrame.focus();
@@ -1820,6 +1821,7 @@ function closeRepoPrintTransitionDemo() {
     pendingFrame = requestAnimationFrame(loop);
   }
   printDemoLayer.hidden = true;
+  narrationLabel.classList.remove('camera');
   printDemoFrame.src = 'about:blank';
 }
 
@@ -1833,6 +1835,21 @@ let jumpPressed = false, dashPressed = false, slashPressed = false, watchPressed
 const combat = document.querySelector('#combat');
 const guide = document.querySelector('#guide');
 const failure = document.querySelector('#failure');
+const narrationLabel = document.querySelector('#boss-voice');
+const speech = new Audio();
+const narrator = bossNarration(sim, speech, narrationLabel);
+let lastVoiceTime = performance.now();
+function tickVoice(now) {
+  narrator.tick(clamp((now-lastVoiceTime)/1000, 0, .2), document.hidden || guide.open);
+  lastVoiceTime = now;
+  requestAnimationFrame(tickVoice);
+}
+window.addEventListener('message', ({source, data}) => {
+  if (source !== printDemoFrame.contentWindow || printDemoLayer.hidden || data?.type !== 'boss-focus') return;
+  narrator.camera(data.state, data.step, data.final);
+});
+window.addEventListener('keydown', narrator.unlock);
+window.addEventListener('pointerdown', narrator.unlock);
 const opponent = document.querySelector('#opponent');
 const stance = document.querySelector('#stance');
 const health = document.querySelector('#health');
@@ -1918,7 +1935,7 @@ function resume() {
   clearInput();
 }
 function toggleSound() {
-  sfx.muted = !sfx.muted;
+  speech.muted = sfx.muted = !sfx.muted;
   audioBtn.setAttribute('aria-pressed', String(!sfx.muted));
   audioBtn.querySelector('use').setAttribute('href', sfx.muted ? '#mute' : '#sound');
   if (!sfx.muted) sfx.chime();
@@ -1935,6 +1952,7 @@ document.querySelector('#rage').addEventListener('click', () => startPractice(2)
 document.querySelector('#btnP3').addEventListener('click', () => startPractice(3));
 document.querySelector('#practiceDuel').addEventListener('click', () => {
   resume();
+  narrator.reset();
   // A practice jump may leave the desk mid-animation. Free its GPU resources.
   jumpToPhase(sim, 1);
   if (renderer.desk && !renderer.deskLoading) renderer.releaseDesk();
@@ -2043,13 +2061,16 @@ for (const btn of seasonBtns) {
 }
 function resetView() {
   if (failure.open) failure.close();
+  document.body.append(narrationLabel);
   clearInput();
   renderer.particles.length = renderer.flares.length = renderer.ghosts.length = 0;
   for (const season of SEASON_ORDER) renderer.weights[season] = Number(season === sim.season);
   accumulator = 0;
   lastTime = performance.now();
 }
-function resetFight() {
+function resetFight(reprint = false) {
+  if (reprint === true) narrator.retry();
+  else narrator.reset();
   closeRepoPrintTransitionDemo();
   if (guide.open) resume();
   jumpToPhase(sim, 1);
@@ -2069,11 +2090,15 @@ window.addEventListener('message', event => {
   const photo = data.photo instanceof ImageBitmap ? data.photo : null;
   drawFailedPrint(photo);
   photo?.close();
+  narrationLabel.classList.remove('camera');
+  failure.append(narrationLabel);
   failure.showModal();
 });
 document.querySelector('#reprint').addEventListener('click', () => {
   if (failure.open && !printDemoLayer.hidden) {
     failure.close();
+    document.body.append(narrationLabel);
+    narrationLabel.classList.add('camera');
     clearInput();
     printDemoFrame.focus();
     printDemoFrame.contentWindow.postMessage({type: 'duel-retry'}, '*');
@@ -2082,17 +2107,19 @@ document.querySelector('#reprint').addEventListener('click', () => {
   }
   if (!sim.failed) return;
   if (sim.phase === 3) {
+    narrator.retry();
     retryPalm(sim);
     resetView();
     renderer.render(sim, 0);
     syncHud();
-  } else resetFight();
+  } else resetFight(true);
   sfx.shutter();
 });
 document.querySelector('#closePrintDemoBtn')?.addEventListener('click', resetFight);
 
 function playAudioForEvents() {
   for (const ev of sim.events) {
+    narrator.event(ev);
     if (ev.type === 'jump') sfx.tone(420, 0.09, 'sine', 0.045, 620);
     else if (ev.type === 'dash') sfx.tone(680, 0.11, 'triangle', 0.055, 320);
     else if (ev.type === 'slash') sfx.tone(760, 0.08, 'triangle', 0.05, 480);
@@ -2189,6 +2216,7 @@ function syncHud() {
       ? '底片还在。回到第一掌落下前。' : '影像消散了，底片还在。');
     restartButton.title = desk ? '从第一掌前重新试印 · Enter' : '从第三关开头重新试印 · Enter';
     drawFailedPrint();
+    failure.append(narrationLabel);
     failure.showModal();
   }
 }
@@ -2235,6 +2263,7 @@ function loop(now) {
 
 renderer.load().catch((err) => console.warn(err)).finally(() => {
   loadingEl.remove();
+  requestAnimationFrame(tickVoice);
   const query = new URLSearchParams(location.search);
   if (query.get('duel') === '1') return openRepoPrintTransitionDemo();
   else if (query.get('palm') === '1') jumpToPhase(sim, 3);

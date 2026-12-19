@@ -249,7 +249,7 @@ function damageBoss(sim, amount, source) {
   }
 }
 
-function hurtPlayer(sim, pushDir, damage) {
+function hurtPlayer(sim, pushDir, damage, source = 'other') {
   const p = sim.player;
   if (sim.failed || p.invuln > 0 || (sim.phase !== 1 && sim.phase !== 2)) return;
   const dmg = damage ?? (sim.boss.enraged ? 2 : 1);
@@ -266,7 +266,7 @@ function hurtPlayer(sim, pushDir, damage) {
   sim.screenFlash = 0.24;
   sim.screenFlashColor = '#ff4b78';
   addCallout(sim, p.x, p.y - 98, dmg >= 2 ? `-${dmg} 狂暴重击` : `-${dmg}`, '#ff94b6');
-  sim.events.push({ type: 'player_hit', hp: p.hp, damage: dmg });
+  sim.events.push({ type: 'player_hit', hp: p.hp, damage: dmg, source });
   if (p.hp === 0) {
     sim.failed = true;
     // The final frame stays on the paper. Avoid freezing a full-screen hit flash.
@@ -285,7 +285,7 @@ function checkBossBodyContact(sim) {
   const overlapX = Math.abs(p.x - b.x) < BOSS_HALF_W + PLAYER_HALF_W - 6;
   const overlapY = p.y > b.y - BOSS_H + 10 && p.y - 74 < b.y - 4;
   if (overlapX && overlapY) {
-    hurtPlayer(sim, p.x < b.x ? -1 : 1);
+    hurtPlayer(sim, p.x < b.x ? -1 : 1, undefined, 'contact');
     sim.events.push({ type: 'boss_contact', x: p.x, y: p.y - 42 });
   }
 }
@@ -354,7 +354,7 @@ function stepArenaSpikes(sim, dt) {
       for (const plat of ARENA_PLATFORMS) {
         if (p.x < plat.x - 2 || p.x > plat.x + plat.w + 2) continue;
         if (p.y >= plat.y - ARENA_SPIKE_HEIGHT + 12 && p.y <= plat.y + 18) {
-          hurtPlayer(sim, p.x < plat.x + plat.w * 0.5 ? -1 : 1, sim.boss.enraged ? 2 : 1);
+          hurtPlayer(sim, p.x < plat.x + plat.w * 0.5 ? -1 : 1, sim.boss.enraged ? 2 : 1, 'arena');
           break;
         }
       }
@@ -912,7 +912,7 @@ function stepProjectilesAndSpikes(sim, dt) {
   for (const r of sim.radialProjectiles) {
     r.x += r.vx * pdt; r.y += r.vy * pdt; r.life -= pdt;
     if (Math.hypot(p.x - r.x, p.y - 42 - r.y) < r.radius + 18) {
-      hurtPlayer(sim, r.vx >= 0 ? 1 : -1, r.damage);
+      hurtPlayer(sim, r.vx >= 0 ? 1 : -1, r.damage, r.kind);
       r.life = 0;
     }
   }

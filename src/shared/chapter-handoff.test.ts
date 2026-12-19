@@ -24,6 +24,7 @@ test('chapter-handoff · roundtrips via URL query and sessionStorage with safe c
     clearedRooms: 8,
     roomCount: 8,
     leaves: 6,
+    savedLeaves: true,
     chimes: 24,
     lastSeason: 'winter',
     carryRemote: true,
@@ -33,6 +34,7 @@ test('chapter-handoff · roundtrips via URL query and sessionStorage with safe c
   const fromStorage = readChapter1Handoff('', storage)
   assert.ok(fromStorage)
   assert.equal(fromStorage.leaves, 6)
+  assert.equal(fromStorage.savedLeaves, true)
   assert.equal(fromStorage.chimes, 24)
   assert.equal(fromStorage.lastSeason, 'winter')
   assert.equal(fromStorage.carryRemote, true)
@@ -44,6 +46,8 @@ test('chapter-handoff · roundtrips via URL query and sessionStorage with safe c
   assert.equal(fromQuery.clearedRooms, 8)
   assert.equal(fromQuery.roomCount, 8)
   assert.equal(fromQuery.leaves, 6)
+  assert.equal(fromQuery.savedLeaves, true)
+  assert.equal(parseChapter1HandoffFromSearch('?from=ch1&leaves=5&savedLeaves=1')?.savedLeaves, undefined)
   assert.equal(fromQuery.lastSeason, 'winter')
 
   clearChapter1Handoff(storage)

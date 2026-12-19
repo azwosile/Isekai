@@ -23,7 +23,7 @@ function setup() {
 }
 
 test('every approved line has a local recording', () => {
-  assert.equal(Object.keys(lines).length, 46)
+  assert.equal(Object.keys(lines).length, 85)
   assert.ok(!('ax07' in lines))
   for (const id of Object.keys(lines)) {
     const dir = id.startsWith('a') ? 'demos/opening-chapter1' : 'levels/windclock'
@@ -168,7 +168,7 @@ function wind() {
     story.tower(dt, t, { cam: 1800, width: 1600, lift: 400, height: 900 })
     audio.v.tick(dt)
   }
-  return { ...audio, p, t, d, desk, tower }
+  return { ...audio, p, t, d, desk, tower, story }
 }
 
 test('only summer papers make a bridge, only real erasing starts the plea', () => {
@@ -318,6 +318,8 @@ test('1-1 to 2-2: the actual input route produces the second-hit cue and drops o
   assert.equal(v.active, 'a06')
   end()
   assert.equal(v.active, 'a07a')
+  end()
+  assert.equal(v.active, 'axN05')
   end()
   assert.equal(v.active, null)
 })
@@ -682,6 +684,13 @@ test('an invalid wave can be retried, a completed greeting cannot repeat', () =>
   end()
   wave(false)
   wave(true)
+  assert.equal(v.active, 'axN01')
+  end()
+  for (let i = 0; i < 3; i++) { wave(false); wave(true) }
+  assert.equal(v.active, 'axN01a')
+  end()
+  wave(false)
+  wave(true)
   assert.equal(v.active, null)
 })
 
@@ -750,4 +759,117 @@ test('missing a restoration in combat does not consume the next repair', () => {
   assert.equal(v.active, null)
   repair()
   assert.equal(v.active, 'bx12')
+})
+
+test('wrong direction and terminal follow-ups wait for the preceding line', () => {
+  const { v, end } = setup()
+  const s = openingNarration(v, () => 'seam')
+  v.say('a04')
+  v.tick(0)
+  end()
+  s.seam(1, -1)
+  v.tick(0)
+  assert.equal(v.active, 'axN03')
+  s.seam(6, -1)
+  end()
+  s.seam(4.9, -1)
+  v.tick(0)
+  assert.equal(v.active, null)
+  s.seam(0.1, -1)
+  v.tick(0)
+  assert.equal(v.active, 'axN03a')
+  v.reset()
+  const course = openingNarration(v, () => 'level1')
+  course.terminal(6)
+  v.tick(0)
+  assert.equal(v.active, 'axN10')
+  end()
+  v.tick(6)
+  course.terminal(20)
+  v.tick(0)
+  assert.equal(v.active, 'axN10a')
+})
+
+test('a player who waits for loading gets the eraser route instead of the attack route', () => {
+  const { v, p, t, tower, end } = wind()
+  tower()
+  end()
+  p.markSawSketchWall()
+  const actor = t.sim.player
+  actor.on = t.sim.slabs.find(slab => slab.id === 1)!
+  actor.x = SKETCH_WALLS[0].x - 24
+  actor.vx = 0
+  tower()
+  assert.equal(v.active, 'b06')
+  end()
+  tower(4.9)
+  assert.equal(v.active, null)
+  tower(.1)
+  assert.equal(v.active, 'bxN06')
+  t.sketchThuds = 3
+  tower()
+  end()
+  assert.equal(v.active, null)
+  actor.on = t.sim.slabs.find(slab => slab.id === 5)!
+  actor.x = SKETCH_WALLS[1].x - 24
+  tower()
+  assert.equal(v.active, 'bxN06a')
+})
+
+test('early B and watch, then rapid glass repair, each get their own response', () => {
+  const { v, p, t, tower, end } = wind()
+  p.takeWatch()
+  p.setSlot('slot_b')
+  tower()
+  assert.equal(v.active, 'b04')
+  assert.equal(v.finished('bxN03'), false)
+  end()
+  assert.equal(v.active, 'bxN03')
+  end()
+  tower()
+  assert.equal(v.active, 'bxN03a')
+  end()
+  const glass = t.glass[0]!
+  glass.triggerShatter()
+  tower()
+  glass.update(.5)
+  glass.start()
+  tower()
+  glass.update(.5)
+  tower()
+  assert.equal(v.active, 'bxN09a')
+  end()
+  assert.equal(v.active, null)
+})
+
+test('old K habit needs three presses and a watch cancels a pending joke', () => {
+  const { v, story, desk, p } = wind()
+  story.pressK()
+  story.pressK()
+  desk()
+  assert.equal(v.active, null)
+  story.pressK()
+  p.takeWatch()
+  desk()
+  assert.equal(v.active, null)
+})
+
+test('do not count a motionless eraser as extra strokes', () => {
+  const { story, v, p, end } = wind()
+  p.mount()
+  p.scrubErase(1)
+  story.desk(.1, undefined, true)
+  v.tick(.1)
+  assert.equal(v.active, 'b07')
+  end()
+  story.cleanStroke()
+  story.desk(4, undefined, true)
+  v.tick(4)
+  assert.equal(v.active, null)
+  for (let i = 0; i < 41; i++) {
+    story.cleanStroke()
+    story.desk(.1, undefined, true)
+    v.tick(.1)
+  }
+  assert.equal(v.active, 'bxN07')
 })

@@ -398,6 +398,7 @@ async function main(): Promise<void> {
       clearedRooms: preview ? 1 : stats.roomCount,
       roomCount: stats.roomCount,
       leaves: stats.leaves,
+      savedLeaves: stats.leaves === 6 && voice.finished('axN05a'),
       chimes: stats.chimes,
       lastSeason: stats.season,
       carryRemote: true,
@@ -987,6 +988,7 @@ async function main(): Promise<void> {
         const axis: -1 | 0 | 1 = autoCrossSeam
           ? 1
           : ((Number(hasKey('KeyD', 'ArrowRight')) - Number(hasKey('KeyA', 'ArrowLeft'))) as -1 | 0 | 1)
+        if (!autoCrossSeam) story.seam(dt, axis)
         const crossed = bridge.stepSeam(dt, axis, cutsceneClock)
         if (crossed) {
           state = beginSeamTravel(state)
@@ -1018,7 +1020,7 @@ async function main(): Promise<void> {
           if (dt > 0 && !muted) audio.music(levelClock)
           bridge.stepLevel1(dt, sampleLevel1Input, autoDemo || preview, handleLevel1Event)
           const sim = stage.game.sim
-          if (!autoDemo && !preview) story.course(sim)
+          if (!autoDemo && !preview) story.course(sim, dt, hasKey('KeyA', 'ArrowLeft'))
           if (sim.nearTerminal && sim.player.on) {
             riftTime = 0
             app.dataset.rift = 'true'
@@ -1031,6 +1033,7 @@ async function main(): Promise<void> {
         }
         if (riftTime >= 0) {
           riftTime += dt
+          if (!autoDemo && !preview && !requested) story.terminal(riftTime - RIFT_TIME)
           firstPrint.hold(riftTime,dt)
           if (riftTime >= RIFT_TIME && (requested || (autoDemo && riftTime > 1.98))) {
             triggerLevel1TerminalPrint()

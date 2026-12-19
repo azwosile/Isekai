@@ -14,7 +14,7 @@ function spliceOnce(source, marker, value) {
   return source.slice(0, i) + value + source.slice(i + marker.length)
 }
 
-const input = read('index.html')
+const input = read('index.html').replaceAll('\r\n', '\n')
 const start = input.indexOf('<script>\n(() => {', input.indexOf('window.__BOSS2D_ASSETS__'))
 const end = input.lastIndexOf('</script>')
 if (start < 0 || end <= start) throw new Error('Cannot locate inline game')
@@ -49,5 +49,9 @@ if (process.argv[2] === '--sync') {
     'printDemoFrame.srcdoc = ' + srcdoc + ';')
   result = spliceOnce(result, "printDemoFrame.src = 'about:blank';",
     "printDemoFrame.removeAttribute('srcdoc'); printDemoFrame.src = 'about:blank';")
+  const clips = Object.fromEntries(Array.from(read('voice-lines.js').matchAll(/"(c\d\d[a-c]?)":/g), ([, id]) =>
+    [id, 'data:audio/mpeg;base64,' + readFileSync(local('voice/' + id + '.mp3')).toString('base64')]))
+  result = spliceOnce(result, '<script src="./voice-lines.js"></script>',
+    script(read('voice-lines.js') + '\nwindow.bossClips=' + literal(clips) + ';'))
   writeFileSync(dest, result)
 }
