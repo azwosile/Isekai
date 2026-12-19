@@ -41,6 +41,11 @@ export interface Assets2D {
   stone: string
 }
 
+export interface Render2DOptions {
+  readonly hideActor?: boolean
+  readonly hideTerminalBadge?: boolean
+}
+
 interface FlareFx {
   x: number
   y: number
@@ -393,12 +398,12 @@ export class SeasonRenderer2D {
     for (const s of SEASON_ORDER) this.weights[s] = s === season ? 1 : 0
   }
 
-  resize(rectW?: number, rectH?: number): void {
+  resize(rectW?: number, rectH?: number, maxDpr = 2): void {
     const rect = this.canvas.getBoundingClientRect()
     const rw = rectW ?? (rect.width || window.innerWidth)
     const rh = rectH ?? (rect.height || window.innerHeight)
     this.width = clamp((this.height * rw) / Math.max(1, rh), 1240, 2060)
-    this.scale = min(window.devicePixelRatio || 1, 2, 2560 / Math.max(1, rw)) * (rh / this.height)
+    this.scale = min(window.devicePixelRatio || 1, maxDpr, 2560 / Math.max(1, rw)) * (rh / this.height)
     this.canvas.width = Math.max(1, Math.round(this.width * this.scale))
     this.canvas.height = Math.max(1, Math.round(this.height * this.scale))
   }
@@ -1434,7 +1439,7 @@ export class SeasonRenderer2D {
     this.ctx.restore()
   }
 
-  private drawTerminal(sim: SeasonSimulation): void {
+  private drawTerminal(sim: SeasonSimulation, hideTerminalBadge = false): void {
     const { x, y } = COURSE_TERMINAL
     if (!this.visible(x, 180)) return
     const ctx = this.ctx
@@ -1452,6 +1457,8 @@ export class SeasonRenderer2D {
     ctx.fillStyle = '#ffffffba'
     ctx.fillRect(x - 34, y - 85 + t * 17, 68, 1.6)
     this.sparkle(x - 4, y - 212, 9 + 3 * t)
+
+    if (hideTerminalBadge) return
 
     if (sim.nearTerminal) {
       this.drawDiegeticBadge(x, y - 246, 'E', '打印回 3D 巨型相片桌', 'rgba(20, 74, 96, 0.94)', true)
@@ -1561,8 +1568,10 @@ export class SeasonRenderer2D {
     this.drawSeasonParticles(true)
   }
 
-  render(sim: SeasonSimulation, down = false): void {
+  render(sim: SeasonSimulation, down = false, options?: Render2DOptions): void {
     const ctx = this.ctx
+    const hideActor = options?.hideActor ?? false
+    const hideTerminalBadge = options?.hideTerminalBadge ?? false
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0)
     ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = 'medium'
@@ -1579,80 +1588,82 @@ export class SeasonRenderer2D {
     for (const bud of sim.buds) this.drawBlossomBud(sim, bud)
     for (const bar of sim.barriers) this.drawIceBarrier(sim, bar)
     for (const ic of sim.icicles) this.drawHangingIcicle(sim, ic)
-    this.drawTerminal(sim)
+    this.drawTerminal(sim, hideTerminalBadge)
     sim.leaves.forEach((l, i) => this.drawCollectibleLeaf(l, i))
     sim.bells.forEach((b, i) => this.drawBell(sim, b, i))
     sim.guards.forEach((g) => this.drawGuard(sim, g))
 
-    const p = sim.player
-    const targetB = findTargetBell(sim, 0, down)
-    if (targetB) {
-      ctx.save()
-      ctx.globalAlpha = 0.72 + 0.24 * sin(this.clock * 12)
-      this.ellipse(targetB.x, targetB.y, 44, 44, '#fff7cc', 2.4)
-      const label = targetB.kind === 'thermal' ? '热铃高跃' : targetB.kind === 'vine' ? '藤铃攀跃' : '击铃借力'
-      this.drawDiegeticBadge(targetB.x, targetB.y + 62, 'J', label, 'rgba(18, 86, 98, 0.92)', true)
-      ctx.restore()
-    } else if (down && findTargetBud(sim)) {
-      const bud = findTargetBud(sim)!
-      this.drawDiegeticBadge(bud.x, bud.y - 68, '↓+J', '春绽强弹', 'rgba(176, 56, 102, 0.94)', true)
-    } else {
-      const targetG = findTargetGuard(sim)
-      if (targetG && targetG.frozen) {
+    if (!hideActor) {
+      const p = sim.player
+      const targetB = findTargetBell(sim, 0, down)
+      if (targetB) {
         ctx.save()
-        ctx.globalAlpha = 0.75 + 0.2 * sin(this.clock * 12)
-        this.ellipse(targetG.x, targetG.y - 56, 52, 62, '#c8f5ff', 2.4)
+        ctx.globalAlpha = 0.72 + 0.24 * sin(this.clock * 12)
+        this.ellipse(targetB.x, targetB.y, 44, 44, '#fff7cc', 2.4)
+        const label = targetB.kind === 'thermal' ? '热铃高跃' : targetB.kind === 'vine' ? '藤铃攀跃' : '击铃借力'
+        this.drawDiegeticBadge(targetB.x, targetB.y + 62, 'J', label, 'rgba(18, 86, 98, 0.92)', true)
+        ctx.restore()
+      } else if (down && findTargetBud(sim)) {
+        const bud = findTargetBud(sim)!
+        this.drawDiegeticBadge(bud.x, bud.y - 68, '↓+J', '春绽强弹', 'rgba(176, 56, 102, 0.94)', true)
+      } else {
+        const targetG = findTargetGuard(sim)
+        if (targetG && targetG.frozen) {
+          ctx.save()
+          ctx.globalAlpha = 0.75 + 0.2 * sin(this.clock * 12)
+          this.ellipse(targetG.x, targetG.y - 56, 52, 62, '#c8f5ff', 2.4)
+          ctx.restore()
+        }
+      }
+
+      const floor = sim.slabs
+        .filter((s) => isSlabSolid(s, sim.season) && groundedAt(p.x, s) && s.y + s.sinkOffset >= p.y - 2)
+        .sort((a, b) => a.y - b.y)[0]
+      if (floor && floor.y + floor.sinkOffset - p.y < 220) {
+        const fy = floor.y + floor.sinkOffset
+        const k = 1 - (fy - p.y) / 220
+        ctx.globalAlpha = k * 0.46
+        this.ellipse(p.x, fy + 2, 30 * k, 4.2, '#22344d')
+        ctx.globalAlpha = 1
+      }
+
+      for (const gh of this.ghosts) {
+        ctx.globalAlpha = (1 - gh.t / 0.148) * 0.48
+        this.drawActor(9, gh.x, gh.y, gh.face)
+      }
+      ctx.globalAlpha = 1
+
+      if (p.dash) {
+        ctx.save()
+        ctx.translate(p.x, p.y - 39)
+        ctx.scale(p.face, 1)
+        this.shape('M38 -5Q-22 -32 -174 -27L-57 -18L-221 -10L-74 -4L-144 10Q-27 9 38 -5', '#d4ffff66')
+        this.shape('M-14 -10L-163 -15L-84 -12L-211 -1Z', '#fffde7')
         ctx.restore()
       }
-    }
 
-    const floor = sim.slabs
-      .filter((s) => isSlabSolid(s, sim.season) && groundedAt(p.x, s) && s.y + s.sinkOffset >= p.y - 2)
-      .sort((a, b) => a.y - b.y)[0]
-    if (floor && floor.y + floor.sinkOffset - p.y < 220) {
-      const fy = floor.y + floor.sinkOffset
-      const k = 1 - (fy - p.y) / 220
-      ctx.globalAlpha = k * 0.46
-      this.ellipse(p.x, fy + 2, 30 * k, 4.2, '#22344d')
-      ctx.globalAlpha = 1
-    }
+      // Crisp Visual Air-Dash Recharge Halo (冲刺充能光环) when airborne with airDash ready!
+      if (p.airDash > 0 && !p.on && !p.dash) {
+        ctx.save()
+        const pulse = 0.78 + 0.22 * sin(this.clock * 9)
+        this.glow(p.x, p.y - 42, 46, '#96f6ff', 0.26 * pulse)
+        ctx.globalAlpha = 0.76 * pulse
+        this.ellipse(p.x, p.y - 42, 28, 38, '#a6f9ff', 2.0)
+        this.sparkle(p.x - p.face * 26, p.y - 54, 5.5, '#fff6c4')
+        ctx.restore()
+      }
+      if (p.refresh > 0) {
+        ctx.save()
+        ctx.globalAlpha = (p.refresh / 0.42) * 0.85
+        this.ellipse(p.x, p.y - 40, 26 + (1 - p.refresh / 0.42) * 32, 36 + (1 - p.refresh / 0.42) * 32, '#a8fff7', 2.4)
+        this.sparkle(p.x - 24, p.y - 60, (7.5 * p.refresh) / 0.42, '#fff6c8')
+        this.sparkle(p.x + 24, p.y - 24, (6.5 * p.refresh) / 0.42, '#9cf8ff')
+        ctx.restore()
+      }
 
-    for (const gh of this.ghosts) {
-      ctx.globalAlpha = (1 - gh.t / 0.148) * 0.48
-      this.drawActor(9, gh.x, gh.y, gh.face)
+      this.drawActor(this.frameIndex(sim, down), p.x, p.y, p.face)
+      if (p.strike > 0) this.drawSlash(sim)
     }
-    ctx.globalAlpha = 1
-
-    if (p.dash) {
-      ctx.save()
-      ctx.translate(p.x, p.y - 39)
-      ctx.scale(p.face, 1)
-      this.shape('M38 -5Q-22 -32 -174 -27L-57 -18L-221 -10L-74 -4L-144 10Q-27 9 38 -5', '#d4ffff66')
-      this.shape('M-14 -10L-163 -15L-84 -12L-211 -1Z', '#fffde7')
-      ctx.restore()
-    }
-
-    // Crisp Visual Air-Dash Recharge Halo (冲刺充能光环) when airborne with airDash ready!
-    if (p.airDash > 0 && !p.on && !p.dash) {
-      ctx.save()
-      const pulse = 0.78 + 0.22 * sin(this.clock * 9)
-      this.glow(p.x, p.y - 42, 46, '#96f6ff', 0.26 * pulse)
-      ctx.globalAlpha = 0.76 * pulse
-      this.ellipse(p.x, p.y - 42, 28, 38, '#a6f9ff', 2.0)
-      this.sparkle(p.x - p.face * 26, p.y - 54, 5.5, '#fff6c4')
-      ctx.restore()
-    }
-    if (p.refresh > 0) {
-      ctx.save()
-      ctx.globalAlpha = (p.refresh / 0.42) * 0.85
-      this.ellipse(p.x, p.y - 40, 26 + (1 - p.refresh / 0.42) * 32, 36 + (1 - p.refresh / 0.42) * 32, '#a8fff7', 2.4)
-      this.sparkle(p.x - 24, p.y - 60, (7.5 * p.refresh) / 0.42, '#fff6c8')
-      this.sparkle(p.x + 24, p.y - 24, (6.5 * p.refresh) / 0.42, '#9cf8ff')
-      ctx.restore()
-    }
-
-    this.drawActor(this.frameIndex(sim, down), p.x, p.y, p.face)
-    if (p.strike > 0) this.drawSlash(sim)
 
     for (const d of this.dust) {
       ctx.globalAlpha = 1 - d.t / d.life

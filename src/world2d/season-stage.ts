@@ -140,7 +140,8 @@ export function createSeasonStageController(
       await renderer.init(assets)
       if (disposed) return
       assetsLoaded = true
-      renderer.resize(1280, 720)
+      // Keep the hidden 3D tabletop live-photo thumbnail compact (512x288, dpr=1 -> 0.59 MB RGBA).
+      renderer.resize(512, 288, 1)
       renderer.snapCamera(sim)
       renderer.snapSeason(sim.season)
       renderer.render(sim, false)
@@ -344,7 +345,7 @@ export function createSeasonStageController(
     if (!assetsLoaded || disposed) return false
     syncFromStore(store.read.getState())
     renderer.update(sim, Math.min(dt, 0.05))
-    renderer.render(sim, false)
+    renderer.render(sim, false, showAnchor ? { hideActor: true, hideTerminalBadge: true } : undefined)
     if (showAnchor) {
       drawPaleBlueAnchorOverlay()
     }
@@ -552,9 +553,9 @@ export function createSeasonStageController(
       pendingCycle = false
       pushProgressToStore()
       store.dispatch({ type: 'PLAYER_SAVED', world: 'world_2d', snapshot: currentSnapshot() })
-      // Render crisp 1280x720 photo surface for 3D Giant Oak Table before hiding 2D canvas
+      // Downscale back to crisp 512x288 (dpr=1) tabletop photo surface before hiding 2D canvas
       if (assetsLoaded) {
-        renderer.resize(1280, 720)
+        renderer.resize(512, 288, 1)
         renderer.snapSeason(sim.season)
         renderer.snapCamera(sim)
         renderer.render(sim, false)

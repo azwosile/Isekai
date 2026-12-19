@@ -22,20 +22,37 @@ import { TABLETOP_ANCHORS, TABLETOP_BOUNDS } from './tabletop-anchors.ts'
 import {
   BlueCloudPrintFX,
   createPrintUniforms,
+  makeIdleSylviaNPRMaterial,
   makePrintableSylviaNPRMaterial,
+  resolveQSylviaAoMask,
 } from './print-fx.ts'
 import type { SylviaFullTier } from './sylvia-full.ts'
 import {
+  SYLVIA_Q_CLIPS,
+  SYLVIA_Q_CLIP_BY_STATE,
+  SYLVIA_Q_SPECS,
+  createQMotionMachineState,
+  isQSpringBoneClipDriven,
+  resetQMotionMachineState,
+  stepQSylviaMotionState,
+  type QAnimState,
+} from './sylvia-q.ts'
+import {
   EP6_EXPRESSION_PRESETS,
+  EP6_RUN_SPEED,
+  EP6_WALK_SPEED,
   createEp6RoamingActor,
   type Ep6RoamingActor,
 } from './ep6-actor.ts'
 import {
+  PRESERVE_AO_NORMAL_BLEND,
   QUALITY_LABELS,
   QUALITY_MAX_DPR,
   QUALITY_PIXEL_BUDGETS,
+  createAdaptiveScaleGovernor,
   createGpuAoPass,
   detectHardwareGpu,
+  type AdaptiveScaleGovernor,
   type GpuAoPass,
   type GpuHardwareInfo,
 } from './gpu-ao.ts'
@@ -51,11 +68,11 @@ import { common as roomSunCommon } from '../../experiments/modern-room/roomSun.t
 import { room } from '../../experiments/modern-room/apartment.ts'
 import { livingRoom } from '../../experiments/modern-room/living-room.ts'
 import { returnWall } from '../../experiments/modern-room/walk-decor.ts'
-import { Builder } from '../../experiments/modern-room/forms.ts'
+import { Builder, crown } from '../../experiments/modern-room/forms.ts'
 import { ground as roomGround, slide as roomSlide } from '../../experiments/modern-room/walk-space.ts'
 import { livingSolids, type Block } from '../../experiments/modern-room/living-solids.ts'
 
-export type AnimName = 'Idle' | 'Walk' | 'Jump' | 'Interact'
+export type AnimName = QAnimState
 export type InteractTarget = 'ac' | 'polaroid' | 'selfie' | null
 export type SnapPhase =
   | 'idle'
@@ -80,16 +97,22 @@ export interface GpuPerfSnapshot {
   readonly rendererShort: string
   readonly vendorRaw: string
   readonly isSoftware: boolean
+  readonly isIntegrated: boolean
+  readonly igpuHint: string | null
   readonly quality: GpuQualityTier
   readonly qualityLabel: string
-  readonly aoTaps: 0 | 12 | 24
+  readonly aoTaps: 0 | 8 | 16
   readonly msaaSamples: number
   readonly fps: number
   readonly frameMs: number
   readonly drawCalls: number
   readonly triangles: number
   readonly dpr: number
+  readonly resolutionScale: number
+  readonly adaptiveScaleEnabled: boolean
+  readonly physicalSize: readonly [number, number]
   readonly shadowPasses: number
+  readonly actorShadowPasses: number
 }
 
 export interface WhiteTideRuntimeInfo {
@@ -101,7 +124,9 @@ export interface WhiteTideRuntimeInfo {
   readonly glbLoaded: boolean
   readonly boneCount: number
   readonly springBoneCount: number
+  readonly qClipCount: number
   readonly activeAnim: AnimName
+  readonly activeClipName: string
   readonly position: readonly [number, number, number]
   readonly yaw: number
   readonly acAcquired: boolean
@@ -146,8 +171,10 @@ export interface WhiteTideStageAdapter extends DimensionAdapter<DimensionState<M
   readonly switchEp6Tier: (nextTier?: SylviaFullTier) => Promise<SylviaFullTier | null>
   readonly cycleQuality: () => GpuQualityTier
   readonly setQuality: (q: GpuQualityTier) => GpuQualityTier
+  readonly setAdaptiveScale: (enabled: boolean) => boolean
   readonly cyclePalette: () => number
   readonly triggerInteraction: (target?: Exclude<InteractTarget, null>) => boolean
+  readonly previewQAnim: (anim: AnimName | null) => boolean
   readonly isTransitionBusy: () => boolean
   readonly mark2DDirty: () => void
   readonly resetLocal: () => void
@@ -161,12 +188,27 @@ const smooth = (e0: number, e1: number, x: number): number => {
   const t = clamp((x - e0) / (e1 - e0), 0, 1)
   return t * t * (3 - 2 * t)
 }
+const approach = (v: number, t: number, n: number): number => v + clamp(t - v, -n, n)
 
 const FIGURINE_SCALE = 0.1223
 const SURFACE_Y = TABLETOP_BOUNDS.surfaceY // 0.827 m
 const PALETTE_NAMES: readonly [string, string, string, string] = ['青瓷', '琥珀', '月蓝', '蔷薇']
 
 const HERO_PHOTO_ANCHOR = { x: 0.18, y: SURFACE_Y + 0.032, z: 7.46, w: 0.88, d: 0.54 } as const
+const HERO_FRAME_HALF_W = (HERO_PHOTO_ANCHOR.w + 0.09) * 0.5
+const HERO_FRAME_HALF_D = (HERO_PHOTO_ANCHOR.d + 0.16) * 0.5
+const HERO_FRAME_CENTER_Z = HERO_PHOTO_ANCHOR.z + 0.032
+const HERO_FRAME_TOP_Y = HERO_PHOTO_ANCHOR.y + 0.0025
+
+function getTabletopGroundY(px: number, pz: number): number {
+  if (
+    abs(px - HERO_PHOTO_ANCHOR.x) <= HERO_FRAME_HALF_W + 0.015 &&
+    abs(pz - HERO_FRAME_CENTER_Z) <= HERO_FRAME_HALF_D + 0.015
+  ) {
+    return HERO_FRAME_TOP_Y
+  }
+  return SURFACE_Y
+}
 const SELFIE_PRINT_REST = {
   x: HERO_PHOTO_ANCHOR.x - (HERO_PHOTO_ANCHOR.w + 0.09) * 0.5 - 0.165,
   y: HERO_PHOTO_ANCHOR.y + 0.002,
@@ -305,17 +347,50 @@ const BEDROOM_MINI_SHOTS: readonly string[] = [
   makeMiniBedroomShot('#5a4e88', '#c693b3', '#2e335c'),
 ]
 
-function makeUnlitDisplayMat(map: T.Texture, opacity = 1, transparent = false): T.ShaderMaterial {
+function hexToDisplayRgb(hex: number, out = new T.Vector3()): T.Vector3 {
+  return out.set(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255)
+}
+
+function makeSolidDisplayMat(hex: number, opacity = 1, transparent = false): T.ShaderMaterial {
+  return new T.ShaderMaterial({
+    transparent,
+    depthWrite: !transparent,
+    side: transparent ? T.DoubleSide : T.FrontSide,
+    ...(transparent ? PRESERVE_AO_NORMAL_BLEND : {}),
+    uniforms: {
+      uColor: { value: hexToDisplayRgb(hex) },
+      opacity: { value: opacity },
+    },
+    vertexShader: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader:
+      'uniform vec3 uColor; uniform float opacity; void main(){ gl_FragColor = vec4(uColor, opacity); }',
+  })
+}
+
+function makeUnlitDisplayMat(
+  map: T.Texture,
+  opacity = 1,
+  transparent = false,
+  polaroidDevelop = false,
+  tintHex = 0xffffff,
+): T.ShaderMaterial {
   map.colorSpace = T.NoColorSpace
   return new T.ShaderMaterial({
     transparent,
     depthWrite: !transparent,
     side: T.DoubleSide,
-    uniforms: { map: { value: map }, opacity: { value: opacity } },
+    ...(transparent ? PRESERVE_AO_NORMAL_BLEND : {}),
+    uniforms: {
+      map: { value: map },
+      uTint: { value: hexToDisplayRgb(tintHex) },
+      opacity: { value: opacity },
+      develop: { value: 1 },
+    },
     vertexShader:
       'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader:
-      'uniform sampler2D map; uniform float opacity; varying vec2 vUv; void main(){ vec4 t = texture2D(map, vUv); gl_FragColor = vec4(t.rgb, t.a * opacity); }',
+    fragmentShader: polaroidDevelop
+      ? 'uniform sampler2D map; uniform vec3 uTint; uniform float opacity, develop; varying vec2 vUv; void main(){ vec4 t = texture2D(map, vUv); float inPhoto = step(0.078, vUv.x) * step(vUv.x, 0.922) * step(0.193, vUv.y) * step(vUv.y, 0.935); vec3 rgb = mix(t.rgb * uTint, vec3(0.11, 0.19, 0.24), clamp(1.0 - develop, 0.0, 1.0) * 0.80 * inPhoto); gl_FragColor = vec4(rgb, t.a * opacity); }'
+      : 'uniform sampler2D map; uniform vec3 uTint; uniform float opacity; varying vec2 vUv; void main(){ vec4 t = texture2D(map, vUv); gl_FragColor = vec4(t.rgb * uTint, t.a * opacity); }',
   })
 }
 
@@ -509,10 +584,22 @@ export function mountWhiteTideStage(
     onPerfUpdate,
   } = options
 
+  // Explicitly create opaque WebGL2 context with AA for L=0 direct output (and zero alpha-bleed!)
+  const gl2 = canvas.getContext('webgl2', {
+    alpha: false,
+    antialias: true,
+    depth: true,
+    stencil: false,
+    premultipliedAlpha: false,
+    preserveDrawingBuffer: false,
+    powerPreference: 'high-performance',
+  })
   const renderer = new T.WebGLRenderer({
     canvas,
+    ...(gl2 ? { context: gl2 } : {}),
     antialias: true,
     alpha: false,
+    premultipliedAlpha: false,
     powerPreference: 'high-performance',
     preserveDrawingBuffer: false,
     stencil: false,
@@ -524,12 +611,17 @@ export function mountWhiteTideStage(
   const scene = new T.Scene()
   const cam = new T.PerspectiveCamera(42, 16 / 9, 0.02, 220)
   const aoPass: GpuAoPass = createGpuAoPass(renderer, cam)
+  const adaptiveGov: AdaptiveScaleGovernor = createAdaptiveScaleGovernor(true)
+  const drawingBufSize = new T.Vector2(1, 1)
 
   let quality: GpuQualityTier = gpuInfo.recommendedQuality
   let light: ReturnType<typeof lighting> | null = null
   let apt: Awaited<ReturnType<typeof room>> | null = null
   let lounge: Awaited<ReturnType<typeof livingRoom>> | null = null
   let retWallMesh: T.Mesh | null = null
+  const shadowSkipList: T.Object3D[] = []
+  const sylviaQMaterials: { mesh: T.Mesh; idleMat: T.ShaderMaterial; printMat: T.ShaderMaterial }[] = []
+  let sylviaQUsingPrintMat = false
 
   const baseUrl = import.meta.env.BASE_URL ?? './'
   const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`
@@ -537,13 +629,18 @@ export function mountWhiteTideStage(
   // Q-Sylvia state
   let sylviaQ: T.Group | null = null
   let mixerQ: T.AnimationMixer | null = null
-  const actionsQ = new Map<string, T.AnimationAction>()
+  const actionsQ = new Map<AnimName, T.AnimationAction>()
   let activeActionQ: T.AnimationAction | null = null
   let activeAnimQ: AnimName = 'Idle'
+  let previewAnimQ: AnimName | null = null
+  const qMotionState = createQMotionMachineState()
   let boneCount = 0
+  let qClipCount = 0
   let glbLoaded = false
   const sBones: T.Bone[] = []
-  const sRest: T.Quaternion[] = []
+  const sNames: string[] = []
+  const sMixerQuat: T.Quaternion[] = []
+  const sDirty: boolean[] = []
   const sStiff: number[] = []
   const sDamp: number[] = []
   const sGain: number[] = []
@@ -554,6 +651,7 @@ export function mountWhiteTideStage(
   const velX: number[] = []
   const angZ: number[] = []
   const velZ: number[] = []
+  let prevYawQ: number = SYLVIA_INITIAL.yaw
   let headBone: T.Bone | null = null
   const prevHeadPos = new T.Vector3()
   const curHeadPos = new T.Vector3()
@@ -611,9 +709,13 @@ export function mountWhiteTideStage(
   let ep6CamDist: number = EP6_INITIAL.dist
   let ep6SmoothDist: number = EP6_INITIAL.dist
   let ep6TargetY = 0.94
-  let ep6WalkPhase = 0
+  let ep6Drive = 0
+  let ep6RunBlend = 0
+  let ep6Heading: number = EP6_INITIAL.yaw
   let ep6MoveWeight = 0
   let ep6Moving = false
+  let ep6LastDist = 0
+  let ep6LastYawRate = 0
 
   // Tabletop Q gameplay state
   const pos = new T.Vector3(SYLVIA_INITIAL.x, SYLVIA_INITIAL.y, SYLVIA_INITIAL.z)
@@ -640,6 +742,7 @@ export function mountWhiteTideStage(
   let selfieTimer = 0
   let selfieCapturePending = false
   let selfieFlashFired = false
+  let selfieEmptyDrawn = false
 
   let diveState: '3d' | 'entering2d' = '3d'
   let diveProgress = 0
@@ -649,6 +752,7 @@ export function mountWhiteTideStage(
   let loadMs = 0
   let disposed = false
   let isActive = false
+  let storeSnapDirty = true
   let clock = 0
   let live2DTimer = 0
   let viewportW = 1280
@@ -674,9 +778,31 @@ export function mountWhiteTideStage(
   const scratchB = new T.Vector3()
   const ep6LookVec = new T.Vector3()
   const ep6DirVec = new T.Vector3()
+  const heroPhotoCenter = new T.Vector3(HERO_PHOTO_ANCHOR.x, HERO_PHOTO_ANCHOR.y, HERO_PHOTO_ANCHOR.z)
+  const camForwardVec = new T.Vector3()
+  const toPhotoVec = new T.Vector3()
 
   const ac = new AbortController()
   const { signal } = ac
+  store.read.subscribe(() => {
+    storeSnapDirty = true
+  }, signal)
+
+  function rebuildShadowSkipList(): void {
+    shadowSkipList.length = 0
+    if (lounge) shadowSkipList.push(lounge.prints)
+    if (sylviaQ) shadowSkipList.push(sylviaQ)
+    if (ep6Actor) shadowSkipList.push(ep6Actor.root)
+  }
+
+  function setSylviaQPrintMaterial(printing: boolean): void {
+    if (sylviaQUsingPrintMat === printing) return
+    sylviaQUsingPrintMat = printing
+    for (let i = 0; i < sylviaQMaterials.length; i++) {
+      const entry = sylviaQMaterials[i]!
+      entry.mesh.material = printing ? entry.printMat : entry.idleMat
+    }
+  }
 
   function mark2DDirty(): void {
     if (live2DTexture) live2DTexture.needsUpdate = true
@@ -685,12 +811,16 @@ export function mountWhiteTideStage(
   function applyRendererSizing(): void {
     const w = max(1, viewportW || canvas.clientWidth || window.innerWidth)
     const h = max(1, viewportH || canvas.clientHeight || window.innerHeight)
-    const pixelBudget = QUALITY_PIXEL_BUDGETS[quality]
-    const maxDpr = QUALITY_MAX_DPR[quality]
-    const dpr = max(0.75, min(window.devicePixelRatio || 1, maxDpr, Math.sqrt(pixelBudget / (w * h))))
+    const scale = adaptiveGov.scale
+    const pixelBudget = QUALITY_PIXEL_BUDGETS[quality] * scale * scale
+    const maxDpr = QUALITY_MAX_DPR[quality] * scale
+    const dpr = max(0.55, min(window.devicePixelRatio || 1, maxDpr, Math.sqrt(pixelBudget / (w * h))))
     renderer.setPixelRatio(dpr)
     renderer.setSize(w, h, false)
     aoPass.configure(quality)
+    const aoActive = aoPass.rt !== null ? 1 : 0
+    printUniforms.uAoEnabled.value = aoActive
+    if (ep6Actor) ep6Actor.avatar.uniforms.uAoEnabled.value = aoActive
     cam.aspect = w / h
     const baseFov = avatarMode === 'ep6-full' ? 44 : 42
     cam.fov = T.MathUtils.radToDeg(
@@ -700,18 +830,48 @@ export function mountWhiteTideStage(
     cam.updateProjectionMatrix()
   }
 
-  function setAnimQ(name: AnimName, immediate = false): void {
+  function restorePrePostBlendQ(): void {
+    for (let i = 0; i < sBones.length; i++) {
+      if (sDirty[i]) {
+        sBones[i]!.quaternion.copy(sMixerQuat[i]!)
+        sDirty[i] = false
+      }
+    }
+  }
+
+  function setAnimQ(name: AnimName, immediate = false, forceLoop = false): void {
     const next = actionsQ.get(name)
     if (!next) return
+    const spec = SYLVIA_Q_CLIP_BY_STATE[name]
+    const shouldLoop = forceLoop || spec.loop
+    next.setLoop(shouldLoop ? T.LoopRepeat : T.LoopOnce, shouldLoop ? Infinity : 1)
+    next.clampWhenFinished = !shouldLoop
     activeAnimQ = name
-    if (activeActionQ === next) return
-    next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play()
-    if (activeActionQ && !immediate) {
-      activeActionQ.crossFadeTo(next, 0.16, false)
-    } else if (activeActionQ) {
+    if (activeActionQ === next && !immediate) return
+    next.reset().setEffectiveTimeScale(forceLoop ? 1 : spec.timeScale).setEffectiveWeight(1).play()
+    if (activeActionQ && activeActionQ !== next && !immediate) {
+      activeActionQ.crossFadeTo(next, spec.fadeSeconds, false)
+    } else if (activeActionQ && activeActionQ !== next) {
       activeActionQ.stop()
     }
     activeActionQ = next
+  }
+
+  function previewQAnim(anim: AnimName | null): boolean {
+    if (!stageReady || !sylviaQ) return false
+    if (anim === null) {
+      previewAnimQ = null
+      resetQMotionMachineState(qMotionState)
+      setAnimQ('Idle', false, false)
+      return true
+    }
+    if (!actionsQ.has(anim)) return false
+    previewAnimQ = anim
+    qMotionState.anim = anim
+    setAnimQ(anim, true, true)
+    restorePrePostBlendQ()
+    mixerQ?.update(0.016)
+    return true
   }
 
   function impulseSpringWakeup(): void {
@@ -727,6 +887,7 @@ export function mountWhiteTideStage(
     let vy = 0
     let vx = 0
     if (headBone) {
+      headBone.updateWorldMatrix(true, false)
       headBone.getWorldPosition(curHeadPos)
       if (hasHeadPrev && dt > 0.0005) {
         headVel.subVectors(curHeadPos, prevHeadPos).multiplyScalar(invScale / dt)
@@ -736,41 +897,73 @@ export function mountWhiteTideStage(
       prevHeadPos.copy(curHeadPos)
       hasHeadPrev = true
     }
+    const yawRateQ = dt > 0.0005 ? clamp(wrapAngle(yaw - prevYawQ) / dt, -12, 12) : 0
+    prevYawQ = yaw
+
     const motionBoost =
-      activeAnimQ === 'Walk' ? 1.55 : activeAnimQ === 'Jump' ? 2.1 : activeAnimQ === 'Interact' ? 1.25 : 0.78
-    const windFreq = activeAnimQ === 'Walk' ? 4.8 : activeAnimQ === 'Jump' ? 3.6 : 1.8
+      activeAnimQ === 'Run' || activeAnimQ === 'Start'
+        ? 1.95
+        : activeAnimQ === 'Walk' || activeAnimQ === 'Stop'
+          ? 1.5
+          : activeAnimQ === 'Jump'
+            ? 2.15
+            : activeAnimQ === 'TurnL' || activeAnimQ === 'TurnR'
+              ? 1.6
+              : activeAnimQ === 'Interact'
+                ? 1.25
+                : 0.78
+    const windFreq =
+      activeAnimQ === 'Run'
+        ? 6.2
+        : activeAnimQ === 'Walk' || activeAnimQ === 'Start' || activeAnimQ === 'Stop'
+          ? 4.6
+          : activeAnimQ === 'Jump'
+            ? 3.8
+            : 1.8
+
     for (let i = 0; i < sBones.length; i++) {
       const g = sGain[i]!
       const ph = sPhase[i]!
       const kind = sKind[i]!
+      const clipDriven = isQSpringBoneClipDriven(activeAnimQ, sNames[i]!)
       let tx = 0
       let tz = 0
-      if (kind === 'curl') {
+
+      if (clipDriven) {
+        // Hair1-3_L/R & Ribbon1-3_L/R are already animated by Q_* keyframes: add ONLY attenuated
+        // physical inertia (vertical bounce + turning whip) on top of mixer output so we never double-drive!
+        const inertiaGain = g * 0.32
+        tx = clamp(-vy * 0.032 + abs(yawRateQ) * 0.012, -0.14, 0.14) * inertiaGain
+        tz = clamp(vx * 0.025 + yawRateQ * 0.028 * (sSide[i] || 1), -0.14, 0.14) * inertiaGain
+      } else if (kind === 'curl') {
         tx = (-vy * 0.055 + sin(clock * windFreq * 1.2 + ph) * 0.042 * motionBoost) * g
-        tz = (vx * 0.04 + cos(clock * windFreq + ph) * 0.075 * motionBoost) * g
+        tz = (vx * 0.04 + yawRateQ * 0.022 + cos(clock * windFreq + ph) * 0.072 * motionBoost) * g
       } else if (kind === 'ribbon') {
         const outBias = sSide[i]! * 0.045
-        tx =
-          (abs(vy) * 0.04 + (activeAnimQ === 'Walk' ? 0.08 : 0) + sin(clock * windFreq + ph) * 0.045 * motionBoost) *
-          g
-        tz = (outBias + sin(clock * windFreq * 0.9 + ph) * 0.055 * motionBoost) * g
+        tx = (abs(vy) * 0.04 + sin(clock * windFreq + ph) * 0.045 * motionBoost) * g
+        tz = (outBias + yawRateQ * 0.032 * (sSide[i] || 1) + sin(clock * windFreq * 0.9 + ph) * 0.052 * motionBoost) * g
       } else {
-        tx =
-          (max(0, -vy * 0.04) +
-            (activeAnimQ === 'Walk' ? 0.075 : activeAnimQ === 'Jump' ? 0.095 : 0.015) +
-            sin(clock * windFreq * 0.85 + ph) * 0.032 * motionBoost) *
-          g
-        tz = (vx * 0.035 + sin(clock * windFreq + ph) * 0.058 * motionBoost) * g
+        // Hair1-3_C (always constant in clips) or Hair1-3_L/R during Jump/Turn
+        const trail = activeAnimQ === 'Run' ? 0.095 : activeAnimQ === 'Walk' ? 0.065 : activeAnimQ === 'Jump' ? 0.095 : 0.015
+        tx = (max(0, -vy * 0.04) + trail + sin(clock * windFreq * 0.85 + ph) * 0.032 * motionBoost) * g
+        tz = (vx * 0.035 + yawRateQ * 0.026 * (sSide[i] || 1) + sin(clock * windFreq + ph) * 0.055 * motionBoost) * g
       }
+
       const k = sStiff[i]!
       const d = sDamp[i]!
       velX[i]! += ((tx - angX[i]!) * k - velX[i]! * d) * dt
       velZ[i]! += ((tz - angZ[i]!) * k - velZ[i]! * d) * dt
-      angX[i] = clamp(angX[i]! + velX[i]! * dt, -0.26, 0.28)
-      angZ[i] = clamp(angZ[i]! + velZ[i]! * dt, -0.26, 0.26)
-      tmpEuler.set(angX[i]!, 0, angZ[i]!, 'XYZ')
-      tmpQ.setFromEuler(tmpEuler)
-      sBones[i]!.quaternion.copy(sRest[i]!).multiply(tmpQ)
+      const maxLim = clipDriven ? 0.14 : 0.24
+      angX[i] = clamp(angX[i]! + velX[i]! * dt, -maxLim, maxLim)
+      angZ[i] = clamp(angZ[i]! + velZ[i]! * dt, -maxLim, maxLim)
+      if (abs(angX[i]!) > 1e-4 || abs(angZ[i]!) > 1e-4) {
+        // Snapshot mixer quaternion before applying post-blend offset so PropertyMixer constant tracks never drift!
+        sMixerQuat[i]!.copy(sBones[i]!.quaternion)
+        sDirty[i] = true
+        tmpEuler.set(angX[i]!, 0, angZ[i]!, 'XYZ')
+        tmpQ.setFromEuler(tmpEuler)
+        sBones[i]!.quaternion.multiply(tmpQ)
+      }
     }
   }
 
@@ -787,7 +980,7 @@ export function mountWhiteTideStage(
     g.font = '600 30px "Microsoft YaHei",sans-serif'
     g.textAlign = 'right'
     const tag = acSnapped
-      ? `空调已拍入 · ${meta.name} · 金叶 ${collectedLeaves}/6`
+      ? `空调已拍入 · ${meta.name} · 收集 ${collectedLeaves}/6`
       : '秋 · 金叶（待拍入空调解锁四季）'
     g.fillText(tag, c.width - 16, 60)
     g.textAlign = 'left'
@@ -821,7 +1014,7 @@ export function mountWhiteTideStage(
 
   function buildStoryProps(): void {
     if (!apt || !lounge || !light) return
-    const paint = light.paint
+    const paint = light.paintLiving
 
     // Contact shadow under Q-Sylvia
     const shadowTex = makeCanvasTexture(96, 96, (g) => {
@@ -844,13 +1037,16 @@ export function mountWhiteTideStage(
     const borderW = w + 0.09
     const borderD = d + 0.16
     const photoBase = new Builder()
-    photoBase.add(new RoundedBoxGeometry(borderW, 0.026, borderD, 2, 0.005), LIP, x, y - 0.013, z + 0.032, 0.36)
-    lounge.root.add(photoBase.build(paint))
+    photoBase.add(new RoundedBoxGeometry(borderW, 0.026, borderD, 1, 0.005), LIP, x, y - 0.013, z + 0.032, 0.36)
+    const photoBaseMesh = photoBase.build(paint)
+    photoBaseMesh.renderOrder = -2
+    lounge.root.add(photoBaseMesh)
 
     heroBorderMat = new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
+      ...PRESERVE_AO_NORMAL_BLEND,
       uniforms: { uTime: { value: 0 }, uUnlocked: { value: 0 } },
       vertexShader:
         'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -904,17 +1100,16 @@ export function mountWhiteTideStage(
 
     // Wall Air Conditioner
     const acB = new Builder()
-    acB.add(new RoundedBoxGeometry(1.28, 0.31, 0.24, 3, 0.042), LIP, WALL_AC_ANCHOR.x, WALL_AC_ANCHOR.y, WALL_AC_ANCHOR.z, 0.36)
-    acB.add(new RoundedBoxGeometry(1.14, 0.075, 0.05, 2, 0.012), GUIDE, WALL_AC_ANCHOR.x, WALL_AC_ANCHOR.y - 0.095, WALL_AC_ANCHOR.z + 0.102, -0.25)
-    acB.add(new RoundedBoxGeometry(1.22, 0.018, 0.22, 2, 0.006), TEAL, WALL_AC_ANCHOR.x, WALL_AC_ANCHOR.y + 0.146, WALL_AC_ANCHOR.z, -0.05)
-    acB.add(new RoundedBoxGeometry(1.26, 0.012, 0.012, 2, 0.003), BRASS, WALL_AC_ANCHOR.x, WALL_AC_ANCHOR.y + 0.015, WALL_AC_ANCHOR.z + 0.12, 0.18)
-    acB.add(new RoundedBoxGeometry(0.08, 0.07, 0.18, 2, 0.014), LIP, WALL_AC_ANCHOR.x + 0.68, WALL_AC_ANCHOR.y - 0.02, WALL_AC_ANCHOR.z - 0.04, 0.24)
+    acB.add(new RoundedBoxGeometry(1.28, 0.31, 0.24, 2, 0.042), LIP, WALL_AC_ANCHOR.x, WALL_AC_ANCHOR.y, WALL_AC_ANCHOR.z, 0.36)
+    acB.add(new RoundedBoxGeometry(1.14, 0.075, 0.05, 1, 0.012), GUIDE, WALL_AC_ANCHOR.x, WALL_AC_ANCHOR.y - 0.095, WALL_AC_ANCHOR.z + 0.102, -0.25)
+    acB.add(new RoundedBoxGeometry(1.22, 0.018, 0.22, 1, 0.006), TEAL, WALL_AC_ANCHOR.x, WALL_AC_ANCHOR.y + 0.146, WALL_AC_ANCHOR.z, -0.05)
+    acB.add(new RoundedBoxGeometry(1.26, 0.012, 0.012, 1, 0.003), BRASS, WALL_AC_ANCHOR.x, WALL_AC_ANCHOR.y + 0.015, WALL_AC_ANCHOR.z + 0.12, 0.18)
+    acB.add(new RoundedBoxGeometry(0.08, 0.07, 0.18, 1, 0.014), LIP, WALL_AC_ANCHOR.x + 0.68, WALL_AC_ANCHOR.y - 0.02, WALL_AC_ANCHOR.z - 0.04, 0.24)
     lounge.root.add(acB.build(paint))
 
-    wallACVane = new T.Mesh(
-      new RoundedBoxGeometry(1.1, 0.014, 0.075, 2, 0.004),
-      new T.MeshBasicMaterial({ color: 0xebf2f7 }),
-    )
+    const vaneB = new Builder()
+    vaneB.add(new RoundedBoxGeometry(1.1, 0.014, 0.075, 1, 0.004), LIP, 0, 0, 0, 0.32)
+    wallACVane = vaneB.build(paint)
     wallACVane.position.set(WALL_AC_ANCHOR.x, WALL_AC_ANCHOR.y - 0.115, WALL_AC_ANCHOR.z + 0.115)
     wallACVane.rotation.x = 0.05
     apt.decor.add(wallACVane)
@@ -938,14 +1133,7 @@ export function mountWhiteTideStage(
         ctx.fillStyle = grd
         ctx.fillRect(0, 10, 128, 12)
       })
-      const mat = new T.MeshBasicMaterial({
-        map: rTex,
-        color: ribbonColors[i]!,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        side: T.DoubleSide,
-      })
+      const mat = makeUnlitDisplayMat(rTex, 0, true, false, ribbonColors[i]!)
       const mesh = new T.Mesh(new T.PlaneGeometry(0.38, 0.045), mat)
       mesh.position.set(WALL_AC_ANCHOR.x - 0.36 + i * 0.24, WALL_AC_ANCHOR.y - 0.24, WALL_AC_ANCHOR.z + 0.36)
       mesh.rotation.y = PI * 0.5
@@ -956,16 +1144,18 @@ export function mountWhiteTideStage(
 
     // Tabletop AC Remote + floating carried charm
     const cradle = new Builder()
-    cradle.add(new RoundedBoxGeometry(0.12, 0.022, 0.13, 2, 0.006), BRASS, AC_REMOTE_ANCHOR.x, AC_REMOTE_ANCHOR.y + 0.011, AC_REMOTE_ANCHOR.z, 0.16)
-    cradle.add(new RoundedBoxGeometry(0.095, 0.045, 0.022, 2, 0.005), GUIDE, AC_REMOTE_ANCHOR.x, AC_REMOTE_ANCHOR.y + 0.032, AC_REMOTE_ANCHOR.z - 0.045, -0.18)
-    lounge.root.add(cradle.build(paint))
+    cradle.add(new RoundedBoxGeometry(0.12, 0.022, 0.13, 1, 0.006), BRASS, AC_REMOTE_ANCHOR.x, AC_REMOTE_ANCHOR.y + 0.011, AC_REMOTE_ANCHOR.z, 0.16)
+    cradle.add(new RoundedBoxGeometry(0.095, 0.045, 0.022, 1, 0.005), GUIDE, AC_REMOTE_ANCHOR.x, AC_REMOTE_ANCHOR.y + 0.032, AC_REMOTE_ANCHOR.z - 0.045, -0.18)
+    const cradleMesh = cradle.build(paint)
+    cradleMesh.renderOrder = -2
+    lounge.root.add(cradleMesh)
 
     const buildRemoteModel = (scale: number): T.Group => {
       const grp = new T.Group()
       grp.add(
         new T.Mesh(
-          new RoundedBoxGeometry(0.088 * scale, 0.155 * scale, 0.024 * scale, 2, 0.008 * scale),
-          new T.MeshBasicMaterial({ color: 0xf4f7fa }),
+          new RoundedBoxGeometry(0.088 * scale, 0.155 * scale, 0.024 * scale, 1, 0.008 * scale),
+          makeSolidDisplayMat(0xf4f7fa, 1, false),
         ),
       )
       const screenTex = makeCanvasTexture(128, 192, (ctx) => {
@@ -1059,18 +1249,18 @@ export function mountWhiteTideStage(
     selfieSpotMesh.rotation.y = 0.52
     apt.decor.add(selfieSpotMesh)
 
-    flyingPolaroidTex = makeCanvasTexture(256, 300, (g, pw, ph) => drawACPolaroidPrint(g, pw, ph, 0))
+    flyingPolaroidTex = makeCanvasTexture(256, 300, (g, pw, ph) => drawACPolaroidPrint(g, pw, ph, 1))
     flyingPolaroid = new T.Mesh(
       new T.PlaneGeometry(0.18, 0.21),
-      makeUnlitDisplayMat(flyingPolaroidTex, 1, false),
+      makeUnlitDisplayMat(flyingPolaroidTex, 1, false, true),
     )
     flyingPolaroid.visible = false
     apt.decor.add(flyingPolaroid)
 
-    selfiePrintTex = makeCanvasTexture(256, 308, (g, pw, ph) => drawSelfiePolaroidCanvas(g, pw, ph, null, false, 0.2))
+    selfiePrintTex = makeCanvasTexture(256, 308, (g, pw, ph) => drawSelfiePolaroidCanvas(g, pw, ph, null, false, 1))
     selfiePrintMesh = new T.Mesh(
       new T.PlaneGeometry(0.28, 0.34),
-      makeUnlitDisplayMat(selfiePrintTex, 1, false),
+      makeUnlitDisplayMat(selfiePrintTex, 1, false, true),
     )
     selfiePrintMesh.visible = false
     apt.decor.add(selfiePrintMesh)
@@ -1096,13 +1286,7 @@ export function mountWhiteTideStage(
 
     beaconRing = new T.Mesh(
       new T.RingGeometry(0.11, 0.145, 36).rotateX(-PI / 2),
-      new T.MeshBasicMaterial({
-        color: 0x8ef5ff,
-        transparent: true,
-        opacity: 0.85,
-        side: T.DoubleSide,
-        depthWrite: false,
-      }),
+      makeSolidDisplayMat(0x8ef5ff, 0.85, true),
     )
     beaconRing.position.set(AC_REMOTE_ANCHOR.x, SURFACE_Y + 0.015, AC_REMOTE_ANCHOR.z)
     apt.decor.add(beaconRing)
@@ -1147,9 +1331,19 @@ export function mountWhiteTideStage(
 
   function setQuality(q: GpuQualityTier): GpuQualityTier {
     quality = q
-    if (light) light.invalidateShadow()
+    light?.setQuality(q)
+    lounge?.setQuality(q)
+    ep6Actor?.setQuality(q)
+    adaptiveGov.reset(1.8)
     applyRendererSizing()
     return quality
+  }
+
+  function setAdaptiveScale(enabled: boolean): boolean {
+    if (adaptiveGov.setEnabled(enabled)) {
+      applyRendererSizing()
+    }
+    return adaptiveGov.enabled
   }
 
   function stopPrintFxState(): void {
@@ -1159,7 +1353,11 @@ export function mountWhiteTideStage(
     printUniforms.uPrintActive.value = 0
     printUniforms.uCutY.value = 1.15
     printUniforms.uGhostAlpha.value = 0
-    if (printFx) printFx.group.visible = false
+    setSylviaQPrintMaterial(false)
+    if (printFx) {
+      printFx.group.visible = false
+      printFx.setGhostClonesVisible(false)
+    }
     if (sylviaQ) sylviaQ.visible = avatarMode === 'tabletop-q'
     onPrintStatusChange({ active: false, progress: 1, label: '' })
   }
@@ -1191,11 +1389,28 @@ export function mountWhiteTideStage(
     cam.lookAt(ep6LookVec)
   }
 
+  function resetEp6LocomotionState(): void {
+    ep6Drive = 0
+    ep6RunBlend = 0
+    ep6MoveWeight = 0
+    ep6Moving = false
+    ep6LastDist = 0
+    ep6LastYawRate = 0
+    ep6Heading = ep6Yaw
+    ep6PrevYaw = ep6Yaw
+    ep6Actor?.resetLocomotion()
+  }
+
+  function notifyPerfImmediate(): void {
+    onPerfUpdate?.(buildGpuPerfSnapshot(), getRuntimeInfo())
+  }
+
   async function ensureEp6Loaded(targetTier: SylviaFullTier = ep6Tier): Promise<Ep6RoamingActor | null> {
     if (!light || disposed) return null
     if (ep6Actor && ep6Actor.tier === targetTier) return ep6Actor
     if (ep6Loading) return ep6Actor
     ep6Loading = true
+    notifyPerfImmediate()
     try {
       const next = await createEp6RoamingActor(targetTier, normalizedBase, {
         paint: light.paint,
@@ -1214,20 +1429,25 @@ export function mountWhiteTideStage(
       }
       ep6Actor = next
       ep6Tier = targetTier
+      ep6Actor.setQuality(quality)
+      ep6Actor.avatar.uniforms.uAoEnabled.value = aoPass.rt !== null ? 1 : 0
       ep6Actor.setExpression(prevExpr)
       ep6Actor.setWave(prevWave)
+      resetEp6LocomotionState()
       ep6Actor.root.position.copy(ep6Pos)
       ep6Actor.root.rotation.set(0, ep6Yaw, 0)
       ep6Actor.root.visible = avatarMode === 'ep6-full'
       scene.add(ep6Actor.root)
+      rebuildShadowSkipList()
       recordEp6Tier(store, targetTier)
       if (typeof renderer.compileAsync === 'function') {
         await renderer.compileAsync(scene, cam).catch(() => renderer.compile(scene, cam))
       }
-      light.invalidateShadow()
+      light.invalidateActorShadow()
       return ep6Actor
     } finally {
       ep6Loading = false
+      notifyPerfImmediate()
     }
   }
 
@@ -1237,8 +1457,10 @@ export function mountWhiteTideStage(
     if (mode === avatarMode && (mode === 'tabletop-q' || ep6Actor !== null)) return true
 
     keys.clear()
+    resetEp6LocomotionState()
     if (mode === 'ep6-full') {
-      store.dispatch({ type: 'isekai:toast', text: '正在加载 EP6 等身希尔薇娅（69k Meshopt）…' })
+      const tierTris = ep6Tier === 'high' ? '135k' : '69k'
+      store.dispatch({ type: 'isekai:toast', text: `正在加载 EP6 等身希尔薇娅（${tierTris} Meshopt）…` })
       const actor = await ensureEp6Loaded(ep6Tier)
       if (!actor || disposed) return false
       avatarMode = 'ep6-full'
@@ -1252,7 +1474,7 @@ export function mountWhiteTideStage(
       actor.root.rotation.set(0, ep6Yaw, 0)
       applyRendererSizing()
       snapEp6CameraImmediate()
-      light?.invalidateShadow()
+      light?.invalidateActorShadow()
       recordAvatarMode(store, 'ep6-full')
       if (activePrompt !== null) {
         activePrompt = null
@@ -1260,8 +1482,9 @@ export function mountWhiteTideStage(
       }
       store.dispatch({
         type: 'isekai:toast',
-        text: '已切至 EP6 等身希尔薇娅客厅漫游（1.72 m · E 挥手 · B 表情 · G 切高低模 · T 回 Q 版桌）',
+        text: '已切至 EP6 等身希尔薇娅客厅漫游（1.72 m · Shift 小跑 · E 挥手 · B 表情 · G 切高低模 · T 回 Q 版桌）',
       })
+      notifyPerfImmediate()
       return true
     }
 
@@ -1272,9 +1495,9 @@ export function mountWhiteTideStage(
     if (carriedRemoteCharm) carriedRemoteCharm.visible = acAcquired
     applyRendererSizing()
     snapQCameraImmediate()
-    light?.invalidateShadow()
     recordAvatarMode(store, 'tabletop-q')
     store.dispatch({ type: 'isekai:toast', text: '已切回 Q 版希尔薇娅桌面跨维玩法（18.1 cm）' })
+    notifyPerfImmediate()
     return true
   }
 
@@ -1283,7 +1506,7 @@ export function mountWhiteTideStage(
     const target: SylviaFullTier = nextTier ?? (ep6Tier === 'high' ? 'low' : 'high')
     store.dispatch({
       type: 'isekai:toast',
-      text: target === 'high' ? '正在切换 EP6 高清模型（136k 面）…' : '正在切换 EP6 轻量模型（69k 面）…',
+      text: target === 'high' ? '正在切换 EP6 高清模型（135k 面）…' : '正在切换 EP6 轻量模型（69k 面）…',
     })
     const loaded = await ensureEp6Loaded(target)
     if (!loaded) return null
@@ -1291,9 +1514,10 @@ export function mountWhiteTideStage(
       type: 'isekai:toast',
       text:
         target === 'high'
-          ? '已切至 EP6 高清 136k 面（旧显存已释放）'
+          ? '已切至 EP6 高清 135k 面（旧显存已释放）'
           : '已切至 EP6 轻量 69k 面（旧显存已释放）',
     })
+    notifyPerfImmediate()
     return target
   }
 
@@ -1352,6 +1576,7 @@ export function mountWhiteTideStage(
     selfieTimer = 0
     selfieCapturePending = true
     selfieFlashFired = false
+    selfieEmptyDrawn = false
     keys.clear()
     vel.set(0, 0, 0)
     onGround = true
@@ -1359,6 +1584,8 @@ export function mountWhiteTideStage(
     yaw = atan2(POLAROID_ANCHOR.x - SELFIE_SPOT_ANCHOR.x, POLAROID_ANCHOR.z - SELFIE_SPOT_ANCHOR.z)
     sylviaQ.position.copy(pos)
     sylviaQ.rotation.set(0, yaw, 0)
+    previewAnimQ = null
+    resetQMotionMachineState(qMotionState)
     setAnimQ('Interact', true)
     onSnapPhase('selfie-viewfinder', 0)
   }
@@ -1376,7 +1603,8 @@ export function mountWhiteTideStage(
         return true
       }
       acAcquired = true
-      interactTimer = 0.65
+      interactTimer = 1.1
+      previewAnimQ = null
       setAnimQ('Interact')
       if (remoteGroup) remoteGroup.visible = false
       if (carriedRemoteCharm) carriedRemoteCharm.visible = true
@@ -1414,7 +1642,8 @@ export function mountWhiteTideStage(
         })
         return true
       }
-      interactTimer = 0.85
+      interactTimer = 1.15
+      previewAnimQ = null
       setAnimQ('Interact')
       snapActive = true
       snapTimer = 0
@@ -1446,31 +1675,28 @@ export function mountWhiteTideStage(
     const forward =
       Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'))
     const len = hypot(right, forward)
-    const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1.12 : 0.72
+    const shiftHeld = keys.has('ShiftLeft') || keys.has('ShiftRight')
+    const speed = shiftHeld ? SYLVIA_Q_SPECS.runSpeed : SYLVIA_Q_SPECS.walkSpeed
+    let yawDelta = 0
 
     if (len > 0.05) {
+      previewAnimQ = null
       const nr = right / len
       const nf = forward / len
       const moveX = cos(orbitYaw) * nr - sin(orbitYaw) * nf
       const moveZ = -sin(orbitYaw) * nr - cos(orbitYaw) * nf
-      vel.x = lerp(vel.x, moveX * speed, 1 - Math.exp(-dt * 16))
-      vel.z = lerp(vel.z, moveZ * speed, 1 - Math.exp(-dt * 16))
+      vel.x = lerp(vel.x, moveX * speed, 1 - Math.exp(-dt * 15))
+      vel.z = lerp(vel.z, moveZ * speed, 1 - Math.exp(-dt * 15))
       const targetYaw = atan2(moveX, moveZ)
-      yaw += wrapAngle(targetYaw - yaw) * (1 - Math.exp(-dt * 14))
+      yawDelta = wrapAngle(targetYaw - yaw)
+      yaw = wrapAngle(yaw + yawDelta * (1 - Math.exp(-dt * 13)))
     } else {
-      vel.x = lerp(vel.x, 0, 1 - Math.exp(-dt * 18))
-      vel.z = lerp(vel.z, 0, 1 - Math.exp(-dt * 18))
+      vel.x = lerp(vel.x, 0, 1 - Math.exp(-dt * 16))
+      vel.z = lerp(vel.z, 0, 1 - Math.exp(-dt * 16))
     }
 
-    if (!onGround) vel.y -= 6.8 * dt
     pos.x += vel.x * dt
     pos.z += vel.z * dt
-    pos.y += vel.y * dt
-    if (pos.y <= SURFACE_Y) {
-      pos.y = SURFACE_Y
-      vel.y = 0
-      onGround = true
-    }
 
     const box = TABLETOP_ANCHORS.safeWalkableBox
     pos.x = clamp(pos.x, box.minX, box.maxX)
@@ -1489,12 +1715,40 @@ export function mountWhiteTideStage(
       }
     }
 
+    const groundY = getTabletopGroundY(pos.x, pos.z)
+    if (onGround && pos.y > groundY + 0.001) {
+      onGround = false
+    } else if (onGround && pos.y < groundY) {
+      pos.y = groundY
+      vel.y = 0
+    }
+    if (!onGround) {
+      vel.y -= 6.8 * dt
+      pos.y += vel.y * dt
+      if (pos.y <= groundY) {
+        pos.y = groundY
+        vel.y = 0
+        onGround = true
+      }
+    }
+
     interactTimer = max(0, interactTimer - dt)
     const horizSpeed = hypot(vel.x, vel.z)
-    if (!onGround) setAnimQ('Jump')
-    else if (interactTimer > 0) setAnimQ('Interact')
-    else if (horizSpeed > 0.08) setAnimQ('Walk')
-    else setAnimQ('Idle')
+    const airborneJump = !onGround && (vel.y > 0.25 || pos.y - groundY > 0.055)
+    if (previewAnimQ !== null && !airborneJump && interactTimer <= 0) {
+      setAnimQ(previewAnimQ, false, true)
+      return
+    }
+    const nextAnim = stepQSylviaMotionState(qMotionState, {
+      dt,
+      hasMoveInput: len > 0.05,
+      shiftHeld,
+      horizSpeed,
+      yawDelta,
+      airborneJump,
+      interactActive: interactTimer > 0,
+    })
+    setAnimQ(nextAnim)
   }
 
   function stepSnapSequence(dt: number): void {
@@ -1508,17 +1762,13 @@ export function mountWhiteTideStage(
       sfx.shutter()
       onSnapPhase('flash', 0)
       flyingPolaroid.visible = true
-      const c = flyingPolaroidTex.image as HTMLCanvasElement
-      drawACPolaroidPrint(c.getContext('2d')!, c.width, c.height, 0.15)
-      flyingPolaroidTex.needsUpdate = true
+      ;(flyingPolaroid.material as T.ShaderMaterial).uniforms.develop!.value = 0.15
     }
 
     if (t >= 0.65 && t < 2.05) {
       const k = clamp((t - 0.65) / 1.4, 0, 1)
       const ease = k * k * (3 - 2 * k)
-      const c = flyingPolaroidTex.image as HTMLCanvasElement
-      drawACPolaroidPrint(c.getContext('2d')!, c.width, c.height, clamp(k * 1.45, 0.15, 1))
-      flyingPolaroidTex.needsUpdate = true
+      ;(flyingPolaroid.material as T.ShaderMaterial).uniforms.develop!.value = clamp(k * 1.45, 0.15, 1)
 
       const sx = POLAROID_ANCHOR.x - 0.08
       const sy = SURFACE_Y + 0.12
@@ -1588,8 +1838,9 @@ export function mountWhiteTideStage(
       recordSelfieCompleted(store)
       selfiePrintMesh.visible = true
       const c = selfiePrintTex.image as HTMLCanvasElement
-      drawSelfiePolaroidCanvas(c.getContext('2d')!, c.width, c.height, capturedSelfieBuffer, false, 0.25)
+      drawSelfiePolaroidCanvas(c.getContext('2d')!, c.width, c.height, capturedSelfieBuffer, false, 1)
       selfiePrintTex.needsUpdate = true
+      ;(selfiePrintMesh.material as T.ShaderMaterial).uniforms.develop!.value = 0.25
     }
 
     if (t < 2.04) {
@@ -1599,16 +1850,7 @@ export function mountWhiteTideStage(
 
       const k = clamp((t - 0.82) / 1.2, 0, 1)
       const ease = k * k * (3 - 2 * k)
-      const c = selfiePrintTex.image as HTMLCanvasElement
-      drawSelfiePolaroidCanvas(
-        c.getContext('2d')!,
-        c.width,
-        c.height,
-        capturedSelfieBuffer,
-        false,
-        clamp(0.25 + k * 1.15, 0.25, 1),
-      )
-      selfiePrintTex.needsUpdate = true
+      ;(selfiePrintMesh.material as T.ShaderMaterial).uniforms.develop!.value = clamp(0.25 + k * 1.15, 0.25, 1)
 
       const sx = POLAROID_ANCHOR.x - 0.14
       const sy = SURFACE_Y + 0.1
@@ -1632,10 +1874,12 @@ export function mountWhiteTideStage(
       ;(seamHighlightMesh.material as T.ShaderMaterial).uniforms.opacity!.value = glow * 0.96
       selfiePrintMesh.position.set(SELFIE_PRINT_REST.x, SELFIE_PRINT_REST.y, SELFIE_PRINT_REST.z)
       selfiePrintMesh.rotation.set(-PI * 0.5, 0, 0.03)
-      if (sk > 0.5) {
+      if (sk > 0.5 && !selfieEmptyDrawn) {
+        selfieEmptyDrawn = true
         const c = selfiePrintTex.image as HTMLCanvasElement
         drawSelfiePolaroidCanvas(c.getContext('2d')!, c.width, c.height, null, true, 1)
         selfiePrintTex.needsUpdate = true
+        ;(selfiePrintMesh.material as T.ShaderMaterial).uniforms.develop!.value = 1
       }
       onSnapPhase('selfie-seam', sk)
       return
@@ -1669,7 +1913,7 @@ export function mountWhiteTideStage(
         WALL_AC_ANCHOR.y - 0.15 - phase * 0.42,
         WALL_AC_ANCHOR.z + 0.16 + phase * 0.72,
       )
-      ;(m.material as T.MeshBasicMaterial).opacity = acAcquired ? sin(phase * PI) * 0.42 : 0
+      ;(m.material as T.ShaderMaterial).uniforms.opacity!.value = acAcquired ? sin(phase * PI) * 0.42 : 0
     }
 
     if (remoteGroup && remoteGroup.visible) {
@@ -1728,7 +1972,7 @@ export function mountWhiteTideStage(
         const pulse = 1 + 0.14 * sin(clock * 4.2)
         beaconRing.position.set(bx, SURFACE_Y + 0.015, bz)
         beaconRing.scale.setScalar(rScale * pulse)
-        ;(beaconRing.material as T.MeshBasicMaterial).color.setHex(col)
+        hexToDisplayRgb(col, (beaconRing.material as T.ShaderMaterial).uniforms.uColor!.value as T.Vector3)
         beaconBeam.position.set(bx, SURFACE_Y + 0.135, bz)
         beaconBeam.scale.set(rScale, 1, rScale)
       }
@@ -1863,49 +2107,52 @@ export function mountWhiteTideStage(
 
   function stepEp6Roam(dt: number): void {
     if (!ep6Actor) return
-    const running = keys.has('ShiftLeft') || keys.has('ShiftRight')
-    const speed = running ? 2.65 : 1.48
     const right =
       Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'))
     const forward =
       Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'))
-    const mag = hypot(right, forward)
-    let wx = 0
-    let wz = 0
-    if (mag > 0.08) {
-      const inv = 1 / max(1, mag)
-      const nr = right * inv
-      const nf = forward * inv
-      wx = cos(ep6CamYaw) * nr - sin(ep6CamYaw) * nf
-      wz = -sin(ep6CamYaw) * nr - cos(ep6CamYaw) * nf
+    const held = right !== 0 || forward !== 0
+    if (held) {
+      const mag = hypot(right, forward)
+      const nr = right / mag
+      const nf = forward / mag
+      const wx = cos(ep6CamYaw) * nr - sin(ep6CamYaw) * nf
+      const wz = -sin(ep6CamYaw) * nr - cos(ep6CamYaw) * nf
+      ep6Heading = atan2(wx, wz)
+      if (ep6Actor.isWaving()) ep6Actor.setWave(false)
     }
+
+    const shiftHeld = keys.has('ShiftLeft') || keys.has('ShiftRight')
+    ep6Drive = approach(ep6Drive, held ? 1 : 0, dt / (held ? 0.2 : 0.218))
+    ep6RunBlend = approach(ep6RunBlend, held && shiftHeld ? 1 : 0, dt / 0.236)
+
+    const dYaw = wrapAngle(ep6Heading - ep6Yaw)
+    ep6Yaw = wrapAngle(ep6Yaw + clamp(dYaw, -dt * 17, dt * 17))
+    const turnSlowdown = 1 - smooth(0.34, 1.72, abs(dYaw))
+    const speed = EP6_WALK_SPEED + (EP6_RUN_SPEED - EP6_WALK_SPEED) * ep6RunBlend
+    const desiredStep = ep6Drive * speed * dt * turnSlowdown
 
     const oldX = ep6Pos.x
     const oldZ = ep6Pos.z
-    if (wx !== 0 || wz !== 0) {
-      roomSlide(ep6Pos, wx * dt * speed, wz * dt * speed)
+    if (desiredStep > 0) {
+      roomSlide(ep6Pos, sin(ep6Heading) * desiredStep, cos(ep6Heading) * desiredStep)
       ep6Pos.y = roomGround(ep6Pos.x, ep6Pos.z)
     }
 
-    const moved = hypot(ep6Pos.x - oldX, ep6Pos.z - oldZ)
-    const moveRatio = clamp(moved / max(1e-5, speed * dt), 0, 1)
-    ep6Moving = moveRatio > 0.02
-    if (ep6Moving) {
-      const targetYaw = atan2(ep6Pos.x - oldX, ep6Pos.z - oldZ)
-      ep6Yaw = wrapAngle(ep6Yaw + wrapAngle(targetYaw - ep6Yaw) * (1 - Math.exp(-12 * dt)))
-      if (ep6Actor.isWaving()) ep6Actor.setWave(false)
+    const stepDist = hypot(ep6Pos.x - oldX, ep6Pos.z - oldZ)
+    ep6LastDist = stepDist
+    if (dt > 0) {
+      const weightTarget = ep6Drive * clamp(stepDist / max(desiredStep, 1e-6), 0, 1)
+      ep6MoveWeight = approach(ep6MoveWeight, weightTarget, dt / 0.12)
     }
-    ep6MoveWeight = T.MathUtils.damp(ep6MoveWeight, moveRatio, 10, dt)
-    if (ep6MoveWeight > 0.005) {
-      const stride = running ? 11.2 : 7.6
-      ep6WalkPhase += dt * stride * (0.35 + 0.65 * moveRatio)
-    }
+    ep6Moving = ep6MoveWeight > 0.003 || stepDist > 1e-4
     const yawRate = wrapAngle(ep6Yaw - ep6PrevYaw) / max(1e-4, dt)
     ep6PrevYaw = ep6Yaw
+    ep6LastYawRate = yawRate
 
     ep6Actor.root.position.copy(ep6Pos)
     ep6Actor.root.rotation.set(0, ep6Yaw, 0)
-    ep6Actor.update(ep6WalkPhase, ep6MoveWeight, clock, dt, yawRate)
+    ep6Actor.update(stepDist, ep6MoveWeight, ep6RunBlend, clock, dt, yawRate)
 
     const targetYGoal = clamp(1.02 + (1 - clamp((ep6CamDist - 0.72) / 1.4, 0, 1)) * 0.44, 0.96, 1.48)
     ep6TargetY = T.MathUtils.damp(ep6TargetY, targetYGoal, 8, dt)
@@ -1931,11 +2178,14 @@ export function mountWhiteTideStage(
   }
 
   function buildGpuPerfSnapshot(): GpuPerfSnapshot {
+    renderer.getDrawingBufferSize(drawingBufSize)
     return {
       rendererRaw: gpuInfo.rendererRaw,
       rendererShort: gpuInfo.rendererShort,
       vendorRaw: gpuInfo.vendorRaw,
       isSoftware: gpuInfo.isSoftware,
+      isIntegrated: gpuInfo.isIntegrated,
+      igpuHint: gpuInfo.igpuHint,
       quality,
       qualityLabel: QUALITY_LABELS[quality],
       aoTaps: aoPass.aoTaps,
@@ -1945,7 +2195,11 @@ export function mountWhiteTideStage(
       drawCalls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       dpr: Number(renderer.getPixelRatio().toFixed(2)),
+      resolutionScale: adaptiveGov.scale,
+      adaptiveScaleEnabled: adaptiveGov.enabled,
+      physicalSize: [drawingBufSize.x, drawingBufSize.y],
       shadowPasses: light?.shadowPasses ?? 0,
+      actorShadowPasses: light?.actorShadowPasses ?? 0,
     }
   }
 
@@ -1960,7 +2214,9 @@ export function mountWhiteTideStage(
       glbLoaded,
       boneCount,
       springBoneCount: sBones.length,
+      qClipCount,
       activeAnim: activeAnimQ,
+      activeClipName: SYLVIA_Q_CLIP_BY_STATE[activeAnimQ].clipName,
       position: [Number(pos.x.toFixed(3)), Number(pos.y.toFixed(3)), Number(pos.z.toFixed(3))],
       yaw: Number(yaw.toFixed(3)),
       acAcquired,
@@ -2007,11 +2263,13 @@ export function mountWhiteTideStage(
       if (code === 'KeyC') {
         const nextIdx = setPalette(paletteIdx + 1)
         store.dispatch({ type: 'isekai:toast', text: `白潮房间光线：${PALETTE_NAMES[nextIdx]}` })
+        notifyPerfImmediate()
         return
       }
       if (code === 'KeyL') {
         const nextQ = setQuality(((quality + 1) % 3) as GpuQualityTier)
         store.dispatch({ type: 'isekai:toast', text: `GPU 画质档：${QUALITY_LABELS[nextQ]}` })
+        notifyPerfImmediate()
         return
       }
 
@@ -2022,11 +2280,13 @@ export function mountWhiteTideStage(
             type: 'isekai:toast',
             text: ep6Actor.isWaving() ? 'EP6 希尔薇娅：挥手致意中（Wave）' : 'EP6 希尔薇娅：收手待机',
           })
+          notifyPerfImmediate()
         } else if (code === 'KeyB' && ep6Actor) {
           ep6ExprIdx = (ep6ExprIdx + 1) % EP6_EXPRESSION_PRESETS.length
           const preset = EP6_EXPRESSION_PRESETS[ep6ExprIdx]!
           ep6Actor.setExpression(preset.id)
           store.dispatch({ type: 'isekai:toast', text: `EP6 表情：${preset.label}` })
+          notifyPerfImmediate()
         } else if (code === 'KeyG') {
           void switchEp6Tier()
         }
@@ -2036,6 +2296,7 @@ export function mountWhiteTideStage(
       // Q-Sylvia Tabletop controls
       if (code === 'Space') {
         if (!snapActive && !selfieActive && !printFxActive && diveState === '3d' && onGround) {
+          previewAnimQ = null
           vel.y = 1.68
           onGround = false
           setAnimQ('Jump')
@@ -2130,20 +2391,40 @@ export function mountWhiteTideStage(
     if (disposed) return
 
     light = lighting(renderer, scene, paletteData)
+    light.setQuality(quality)
     const roomSource = {
       rawUrl: `${normalizedBase}assets/room/surfaces.bin.gz`,
       layoutUrl: `${normalizedBase}assets/room/surfaces.json`,
       shots: BEDROOM_MINI_SHOTS,
+      buildOriginal: false,
     }
     const qGlbUrl = `${normalizedBase}assets/models/sylvia-q-ep4-web.glb`
 
+    // Share one procedural crown() geometry across all 3 outdoor trees (foliage, sideTree, outsideTree).
+    const sharedTreeBuilder = new Builder()
+    crown(sharedTreeBuilder)
+    const sharedFoliageGeo = sharedTreeBuilder.build(light.paintFoliage).geometry
+
     const [aptRes, loungeRes, gltf] = await Promise.all([
-      room(light.paint, roomSource),
-      livingRoom(light.paint),
+      room(light.paint, roomSource, {
+        bedroom: light.paintBedroom,
+        exterior: light.paintExterior,
+        foliage: light.paintFoliage,
+        sharedFoliageGeo,
+      }),
+      livingRoom(light.paint, {
+        sharedFoliageGeo,
+        materials: {
+          living: light.paintLiving,
+          exterior: light.paintExterior,
+          foliage: light.paintFoliage,
+        },
+      }),
       new GLTFLoader().loadAsync(qGlbUrl),
     ])
 
     if (disposed) {
+      sharedFoliageGeo.dispose()
       disposeObjectTree(aptRes.original)
       disposeObjectTree(aptRes.inside)
       disposeObjectTree(aptRes.exterior)
@@ -2162,10 +2443,11 @@ export function mountWhiteTideStage(
 
     apt = aptRes
     lounge = loungeRes
+    lounge.setQuality(quality)
     apt.original.geometry.dispose()
     apt.decor.add(lounge.decor)
     apt.exterior.add(lounge.exterior)
-    retWallMesh = returnWall(light.paint)
+    retWallMesh = returnWall(light.paintFront)
     scene.add(
       apt.shell,
       apt.inside,
@@ -2177,7 +2459,7 @@ export function mountWhiteTideStage(
       lounge.root,
     )
 
-    // Setup Q-Sylvia with WhiteTide printable NPR material + BlueCloudPrintFX (constructed pre-scale!)
+    // Setup Q-Sylvia with idle Early-Z NPR material (swaps to printable cut shader only during printFX!)
     const model = gltf.scene
     model.name = 'Sylvia_Q_EP4_Web'
     const paintU = light.paint.uniforms
@@ -2201,7 +2483,28 @@ export function mountWhiteTideStage(
       for (const om of oldMats) {
         if (om) replacedMats.add(om)
       }
-      m.material = makePrintableSylviaNPRMaterial(srcMap, keyDirU, keyColU, fillColU, maxAniso, printUniforms)
+      const aoMask = resolveQSylviaAoMask(m.name, srcMat?.name ?? '')
+      const idleMat = makeIdleSylviaNPRMaterial(
+        srcMap,
+        keyDirU,
+        keyColU,
+        fillColU,
+        maxAniso,
+        aoMask,
+        printUniforms.uAoEnabled,
+      )
+      const printMat = makePrintableSylviaNPRMaterial(
+        srcMap,
+        keyDirU,
+        keyColU,
+        fillColU,
+        maxAniso,
+        printUniforms,
+        aoMask,
+        printUniforms.uAoEnabled,
+      )
+      sylviaQMaterials.push({ mesh: m, idleMat, printMat })
+      m.material = idleMat
     })
     for (const oldMat of replacedMats) {
       for (const val of Object.values(oldMat as unknown as Record<string, unknown>)) {
@@ -2213,6 +2516,7 @@ export function mountWhiteTideStage(
     // Construct BlueCloudPrintFX BEFORE scaling so bind-pose surface point-cloud samples unscaled mesh
     printFx = new BlueCloudPrintFX(model, FIGURINE_SCALE, printUniforms)
     printFx.group.visible = false
+    printFx.setGhostClonesVisible(false)
     scene.add(printFx.group)
 
     model.scale.setScalar(FIGURINE_SCALE)
@@ -2220,12 +2524,18 @@ export function mountWhiteTideStage(
     model.rotation.set(0, yaw, 0)
     scene.add(model)
     sylviaQ = model
+    rebuildShadowSkipList()
 
     mixerQ = new T.AnimationMixer(model)
-    for (const clip of gltf.animations) {
+    const clipByName = new Map(gltf.animations.map((c) => [c.name, c]))
+    qClipCount = gltf.animations.length
+    for (const spec of SYLVIA_Q_CLIPS) {
+      const clip = clipByName.get(spec.clipName) ?? clipByName.get(spec.state)
+      if (!clip) continue
       const act = mixerQ.clipAction(clip)
-      act.setLoop(T.LoopRepeat, Infinity)
-      actionsQ.set(clip.name, act)
+      act.setLoop(spec.loop ? T.LoopRepeat : T.LoopOnce, spec.loop ? Infinity : 1)
+      act.clampWhenFinished = !spec.loop
+      actionsQ.set(spec.state, act)
     }
     setAnimQ('Idle', true)
     mixerQ.update(0.01)
@@ -2235,7 +2545,9 @@ export function mountWhiteTideStage(
       const b = model.getObjectByName(name) as T.Bone | null
       if (!b) continue
       sBones.push(b)
-      sRest.push(b.quaternion.clone())
+      sNames.push(name)
+      sMixerQuat.push(b.quaternion.clone())
+      sDirty.push(false)
       sStiff.push(stiff)
       sDamp.push(damp)
       sGain.push(gain)
@@ -2255,11 +2567,19 @@ export function mountWhiteTideStage(
     applyRendererSizing()
     snapQCameraImmediate()
 
-    if (typeof renderer.compileAsync === 'function') {
-      await renderer.compileAsync(scene, cam).catch(() => renderer.compile(scene, cam))
-    } else {
-      renderer.compile(scene, cam)
+    const compileScene = async (): Promise<void> => {
+      if (typeof renderer.compileAsync === 'function') {
+        await renderer.compileAsync(scene, cam).catch(() => renderer.compile(scene, cam))
+      } else {
+        renderer.compile(scene, cam)
+      }
     }
+    // Pre-compile both printable and idle Q-Sylvia materials at boot to prevent first-print hitch
+    setSylviaQPrintMaterial(true)
+    await compileScene()
+    if (disposed) return
+    setSylviaQPrintMaterial(false)
+    await compileScene()
     if (disposed) return
 
     loadMs = Math.round(performance.now() - t0)
@@ -2268,7 +2588,9 @@ export function mountWhiteTideStage(
       mark2DDirty()
     }
     if (isActive && light && apt) {
-      light.draw(cam, clock, pos, false, true, 15, apt.exterior, apt.decor, false, aoPass.rt, false)
+      light.draw(cam, clock, pos, false, true, 15, apt.exterior, apt.decor, false, aoPass.rt, false, {
+        shadowSkip: shadowSkipList,
+      })
       aoPass.resolve()
     }
   })()
@@ -2289,12 +2611,24 @@ export function mountWhiteTideStage(
     ep6CamYaw = EP6_INITIAL.camYaw
     ep6CamPitch = EP6_INITIAL.camPitch
     ep6CamDist = ep6SmoothDist = EP6_INITIAL.dist
+    resetEp6LocomotionState()
 
     pos.set(SYLVIA_INITIAL.x, SYLVIA_INITIAL.y, SYLVIA_INITIAL.z)
     vel.set(0, 0, 0)
     yaw = SYLVIA_INITIAL.yaw
+    prevYawQ = yaw
     onGround = true
     interactTimer = 0
+    previewAnimQ = null
+    resetQMotionMachineState(qMotionState)
+    restorePrePostBlendQ()
+    for (let i = 0; i < angX.length; i++) {
+      angX[i] = 0
+      velX[i] = 0
+      angZ[i] = 0
+      velZ[i] = 0
+    }
+    hasHeadPrev = false
     orbitYaw = 0.05
     orbitPitch = 0.27
     orbitDist = 1.64
@@ -2330,7 +2664,7 @@ export function mountWhiteTideStage(
     onSnapPhase('idle', 0)
     applyRendererSizing()
     snapQCameraImmediate()
-    light?.invalidateShadow()
+    light?.invalidateActorShadow()
     updatePrompt()
   }
 
@@ -2354,8 +2688,10 @@ export function mountWhiteTideStage(
     switchEp6Tier,
     cycleQuality: () => setQuality(((quality + 1) % 3) as GpuQualityTier),
     setQuality,
+    setAdaptiveScale,
     cyclePalette: () => setPalette(paletteIdx + 1),
     triggerInteraction,
+    previewQAnim,
     isTransitionBusy: () => printFxActive || snapActive || selfieActive || diveState !== '3d',
     mark2DDirty,
     resetLocal,
@@ -2402,6 +2738,7 @@ export function mountWhiteTideStage(
         recordAvatarMode(store, 'tabletop-q')
         if (ep6Actor) ep6Actor.root.visible = false
         printFxActive = true
+        setSylviaQPrintMaterial(true)
         printDuration = pending.duration
         printCountRef = pending.count
         printProgress = 0.01
@@ -2417,6 +2754,9 @@ export function mountWhiteTideStage(
         }
         if (contactShadow) contactShadow.visible = false
         if (carriedRemoteCharm) carriedRemoteCharm.visible = false
+        previewAnimQ = null
+        resetQMotionMachineState(qMotionState)
+        restorePrePostBlendQ()
         setAnimQ('Idle', true)
         sfx.playPrintStart(printDuration)
         onPrintStatusChange({ active: true, progress: printProgress, label: printPhaseLabel })
@@ -2426,8 +2766,12 @@ export function mountWhiteTideStage(
       } else {
         const saved = state.snapshots.reality_3d
         if (saved && avatarMode === 'tabletop-q') {
-          pos.set(saved.position[0], saved.position[1], saved.position[2] ?? SYLVIA_INITIAL.z)
+          const sx = saved.position[0]
+          const sz = saved.position[2] ?? SYLVIA_INITIAL.z
+          const groundY = getTabletopGroundY(sx, sz)
+          pos.set(sx, max(saved.position[1], groundY), sz)
           yaw = saved.facing
+          onGround = pos.y <= groundY + 0.001
         }
         stopPrintFxState()
         if (contactShadow) contactShadow.visible = avatarMode === 'tabletop-q'
@@ -2440,7 +2784,7 @@ export function mountWhiteTideStage(
       }
 
       applyRendererSizing()
-      light?.invalidateShadow()
+      light?.invalidateActorShadow()
       updatePrompt()
     },
     exit() {
@@ -2467,28 +2811,50 @@ export function mountWhiteTideStage(
     },
     update({ dt }: Frame) {
       if (!isActive || !stageReady || !light || !apt) return
-      const step = min(dt, 0.05)
+      const step = clamp(dt, 0, 0.05)
       clock += step
       live2DTimer += step
 
-      const snap = readIntegrationSnapshot(store.read.getState())
-      if (snap.season !== currentSeason || snap.leaves !== collectedLeaves || snap.acUnlocked !== acSnapped) {
-        currentSeason = snap.season
-        collectedLeaves = snap.leaves
-        if (snap.acUnlocked && !acSnapped) {
-          acAcquired = true
-          acSnapped = true
-          if (remoteGroup) remoteGroup.visible = false
-          refreshWallACLed()
+      if (storeSnapDirty) {
+        storeSnapDirty = false
+        const snap = readIntegrationSnapshot(store.read.getState())
+        if (snap.season !== currentSeason || snap.leaves !== collectedLeaves || snap.acUnlocked !== acSnapped) {
+          currentSeason = snap.season
+          collectedLeaves = snap.leaves
+          if (snap.acUnlocked && !acSnapped) {
+            acAcquired = true
+            acSnapped = true
+            if (remoteGroup) remoteGroup.visible = false
+            refreshWallACLed()
+          }
+          refreshHeroCaption()
+          if (onRefresh2DPhoto(0.016, printFxActive) && live2DTexture) {
+            live2DTexture.needsUpdate = true
+          }
+          live2DTimer = 0
         }
-        refreshHeroCaption()
       }
 
-      // Gently refresh live 2D photo on the giant oak table (~12 Hz, zero 2D gameplay overhead)
-      if (live2DTimer >= 0.085) {
-        live2DTimer = 0
-        if (onRefresh2DPhoto(0.04, printFxActive) && live2DTexture) {
-          live2DTexture.needsUpdate = true
+      // Gently refresh compact 512x288 live 2D photo (~6 Hz tabletop, ~12 Hz printing, paused when EP6 looks away!)
+      const photoInterval = printFxActive ? 0.085 : 0.165
+      if (live2DTimer >= photoInterval) {
+        let shouldRefreshPhoto = true
+        if (avatarMode === 'ep6-full' && !printFxActive) {
+          if (ep6Pos.z <= 4.2 || cam.position.distanceToSquared(heroPhotoCenter) > 28) {
+            shouldRefreshPhoto = false
+          } else {
+            cam.getWorldDirection(camForwardVec)
+            toPhotoVec.subVectors(heroPhotoCenter, cam.position).normalize()
+            shouldRefreshPhoto = camForwardVec.dot(toPhotoVec) > 0.2
+          }
+        }
+        if (shouldRefreshPhoto) {
+          live2DTimer = 0
+          if (onRefresh2DPhoto(photoInterval * 0.5, printFxActive) && live2DTexture) {
+            live2DTexture.needsUpdate = true
+          }
+        } else {
+          live2DTimer = photoInterval
         }
       }
 
@@ -2501,8 +2867,8 @@ export function mountWhiteTideStage(
         sylviaQ.visible = true
         sylviaQ.position.copy(printAnchor)
         sylviaQ.rotation.set(0, yaw, 0)
+        restorePrePostBlendQ()
         if (mixerQ) mixerQ.update(step)
-        sylviaQ.updateMatrixWorld(true)
 
         let cutY = 0
         if (printFx) {
@@ -2513,10 +2879,13 @@ export function mountWhiteTideStage(
 
         if (printProgress >= 1) {
           printFxActive = false
+          setSylviaQPrintMaterial(false)
           if (printFx) printFx.apply(1, clock, printAnchor, yaw)
           if (contactShadow) {
+            const groundY = getTabletopGroundY(pos.x, pos.z)
             contactShadow.visible = true
-            contactShadow.position.set(pos.x, pos.y + 0.004, pos.z)
+            contactShadow.position.set(pos.x, groundY + 0.004, pos.z)
+            contactShadow.scale.setScalar(1)
           }
           if (carriedRemoteCharm) carriedRemoteCharm.visible = acAcquired
           orbitYaw = 0.24
@@ -2534,11 +2903,13 @@ export function mountWhiteTideStage(
           updatePrompt()
         }
 
-        light.draw(cam, clock, pos, false, true, 15, apt.exterior, apt.decor, false, aoPass.rt, false)
+        light.draw(cam, clock, pos, false, true, 15, apt.exterior, apt.decor, false, aoPass.rt, false, {
+          shadowSkip: shadowSkipList,
+        })
         aoPass.resolve()
       } else if (avatarMode === 'ep6-full' && ep6Actor) {
         stepEp6Roam(step)
-        const dynamicShadow = quality === 2
+        const dynamicShadow = quality >= 1
         light.draw(
           cam,
           clock,
@@ -2548,9 +2919,13 @@ export function mountWhiteTideStage(
           15,
           apt.exterior,
           apt.decor,
-          ep6Moving || ep6Actor.isWaveActive(),
+          ep6MoveWeight > 0.003 || ep6LastDist > 1e-4 || abs(ep6LastYawRate) > 0.05 || ep6Actor.isWaveActive(),
           aoPass.rt,
           dynamicShadow,
+          {
+            actorRoot: ep6Actor.root,
+            shadowSkip: shadowSkipList,
+          },
         )
         aoPass.resolve()
       } else if (sylviaQ) {
@@ -2561,16 +2936,19 @@ export function mountWhiteTideStage(
         sylviaQ.position.copy(pos)
         sylviaQ.rotation.set(0, yaw, 0)
         if (contactShadow) {
-          contactShadow.position.set(pos.x, SURFACE_Y + 0.004, pos.z)
-          contactShadow.scale.setScalar(clamp(1 - (pos.y - SURFACE_Y) * 1.4, 0.45, 1))
+          const groundY = getTabletopGroundY(pos.x, pos.z)
+          contactShadow.position.set(pos.x, groundY + 0.004, pos.z)
+          contactShadow.scale.setScalar(clamp(1 - max(0, pos.y - groundY) * 1.4, 0.45, 1))
         }
+        restorePrePostBlendQ()
         if (mixerQ) mixerQ.update(step)
-        sylviaQ.updateMatrixWorld(true)
         stepSpringsQ(step)
         updateTabletopCamera(step)
         updatePrompt()
 
-        light.draw(cam, clock, pos, false, true, 15, apt.exterior, apt.decor, false, aoPass.rt, false)
+        light.draw(cam, clock, pos, false, true, 15, apt.exterior, apt.decor, false, aoPass.rt, false, {
+          shadowSkip: shadowSkipList,
+        })
         aoPass.resolve()
 
         // Capture real 3D selfie directly from resolved WebGL2 framebuffer at viewfinder lock!
@@ -2581,6 +2959,13 @@ export function mountWhiteTideStage(
           const ch = canvas.height
           const sz = min(cw, ch) * 0.82
           bctx.drawImage(canvas, (cw - sz) * 0.5, (ch - sz) * 0.46, sz, sz, 0, 0, 256, 256)
+        }
+      }
+
+      // Smooth adaptive resolution scaling governor (only during steady-state gameplay)
+      if (!printFxActive && !snapActive && !selfieActive && diveState === '3d') {
+        if (adaptiveGov.sample(dt, quality)) {
+          applyRendererSizing()
         }
       }
 
@@ -2617,6 +3002,17 @@ export function mountWhiteTideStage(
         disposeObjectTree(printFx.group, seen)
         printFx = null
       }
+      for (const entry of sylviaQMaterials) {
+        if (!seen.has(entry.idleMat)) {
+          seen.add(entry.idleMat)
+          entry.idleMat.dispose()
+        }
+        if (!seen.has(entry.printMat)) {
+          seen.add(entry.printMat)
+          entry.printMat.dispose()
+        }
+      }
+      sylviaQMaterials.length = 0
       if (sylviaQ) {
         scene.remove(sylviaQ)
         disposeObjectTree(sylviaQ, seen)

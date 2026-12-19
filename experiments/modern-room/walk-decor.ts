@@ -7,11 +7,11 @@ import {STONE as S, LIP as W, BRASS as A, TEAL as Q, LEAF as L, BARK as B, CRYST
 export function returnWall(mat:T.Material){
  const m=new Builder(),{sin,cos,PI}=Math
  const box=(c:number,x:number,y:number,z:number,w:number,h:number,d:number,t=0,r=0)=>{
-   if(r)m.add(new RoundedBoxGeometry(w,h,d,2,r),c,x,y,z,t)
+   if(r)m.add(new RoundedBoxGeometry(w,h,d,1,r),c,x,y,z,t)
    else m.box(c,x,y,z,w,h,d,t)
  }
- const circle=(c:number,x:number,y:number,z:number,r:number,d:number,t=0)=>m.add(new T.CylinderGeometry(r,r,d,48).rotateX(PI/2),c,x,y,z,t)
- const torus=(c:number,x:number,y:number,z:number,r:number,d:number,t=0)=>m.add(new T.TorusGeometry(r,d,8,64),c,x,y,z,t)
+ const circle=(c:number,x:number,y:number,z:number,r:number,d:number,t=0)=>m.add(new T.CylinderGeometry(r,r,d,28).rotateX(PI/2),c,x,y,z,t)
+ const torus=(c:number,x:number,y:number,z:number,r:number,d:number,t=0)=>m.add(new T.TorusGeometry(r,d,6,28),c,x,y,z,t)
  const book=(x:number,y:number,z:number,j:number)=>{
    const h=.215+.038*Math.abs(sin(j*2.1+1))
    const col=[Q,W,L,I,E,A][j%6]!
@@ -46,7 +46,7 @@ export function returnWall(mat:T.Material){
  for(const x of [-2.93,-2.24]){
    box(W,x,1.315,3.359,.664,2.268,.049,.093,.012)
    box(E,x,1.315,3.329,.58,2.166,.024,.35,.006)
-   for(let j=0;j<10;j++)box(W,x-.252+j*.056,1.313,3.311,.035,2.13,.024,.146,.006)
+   for(let j=0;j<10;j++)box(W,x-.252+j*.056,1.313,3.311,.035,2.13,.024,.146)
    box(B,x+(x<-2.6?.236:-.236),1.122,3.274,.052,.426,.056,.22,.013)
    box(A,x+(x<-2.6?.236:-.236),1.122,3.241,.033,.175,.019,.23)
  }
@@ -75,13 +75,13 @@ export function returnWall(mat:T.Material){
      circle(K,x,y,3.467,r,.033,.11)
      torus(A,x,y,3.449,r-.006,.004)
      circle(K,x,y,3.446,r*.62,.025,-.377)
-     m.oval(K,x,y,3.434,r*.38,r*.38,r*.186)
+     m.oval(K,x,y,3.434,r*.38,r*.38,r*.186,0,10,6)
    }
  }
  box(B,0,.812,3.659,.754,.11,.443,.241,.022)
  box(K,0,.867,3.659,.718,.016,.428)
  m.disk(K,.064,.886,3.66,.195,.029,.195,-.46)
- for(let i=0;i<5;i++)m.add(new T.TorusGeometry(.082+.021*i,.002,4,64).rotateX(Math.PI/2),K,.064,.902,3.66,.35)
+ for(let i=0;i<5;i++)m.add(new T.TorusGeometry(.082+.021*i,.002,4,24).rotateX(Math.PI/2),K,.064,.902,3.66,.35)
  m.disk(L,.064,.906,3.66,.069,.008,.069,-.73)
  m.disk(A,.064,.916,3.66,.009,.021)
  m.disk(A,-.269,.921,3.77,.043,.091)

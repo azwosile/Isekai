@@ -119,10 +119,11 @@ body.snap-hidden #notice {
 }
 
 .goal-pill {
+  display: inline-block;
   color: var(--ink-soft);
-  flex: 0 1 268px;
+  flex: 0 1 320px;
   min-width: 0;
-  max-width: 268px;
+  max-width: 320px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -287,6 +288,15 @@ body.snap-hidden #notice {
 .gpu-perf-panel code {
   font-family: ui-monospace, Consolas, monospace;
   color: #fff6d8;
+}
+
+.gpu-perf-hint {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 224, 152, 0.22);
+  color: var(--gold);
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 /* Blue-Cloud Print Progress Banner */

@@ -63,10 +63,10 @@ export function createStage<K extends string, S = void>(
         worlds.set(key, next)
       }
       const old = active === undefined ? undefined : worlds.get(active)
-      if (view) next.adapter.resize(view)
-      next.adapter.enter?.(readState())
       old?.adapter.exit?.()
       if (old) old.canvas.hidden = true
+      if (view) next.adapter.resize(view)
+      next.adapter.enter?.(readState())
       active = key
       next.canvas.hidden = false
       next.canvas.focus({ preventScroll: true })

@@ -35,6 +35,7 @@ export interface SylviaFullUniforms {
   power: THREE.IUniform<number>
   rim: THREE.IUniform<number>
   look: THREE.IUniform<THREE.Vector2>
+  uAoEnabled: THREE.IUniform<number>
   [key: string]: THREE.IUniform<unknown>
 }
 
@@ -43,10 +44,12 @@ export interface SylviaFullAvatar {
   parts: THREE.SkinnedMesh[]
   uniforms: SylviaFullUniforms
   face: (values?: SylviaFaceValues) => void
-  pose: (amount?: number) => void
+  pose: (amount?: number, skipMatrixUpdate?: boolean) => void
+  setQuality: (q: 0 | 1 | 2) => void
   dispose: () => void
   mixer: THREE.AnimationMixer
   clip: THREE.AnimationClip | undefined
+  readonly clips: readonly THREE.AnimationClip[]
 }
 
 const MOUTH_AND_MOOD_KEYS = [
@@ -72,7 +75,13 @@ export const SYLVIA_FULL_SPECS = {
   meshes: 96,
   vertices: 128_130,
   waveClipName: 'Wave',
+  walkClipName: 'Walk_Test',
+  runClipName: 'Run_Test',
   wavePoseDurationSeconds: 0.72,
+  walkPeriodSeconds: 1,
+  runPeriodSeconds: 2 / 3,
+  walkStrideRawMeters: 0.88,
+  runStrideRawMeters: 1.32,
   morphNames: [
     'smile',
     'happy',
@@ -91,14 +100,14 @@ export const SYLVIA_FULL_SPECS = {
   tiers: {
     high: {
       filename: 'sylvia-full-high.glb',
-      bytes: 4_786_056,
-      triangles: 136_294,
+      bytes: 4_844_372,
+      triangles: 134_648,
       draws: 7,
     },
     low: {
       filename: 'sylvia-full-low.glb',
-      bytes: 2_389_004,
-      triangles: 69_686,
+      bytes: 2_453_304,
+      triangles: 68_872,
       draws: 7,
     },
   },
@@ -186,7 +195,7 @@ void main(){
 const FRAGMENT_SHADER = `
 uniform sampler2D albedo;
 uniform vec3 lightDir,sun,sky;
-uniform float power,rim;
+uniform float power,rim,uAoEnabled;
 uniform float night;
 uniform vec2 look;
 varying vec4 attr;
@@ -197,6 +206,19 @@ varying vec3 pigment;
 #endif
 float bell(float t){return exp(-t*t);}
 void main(){
+ vec3 c;
+ #ifdef PAINT
+ c=pigment;
+ #else
+ vec2 uv0=st;
+ #ifdef Eye
+ uv0+=vec2(-.092,.066)*look;
+ #endif
+ c=texture2D(albedo,uv0).rgb;
+ #endif
+ #if defined(Ink) || defined(Eye)
+ c*=mix(vec3(1.),sun,.18);
+ #else
  vec3 N=normalize(norm); if(N.z<0.)N=-N;
  vec3 direct=normalize(mat3(viewMatrix)*lightDir);
  vec3 L=normalize(mix(normalize(vec3(-.32,.55,.77)),direct,.354));
@@ -214,19 +236,6 @@ void main(){
  float h=attr.z;
  float fres=smoothstep(.57,.94,edge);
  vec3 H=normalize(L+vec3(0.,0.,1.));
- vec3 c;
- #ifdef PAINT
- c=pigment;
- #else
- vec2 uv0=st;
- #ifdef Eye
- uv0+=vec2(-.092,.066)*look;
- #endif
- c=texture2D(albedo,uv0).rgb;
- #endif
- #if defined(Ink) || defined(Eye)
- c*=mix(vec3(1.),sun,.18);
- #else
  float t=.19+.60*smoothstep(.06,.155,d)+.21*smoothstep(.28,.9,d);
  vec3 ink=vec3(.34,.35,.59),shadow=vec3(.44,.48,.70);
  float cavity=.63;
@@ -273,7 +282,14 @@ void main(){
  c=mix(c,sky,air*.53);
  #endif
  #endif
- gl_FragColor=vec4(c,1.);
+ #if defined(Face) || defined(Eye) || defined(Ink)
+ float aoMask=0.;
+ #elif defined(Skin)
+ float aoMask=.08;
+ #else
+ float aoMask=.35;
+ #endif
+ gl_FragColor=vec4(c,mix(1.,aoMask,uAoEnabled));
 }`
 
 function extractAlbedoMap(material: THREE.Material): THREE.Texture | null {
@@ -306,6 +322,7 @@ export async function loadSylviaFull(
     power: { value: 1 },
     rim: { value: 0.26 },
     look: { value: new THREE.Vector2() },
+    uAoEnabled: { value: 0 },
   }
 
   if (tide) {
@@ -346,6 +363,7 @@ export async function loadSylviaFull(
     }
     if (tide) {
       defines.WORLD_TIDE = 1
+      defines.SHADOW_TAPS = 4
     }
 
     obj.material = new THREE.ShaderMaterial({
@@ -362,32 +380,84 @@ export async function loadSylviaFull(
     obj.frustumCulled = false
   })
 
+  // Pre-cache morph-target index bindings once to avoid per-frame Object.entries() & object allocations!
+  const morphNames = SYLVIA_FULL_SPECS.morphNames
+  const morphBindings: { influences: number[]; pairs: { morphIdx: number; nameIdx: number }[] }[] = []
+  for (const part of parts) {
+    const dict = part.morphTargetDictionary
+    const influences = part.morphTargetInfluences
+    if (!dict || !influences) continue
+    const pairs: { morphIdx: number; nameIdx: number }[] = []
+    for (let ni = 0; ni < morphNames.length; ni++) {
+      const idx = dict[morphNames[ni]!]
+      if (idx !== undefined) pairs.push({ morphIdx: idx, nameIdx: ni })
+    }
+    if (pairs.length > 0) morphBindings.push({ influences, pairs })
+  }
+  const scratchWeights = new Float32Array(morphNames.length)
+
   const mixer = new THREE.AnimationMixer(root)
-  const clip = gltf.animations[0]
+  const clips: readonly THREE.AnimationClip[] = gltf.animations
+  const clip = clips.find((c) => c.name === SYLVIA_FULL_SPECS.waveClipName) ?? clips[0]
   const action = clip ? mixer.clipAction(clip) : null
   if (action) {
     action.play()
     action.paused = true
   }
 
-  function pose(amount = 0): void {
+  function pose(amount = 0, skipMatrixUpdate = false): void {
     if (!action) return
     action.time = SYLVIA_FULL_SPECS.wavePoseDurationSeconds * amount
     mixer.update(0)
-    root.updateMatrixWorld(true)
+    if (!skipMatrixUpdate) root.updateMatrixWorld(true)
   }
 
   function face(values: SylviaFaceValues = {}): void {
-    const normalized = normalizeSylviaFaceValues(values)
-    for (const part of parts) {
-      const dict = part.morphTargetDictionary
-      const influences = part.morphTargetInfluences
-      if (!dict || !influences) continue
-      for (const [key, index] of Object.entries(dict)) {
-        influences[index] = normalized[key] ?? 0
+    // 0..9 = MOUTH_AND_MOOD_KEYS, 10 = blinkL, 11 = blinkR, 12 = up
+    let sum = 0
+    for (let i = 0; i < morphNames.length; i++) {
+      const raw = values[morphNames[i]!]
+      const v = typeof raw === 'number' && Number.isFinite(raw) ? raw : 0
+      scratchWeights[i] = v
+      if (i < 10) sum += v
+    }
+    const autoBlink = Math.max(
+      scratchWeights[1]!, // happy
+      scratchWeights[3]! * 0.19, // serious
+      scratchWeights[2]! * 0.1, // sad
+    )
+    scratchWeights[10] = Math.max(autoBlink, scratchWeights[10]!)
+    scratchWeights[11] = Math.max(autoBlink, scratchWeights[11]!)
+    if (sum > 1) {
+      const inv = 1 / sum
+      for (let i = 0; i < 10; i++) scratchWeights[i]! *= inv
+    }
+    for (let b = 0; b < morphBindings.length; b++) {
+      const { influences, pairs } = morphBindings[b]!
+      for (let k = 0; k < pairs.length; k++) {
+        const pair = pairs[k]!
+        influences[pair.morphIdx] = scratchWeights[pair.nameIdx]!
       }
     }
     uniforms.look.value.set(values.lookX ?? 0, values.lookZ ?? 0)
+  }
+
+  function setQuality(q: 0 | 1 | 2): void {
+    const aniso = q === 0 ? 1 : q === 1 ? 2 : 4
+    const taps = q === 0 ? 1 : q === 1 ? 4 : 9
+    for (const part of parts) {
+      const mat = part.material
+      if (!(mat instanceof THREE.ShaderMaterial)) continue
+      const tex = mat.uniforms.albedo?.value as THREE.Texture | null | undefined
+      if (tex && tex.anisotropy !== aniso) {
+        tex.anisotropy = aniso
+        tex.needsUpdate = true
+      }
+      if (tide && mat.defines.SHADOW_TAPS !== taps) {
+        mat.defines.SHADOW_TAPS = taps
+        mat.needsUpdate = true
+      }
+    }
   }
 
   function dispose(): void {
@@ -405,5 +475,5 @@ export async function loadSylviaFull(
     }
   }
 
-  return { root, parts, uniforms, face, pose, dispose, mixer, clip }
+  return { root, parts, uniforms, face, pose, setQuality, dispose, mixer, clip, clips }
 }

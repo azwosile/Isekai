@@ -18,6 +18,7 @@ import {
   type SeasonStageAdapter,
 } from './world2d/season-stage.ts'
 import type {
+  AnimName,
   GpuPerfSnapshot,
   InteractTarget,
   SnapPhase,
@@ -71,6 +72,7 @@ const perfGpuEl = document.querySelector<HTMLElement>('#perfGpu')!
 const perfPipelineEl = document.querySelector<HTMLElement>('#perfPipeline')!
 const perfLoadEl = document.querySelector<HTMLElement>('#perfLoad')!
 const perfAvatarEl = document.querySelector<HTMLElement>('#perfAvatar')!
+const perfHintEl = document.querySelector<HTMLElement>('#perfHint')!
 
 const viewfinderEl = document.querySelector<HTMLElement>('#viewfinder')!
 const vfTagEl = document.querySelector<HTMLElement>('#vfTag')!
@@ -123,18 +125,37 @@ function updatePromptUI(prompt: TabletopPrompt | SeasonPrompt | null): void {
   promptPill.hidden = false
 }
 
-function updatePrintBanner(status: { active: boolean; progress: number; label: string }): void {
-  printBanner.hidden = !status.active
-  document.body.classList.toggle('is-printing', status.active)
-  if (status.active) {
-    clearToast()
-  } else {
-    return
+let lastPrintActive = false
+let lastPrintPct = -1
+let lastPrintLabel = ''
+
+function updatePrintBanner(status: { active: boolean; progress: number; label: string }): boolean {
+  const activeChanged = status.active !== lastPrintActive
+  lastPrintActive = status.active
+  if (activeChanged) {
+    printBanner.hidden = !status.active
+    document.body.classList.toggle('is-printing', status.active)
+    if (status.active) {
+      clearToast()
+    } else {
+      lastPrintPct = -1
+      lastPrintLabel = ''
+      return true
+    }
+  } else if (!status.active) {
+    return false
   }
   const pct = Math.round(status.progress * 100)
-  printPhaseEl.textContent = status.label
-  printPctEl.textContent = `${pct}%`
-  printFillEl.style.width = `${pct}%`
+  if (status.label !== lastPrintLabel) {
+    lastPrintLabel = status.label
+    printPhaseEl.textContent = status.label
+  }
+  if (pct !== lastPrintPct) {
+    lastPrintPct = pct
+    printPctEl.textContent = `${pct}%`
+    printFillEl.style.width = `${pct}%`
+  }
+  return activeChanged
 }
 
 function handleSnapPhase(phase: SnapPhase, progress: number): void {
@@ -171,13 +192,22 @@ function handleSnapPhase(phase: SnapPhase, progress: number): void {
 
 function renderPerfPanel(perf: GpuPerfSnapshot, info: WhiteTideRuntimeInfo): void {
   perfFpsEl.textContent = `${perf.fps} FPS · ${perf.frameMs.toFixed(1)} ms`
-  perfGpuEl.textContent = `${perf.rendererShort}${perf.isSoftware ? ' (软件)' : ' (硬件加速)'}`
-  perfPipelineEl.textContent = `AO ${perf.aoTaps === 0 ? '关' : `${perf.aoTaps}-tap`} · ${perf.msaaSamples}x MSAA · DPR ${perf.dpr.toFixed(2)}`
-  perfLoadEl.textContent = `Draw ${perf.drawCalls} · Tris ${Math.round(perf.triangles / 1000)}k · Shadow#${perf.shadowPasses}`
+  const gpuTag = perf.isSoftware ? ' (软件)' : perf.isIntegrated ? ' (核显)' : ' (硬件加速)'
+  perfGpuEl.textContent = `${perf.rendererShort}${gpuTag}`
+  const scalePct = Math.round(perf.resolutionScale * 100)
+  const scaleTag = perf.adaptiveScaleEnabled && scalePct < 100 ? ` · 缩放 ${scalePct}%` : ''
+  perfPipelineEl.textContent = `AO ${perf.aoTaps === 0 ? '关' : `${perf.aoTaps}-tap`} · ${perf.msaaSamples}x MSAA · ${perf.physicalSize[0]}×${perf.physicalSize[1]} (${perf.dpr.toFixed(2)}x${scaleTag})`
+  perfLoadEl.textContent = `Draw ${perf.drawCalls} · Tris ${Math.round(perf.triangles / 1000)}k · Shd ${perf.shadowPasses}/${perf.actorShadowPasses}`
   perfAvatarEl.textContent =
     info.avatarMode === 'ep6-full'
-      ? `EP6 等身 1.72 m (${info.ep6Tier === 'high' ? '136k' : '69k'} · ${info.ep6ExpressionLabel})`
-      : `Q 版桌面 18.1 cm (${info.activeAnim})`
+      ? `EP6 等身 1.72 m (${info.ep6Tier === 'high' ? '135k' : '69k'} · ${info.ep6ExpressionLabel})`
+      : `Q 版桌面 18.1 cm (${info.boneCount}骨 · ${info.activeAnim})`
+  if (perf.igpuHint) {
+    if (perfHintEl.textContent !== perf.igpuHint) perfHintEl.textContent = perf.igpuHint
+    perfHintEl.hidden = false
+  } else {
+    perfHintEl.hidden = true
+  }
 }
 
 function setPerfVisible(next: boolean): void {
@@ -287,8 +317,9 @@ const stage = createStage<MainWorld, DimensionState<MainWorld>>(
         onPromptChange: (prompt) => updatePromptUI(prompt),
         onSnapPhase: (phase, progress) => handleSnapPhase(phase, progress),
         onPrintStatusChange: (status) => {
-          updatePrintBanner(status)
-          syncHud(store.read.getState())
+          if (updatePrintBanner(status)) {
+            syncHud(store.read.getState())
+          }
         },
         onPerfUpdate: (perf, info) => {
           if (perfVisible && store.read.getState().activeDimension === 'reality_3d') {
@@ -316,11 +347,18 @@ const stage = createStage<MainWorld, DimensionState<MainWorld>>(
   store.read.getState,
 )
 
+let lastDockKey = ''
+
 function sync3DDock(info: WhiteTideRuntimeInfo): void {
   const isEp6 = info.avatarMode === 'ep6-full'
+  const busy = info.ep6Loading || info.printFxActive || info.snapActive || info.selfieActive
+  const key = `${isEp6}|${busy}|${info.ep6Waving}|${info.ep6ExpressionLabel}|${info.ep6Tier}|${info.ep6Loading}|${info.gpu.quality}|${info.paletteName}`
+  if (key === lastDockKey) return
+  lastDockKey = key
+
   avatarToggleBtn.textContent = isEp6 ? 'T 回Q版桌' : 'T 切EP6等身'
   avatarToggleBtn.setAttribute('aria-pressed', String(isEp6))
-  avatarToggleBtn.disabled = info.ep6Loading || info.printFxActive || info.snapActive || info.selfieActive
+  avatarToggleBtn.disabled = busy
 
   ep6WaveBtn.hidden = !isEp6
   ep6ExprBtn.hidden = !isEp6
@@ -329,11 +367,11 @@ function sync3DDock(info: WhiteTideRuntimeInfo): void {
     ep6WaveBtn.setAttribute('aria-pressed', String(info.ep6Waving))
     ep6WaveBtn.textContent = info.ep6Waving ? 'E 收手' : 'E 挥手'
     ep6ExprBtn.textContent = `B ${info.ep6ExpressionLabel}`
-    ep6TierBtn.textContent = info.ep6Tier === 'high' ? 'G 136k' : 'G 69k'
+    ep6TierBtn.textContent = info.ep6Tier === 'high' ? 'G 135k' : 'G 69k'
     ep6TierBtn.disabled = info.ep6Loading
   }
 
-  const qShort = info.gpu.quality === 0 ? '流畅' : info.gpu.quality === 1 ? '标准12AO' : '高画质24AO'
+  const qShort = info.gpu.quality === 0 ? '流畅' : info.gpu.quality === 1 ? '平衡8AO' : '极清16AO'
   qualityBtn.textContent = `L ${qShort}`
   paletteBtn.textContent = `C ${info.paletteName}`
 }
@@ -375,8 +413,8 @@ function syncHud(state: DimensionState<MainWorld>): void {
 
   keyHintsEl.textContent = is3d
     ? isEp6
-      ? 'WASD 漫游全屋 · Shift 奔跑 · E 挥手 · B 7组表情 · G 切69k/136k · T 回Q版桌 · L 画质 · P GPU'
-      : 'WASD 移动 · Space 轻跳 · E 交互(拾遥控器/拍空调/自拍入画) · T 切EP6等身 · L 画质 · P GPU · C 光线'
+      ? 'WASD 漫游全屋 · Shift 小跑(2.85 m/s) · E 挥手 · B 7组表情 · G 切69k/135k · T 回Q版桌 · L 画质 · P GPU'
+      : 'WASD 移动 · Shift 跑步 · Space 轻跳 · E 交互(拾遥控器/拍空调/自拍入画) · T 切EP6等身 · L 画质 · P GPU · C 光线'
     : 'A/D 移动 · Space 单跳(无二段跳) · Shift 冲刺 · J 挥斩 · 1–4/R 切季 · 终点按 E 蓝光打印回 3D'
 
   for (const btn of seasonButtons) {
@@ -547,6 +585,7 @@ async function resetSession(): Promise<void> {
   updatePrintBanner({ active: false, progress: 1, label: '' })
   handleSnapPhase('idle', 0)
   await stage.activate('reality_3d')
+  world3dRef?.mark2DDirty()
   syncHud(store.read.getState())
   showToast('已重置本局跨维进度')
   refreshFrame()
@@ -593,7 +632,7 @@ let frameId = 0
 let lastTime = 0
 
 function tick(now: number): void {
-  const dt = lastTime ? Math.min((now - lastTime) / 1000, 0.05) : 0
+  const dt = lastTime ? Math.max(0, Math.min((now - lastTime) / 1000, 0.05)) : 0
   lastTime = now
   stage.update({ dt, pointer })
   if (!document.hidden) frameId = requestAnimationFrame(tick)
@@ -641,8 +680,10 @@ interface IsekaiAppDebugApi {
   readonly cycleEp6Expression: () => string | null
   readonly switchEp6Tier: (tier?: SylviaFullTier) => Promise<SylviaFullTier | null>
   readonly setQuality: (q: GpuQualityTier) => GpuQualityTier | null
+  readonly setAdaptiveScale: (enabled: boolean) => boolean | null
   readonly setPerfVisible: (visible: boolean) => void
   readonly interact3D: (target?: Exclude<InteractTarget, null>) => boolean
+  readonly previewQAnim: (anim: AnimName | null) => boolean
   readonly switchSeason: (season: SeasonId) => boolean
   readonly teleport2DToTerminal: () => boolean
   readonly switchDimension: (to: MainWorld, usePrintFx?: boolean) => Promise<boolean>
@@ -699,8 +740,13 @@ window.__isekaiApp = {
     syncHud(store.read.getState())
     return next
   },
+  setAdaptiveScale: (enabled) => {
+    if (!world3dRef) return null
+    return world3dRef.setAdaptiveScale(enabled)
+  },
   setPerfVisible: (v) => setPerfVisible(v),
   interact3D: (target) => world3dRef?.triggerInteraction(target) ?? false,
+  previewQAnim: (anim) => world3dRef?.previewQAnim(anim) ?? false,
   switchSeason: (season) => world2dRef?.setSeason(season) ?? false,
   teleport2DToTerminal: () => {
     if (!world2dRef || store.read.getState().activeDimension !== 'world_2d') return false

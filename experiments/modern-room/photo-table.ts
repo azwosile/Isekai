@@ -4,6 +4,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {Builder} from './forms.ts'
 import {common} from './roomSun.ts'
 import {BARK,BRASS,CRYSTAL,EDGE,GUIDE,INSET,LEAF,LIP,SHINE,TEAL} from './roomLight.ts'
+import {PRESERVE_AO_NORMAL_BLEND} from './surface-map.ts'
 import {photoTable as desk} from './living-solids.ts'
 import {TABLETOP_ANCHORS} from './tabletop-anchors.ts'
 
@@ -186,18 +187,20 @@ function atlasTexture(){
    ctx.globalAlpha=1;ctx.restore()
  }
  const texture=new T.CanvasTexture(canvas)
- texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=8
- return {texture,source:canvas.toDataURL('image/jpeg',.86)}
+ texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4
+ let cachedSource:string|null=null
+ return {texture,getSource(){return (cachedSource??=canvas.toDataURL('image/jpeg',.86))}}
 }
 
 const PI=Math.PI,{sin,cos}=Math
 
 export function oakTable(g:Builder){
  const {x,z,w,d,y}=desk
- const timber=(px:number,py:number,pz:number,width:number,height:number,depth:number,tone=0,round=.013)=>{
-   g.add(new RoundedBoxGeometry(width,height,depth,2,round),BARK,px,py,pz,tone)
+ const timber=(px:number,py:number,pz:number,width:number,height:number,depth:number,tone=0,round=.013,seg=1)=>{
+   g.add(new RoundedBoxGeometry(width,height,depth,seg,round),BARK,px,py,pz,tone)
  }
- timber(x,y-.071,z,w,.14,d,.14,.029)
+ // Keep hero tabletop slab rim buttery smooth (seg=2); legs/planks/drawers use seg=1.
+ timber(x,y-.071,z,w,.14,d,.14,.029,2)
  // Six joined oak planks, hand-rounded edges and a brass hairline let into the apron.
  for(let j=0;j<6;j++){
    timber(x,y-.007,z+d*((j+.5)/6-.5),w-.008,.014,d/6-.0016,.23+.034*sin(j*4.1),.004)
@@ -211,7 +214,7 @@ export function oakTable(g:Builder){
    for(const k of [-1,1]){
      const a=x+s*1.83,b=z+k*.739
      timber(a,.389,b,.185,.675,.185,.042,.024)
-     g.add(new RoundedBoxGeometry(.187,.081,.187,2,.014),BRASS,a,.064,b,-.087)
+     g.add(new RoundedBoxGeometry(.187,.081,.187,1,.014),BRASS,a,.064,b,-.087)
      timber(a,.018,b,.152,.036,.151,-.31)
      for(let i=-1;i<=1;i++)g.box(BARK,a+i*.034,.406,b+k*.093,.007,.368,.003,-.328)
      for(const h of [.185,.632])g.stem(BRASS,[a,h,b+k*.094],[a,h,b+k*.102],.014,.014,-.087)
@@ -230,7 +233,7 @@ export function oakTable(g:Builder){
 export function tabletopProps(g:Builder, _decor:T.Group, _paint:T.ShaderMaterial){
  const y=desk.y
  const rbox=(c:number,cx:number,cy:number,cz:number,w:number,h:number,d:number,yaw=0,tone=0,r=.006)=>{
-   const geo=r?new RoundedBoxGeometry(w,h,d,2,r):new T.BoxGeometry(w,h,d)
+   const geo=r?new RoundedBoxGeometry(w,h,d,1,r):new T.BoxGeometry(w,h,d)
    if(yaw)geo.rotateY(yaw)
    g.add(geo,c,cx,cy,cz,tone)
  }
@@ -374,7 +377,7 @@ export function tabletopProps(g:Builder, _decor:T.Group, _paint:T.ShaderMaterial
    rbox(BARK,bk.x,y+.007,bk.z,.44,.012,.30,yaw,-.18,.004) // walnut hard cover
    for(const s of [-1,1]){
      const [px,pz]=tx(s*.104,0)
-     const page=new RoundedBoxGeometry(.196,.020,.272,2,.005).rotateZ(-s*.05).rotateY(yaw)
+     const page=new RoundedBoxGeometry(.196,.020,.272,1,.005).rotateZ(-s*.05).rotateY(yaw)
      g.add(page,LIP,px,y+.021,pz,.36)
      const [ix,iz]=tx(s*.104,-.006)
      rbox(s<0?TEAL:LEAF,ix,y+.032,iz,.145,.002,.175,yaw,s<0?-.16:-.70,0)
@@ -395,7 +398,7 @@ export function tabletopProps(g:Builder, _decor:T.Group, _paint:T.ShaderMaterial
  ]
  for(const [sx,sz,sh,sa] of stacks){
    for(let k=0;k<4;k++){
-     rbox(LIP,sx+(k%2-.5)*.012,y+.003+k*(sh/4),sz+((k+1)%2-.5)*.010,.26,.0042,.22,sa+(k-1.5)*.09,.33+k*.02,.001)
+     rbox(LIP,sx+(k%2-.5)*.012,y+.003+k*(sh/4),sz+((k+1)%2-.5)*.010,.26,.0042,.22,sa+(k-1.5)*.09,.33+k*.02,0)
    }
  }
 }
@@ -475,10 +478,14 @@ const edgeShade=`
 
 export async function photographs(paint:T.ShaderMaterial){
  const atlas=atlasTexture(),pictures=atlas.texture
- pictures.anisotropy=8
+ pictures.anisotropy=4
+ const defines:Record<string,number>={SHADOW_TAPS:4}
+ if(paint.uniforms.actorDepthAtlas)defines.ACTOR_SHADOW=1
+ if(typeof paint.defines?.SHADOW_TAPS==='number')defines.SHADOW_TAPS=paint.defines.SHADOW_TAPS
  const material=new T.ShaderMaterial({
    uniforms:{...paint.uniforms,images:{value:pictures}},
-   vertexShader:vertex,fragmentShader:fragment,side:T.DoubleSide
+   defines,
+   vertexShader:vertex,fragmentShader:fragment,side:T.FrontSide
  })
  const pages:T.BufferGeometry[]=[], shadows:T.BufferGeometry[]=[]
  let seed=70503
@@ -507,7 +514,7 @@ export async function photographs(paint:T.ShaderMaterial){
        y=Math.max(y,near.y+.0028)
    }
    sheets.push({x,z,w,d,y,a})
-   const shape=new T.PlaneGeometry(w,d,8,6).rotateX(-PI/2)
+   const shape=new T.PlaneGeometry(w,d,3,2).rotateX(-PI/2)
    const position=shape.getAttribute('position')
    const lift=.0012+.0042*random()
    for(let k=0;k<position.count;k++){
@@ -559,10 +566,26 @@ export async function photographs(paint:T.ShaderMaterial){
  }
 
  const prints=new T.Mesh(mergeGeometries(pages),material)
+ prints.renderOrder=-2
  const shade=new T.Mesh(mergeGeometries(shadows),new T.ShaderMaterial({
-   transparent:true,depthWrite:false,side:T.FrontSide,fragmentShader:edgeShade,
+   transparent:true,depthWrite:false,side:T.FrontSide,...PRESERVE_AO_NORMAL_BLEND,fragmentShader:edgeShade,
    vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'
  }))
  pages.forEach(p=>p.dispose());shadows.forEach(p=>p.dispose())
- return {prints,shade,atlas:atlas.source,palette(_index:number){}}
+ function setQuality(q:0|1|2){
+   const taps=q===0?1:q===1?4:9
+   pictures.anisotropy=q===0?2:4
+   pictures.needsUpdate=true
+   if(material.defines.SHADOW_TAPS!==taps){
+     material.defines.SHADOW_TAPS=taps
+     material.needsUpdate=true
+   }
+ }
+ return {
+   prints,
+   shade,
+   get atlas(){return atlas.getSource()},
+   palette(_index:number){},
+   setQuality,
+ }
 }
