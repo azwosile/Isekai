@@ -344,6 +344,9 @@ export interface SeasonSimulation {
   slabs: SeasonSlab[]
   rooms: CourseRoom[]
   roomIndex: number
+  /** Events completed in the current room attempt; reset by enterRoom/respawnAtCheckpoint. */
+  roomSwitchedSeasons: SeasonId[]
+  roomHitBellIds: number[]
   buds: BlossomBud[]
   barriers: IceBarrier[]
   icicles: HangingIcicle[]
@@ -568,6 +571,25 @@ export function isBellActive(bell: SeasonBell, season: SeasonId): boolean {
   return bell.season === season
 }
 
+/**
+ * The authored exit gate. Required seasons are an ordered subsequence of actual switches,
+ * the current season must be the last required one (pressing a missing season briefly is not
+ * enough), and every required bell must have been rung since room entry/respawn.
+ */
+export function roomRequirementsMet(sim: SeasonSimulation): boolean {
+  const room = sim.rooms[sim.roomIndex]
+  if (!room) return false
+  let sequence = 0
+  for (const season of sim.roomSwitchedSeasons) {
+    if (sequence < room.requiredSeasons.length && season === room.requiredSeasons[sequence]) sequence++
+  }
+  if (sequence !== room.requiredSeasons.length) return false
+  if (room.requiredSeasons.length > 0 && sim.season !== room.requiredSeasons[room.requiredSeasons.length - 1]) return false
+  return (
+    room.requiredBellIds.every((id) => sim.roomHitBellIds.includes(id))
+  )
+}
+
 export function groundedAt(x: number, slab: SeasonSlab): boolean {
   return x > slab.x - 10 && x < slab.x + slab.w + 10
 }
@@ -664,6 +686,8 @@ export function createSeasonSimulation(options?: {
     slabs: world.slabs,
     rooms: world.rooms,
     roomIndex: startRoomIndex,
+    roomSwitchedSeasons: [],
+    roomHitBellIds: [],
     buds: world.buds,
     barriers: world.barriers,
     icicles: world.icicles,
@@ -709,6 +733,7 @@ export function switchSeason(sim: SeasonSimulation, next: SeasonId): boolean {
   if (sim.season === next) return false
   const midAir = !sim.player.on
   sim.season = next
+  if (!sim.roomSwitchedSeasons.includes(next)) sim.roomSwitchedSeasons.push(next)
   sim.seasonRipple = 1
   sim.seasonRippleX = sim.player.x
   sim.seasonRippleY = sim.player.y - 44
@@ -856,6 +881,8 @@ export function respawnAtCheckpoint(
   resetRoomMechanisms(sim, sim.roomIndex)
   sim.player = makePlayer(sim.checkpoint.x, sim.checkpoint.ground)
   sim.player.invuln = reason === 'guard' ? 0.78 : 0.35
+  sim.roomSwitchedSeasons = []
+  sim.roomHitBellIds = []
   sim.freeze = 0
   sim.aerialCombo = 0
   sim.bufferedJump = 0
@@ -888,6 +915,8 @@ export function enterRoom(sim: SeasonSimulation, roomIndex: number): boolean {
   sim.roomIndex = roomIndex
   sim.section = Math.min(5, room.chapter)
   sim.checkpoint = { x: room.entryX, ground: room.entrySlab }
+  sim.roomSwitchedSeasons = []
+  sim.roomHitBellIds = []
   if (sim.acUnlocked) sim.season = room.entrySeason
   resetRoomMechanisms(sim, roomIndex)
   sim.player = makePlayer(room.entryX, room.entrySlab)
@@ -1332,6 +1361,7 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
       sim.bestAerialCombo = Math.max(sim.bestAerialCombo, sim.aerialCombo)
       sim.freeze = precise ? 0.036 : 0.022
       hitSomething = true
+      if (!sim.roomHitBellIds.includes(activeBell.id)) sim.roomHitBellIds.push(activeBell.id)
       sim.events.push({
         type: 'bellHit',
         id: activeBell.id,
@@ -1496,6 +1526,7 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
   if (!room) return
   if (
     room.exit &&
+    roomRequirementsMet(sim) &&
     p.x >= room.exit.x &&
     p.x <= room.exit.x + room.exit.w &&
     p.y >= room.exit.y &&
@@ -1509,7 +1540,11 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
     }
   }
 
-  sim.nearTerminal = Boolean(room.terminal) && Math.abs(p.x - COURSE_TERMINAL.x) < 140 && Math.abs(p.y - COURSE_TERMINAL.y) < 92
+  sim.nearTerminal =
+    Boolean(room.terminal) &&
+    roomRequirementsMet(sim) &&
+    Math.abs(p.x - COURSE_TERMINAL.x) < 140 &&
+    Math.abs(p.y - COURSE_TERMINAL.y) < 92
   if (sim.nearTerminal) sim.section = 6
 
   if (

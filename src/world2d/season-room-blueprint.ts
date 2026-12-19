@@ -96,7 +96,7 @@ export interface RoomSpec {
   readonly entry: { readonly x: number; readonly slab: string; readonly facing?: -1 | 1 }
   readonly exit?: RoomExitSpec
   readonly terminal?: RoomTerminalSpec
-  /** Seasons that the canonical solution must switch to (not counting the entry season). */
+  /** Ordered switches that must occur before the exit opens; the room must end in the last season. */
   readonly requiredSeasons: readonly SeasonId[]
   /** Bell keys that the canonical solution must hit before exiting. */
   readonly requiredBells: readonly string[]

@@ -13,6 +13,7 @@ import {
   cycleSeason,
   enterRoom,
   isSlabSolid,
+  roomRequirementsMet,
   stepSeasonSimulation,
   switchSeason,
   unlockAC,
@@ -248,6 +249,34 @@ test('Room-chain invariants: 12 single-exit rising rooms, minimal surfaces, six 
   assert.equal(roomIndexForSection(6), sim.rooms.length - 1)
 })
 
+test('Exit/terminal gate: a room goal is inert until its required seasons and bells were actually done', () => {
+  for (let index = 0; index < 12; index++) {
+    const sim = createSeasonSimulation({ acUnlocked: true, room: index })
+    const room = sim.rooms[index]!
+    assert.equal(roomRequirementsMet(sim), false, `${room.id} requirements must reset on room entry`)
+    if (room.exit) {
+      sim.player.x = room.exit.x + room.exit.w / 2
+      sim.player.y = room.exit.y + room.exit.h / 2
+      sim.player.vx = 0
+      sim.player.vy = 0
+      sim.player.on = null
+      stepSeasonSimulation(sim, NO_INPUT, COURSE_STEP)
+      assert.equal(sim.roomIndex, index, `${room.id} must not clear while its required events are incomplete`)
+      assert.equal(sim.events.some((event) => event.type === 'roomClear'), false)
+    } else {
+      assert.ok(room.terminal)
+      sim.player.x = COURSE_TERMINAL.x
+      sim.player.y = COURSE_TERMINAL.y
+      sim.player.vx = 0
+      sim.player.vy = 0
+      sim.player.on = room.terminal.slab
+      stepSeasonSimulation(sim, NO_INPUT, COURSE_STEP)
+      assert.equal(sim.nearTerminal, false, `${room.id} terminal must stay locked before winter→spring→summer→autumn`)
+      assert.notEqual(sim.section, 6)
+    }
+  }
+})
+
 type RoomTestOutcome = {
   ticks: number
   nextRoomIndex: number
@@ -337,6 +366,7 @@ for (const style of [0, 1] as const) {
     for (let index = 0; index < 12; index++) {
       assert.equal(sim.roomIndex, index)
       const room = sim.rooms[index]!
+      assert.equal(roomRequirementsMet(sim), false, `requirements must be empty at ${room.id} entry/reset`)
       totalTicks += driveRoom(sim).ticks
       if (room.terminal) break
     }

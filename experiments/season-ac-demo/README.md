@@ -1,8 +1,8 @@
 # 四季回廊 · 空调跨维演示 单解房间重做版（`experiments/season-ac-demo/`）
 
-本目录保存 `四季回廊 单解房间重做版`（**拍立得自拍入画 + 真实帧缓冲人像 + 严格无二段跳 + 六章共 12 间单屏单解房的四季《汐》跳台**）的完整 TypeScript 源码、2D 图集与单页打包脚本。确定性 2D 关卡核心与 55 项单元测试已同步集成至主线 [`src/world2d/season-course.ts`](../../src/world2d/season-course.ts) 与 [`src/world2d/season-course.test.ts`](../../src/world2d/season-course.test.ts)，设计见 [`docs/10`](../../docs/10-四季回廊垂直层次重排设计.md)。
+本目录保存 `四季回廊 单解房间重做版`（**拍立得自拍入画 + 真实帧缓冲人像 + 严格无二段跳 + 六章共 12 间单屏单解房的四季《汐》跳台**）的完整 TypeScript 源码、2D 图集与单页打包脚本。确定性 2D 关卡核心与 56 项单元测试已同步集成至主线 [`src/world2d/season-course.ts`](../../src/world2d/season-course.ts) 与 [`src/world2d/season-course.test.ts`](../../src/world2d/season-course.test.ts)，设计见 [`docs/10`](../../docs/10-四季回廊垂直层次重排设计.md)。
 
-> **离线可玩成品**：已预打包的单页离线实机演示位于 [`public/demos/season-ac-demo.html`](../../public/demos/season-ac-demo.html)（`8.27 MiB` / `8,670,807 B`，开发服访问 `/demos/season-ac-demo.html`）。
+> **离线可玩成品**：已预打包的单页离线实机演示位于 [`public/demos/season-ac-demo.html`](../../public/demos/season-ac-demo.html)（`8.27 MiB` / `8,671,418 B`，开发服访问 `/demos/season-ac-demo.html`）。
 
 ## 目录结构
 
@@ -10,7 +10,7 @@
 | :--- | :--- |
 | `season-course.ts` | 确定性 2D 四季平台引擎（严格单跳 + 1 次可刷新空中冲刺 + 挥斩/下劈风铃 + 四季瞬切 + 房间入口检查点） |
 | `season-rooms/` | 六章×两间共 12 间单解房定义、房间 builder 类型与作者输入控制器（测试/复现用） |
-| `season-course.test.ts` | 55 项确定性单测（规则、结构不变量、逐房双风格、12 房串联×2、24 项反切季 probe） |
+| `season-course.test.ts` | 56 项确定性单测（规则、结构不变量、逐房双风格、12 房串联×2、24 项反切季 probe） |
 | `renderer2d.ts` | Canvas 2D 四季单屏锁房渲染器（晴/雪/花瓣/风轨/冰障与拍立得实时画面同步） |
 | `world3d.ts` | 复用 [`../modern-room/`](../modern-room/) 与 [`../../src/world3d/tabletop-anchors.ts`](../../src/world3d/tabletop-anchors.ts) 的 3D 巨型相片桌、拍立得自拍取景与 Q 版希尔薇娅控制 |
 | `main.ts` / `template.html` | 跨维状态衔接（拿遥控器 → 拍空调入画 → 镜头前自拍入画 → 6 章 2D → 高处终点小型打印机返桌）与单页壳体 |

@@ -66,7 +66,7 @@ export const CH4_ROOMS: readonly RoomSpec[] = [
     // (the leaf arc descends through y=280..370 at x~169..471; the Winter arc can only
     // reach x>=270 at those heights, even with an air-dash).
     exit: { x: 80, y: 280, w: 140, h: 90 },
-    requiredSeasons: ['autumn', 'winter'],
+    requiredSeasons: ['winter', 'autumn'],
     requiredBells: ['秋铃', '冬铃'],
     slabs: [
       slab('井底低台', 40, 800, 200),

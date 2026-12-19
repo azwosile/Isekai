@@ -81,17 +81,18 @@ try {
   const terminal = rooms.at(-1).terminal
   assert.ok(terminal, 'the final room must expose its top terminal')
   await page.evaluate(([x, y]) => window.seasonDemo.place2D(x, y, 'winter'), [terminal.x, terminal.y])
-  await page.evaluate(() => window.seasonDemo.step2D(1, { axis: 0 }))
   await page.waitForTimeout(220)
   const finalState = await page.evaluate(() => window.seasonDemo.get2DState())
   assert.equal(finalState.roomId, '6-2')
-  assert.equal(finalState.nearTerminal, true)
-  assert.equal(finalState.section, 6)
+  assert.notEqual(finalState.onSlabId, null)
+  // This is a visual smoke: the terminal is drawn on the top slab. The authored
+  // required-season/bell gate means a debug placement alone must NOT make it interactive.
+  assert.equal(finalState.nearTerminal, false, 'debug placement must not bypass the room requirement gate')
   await screenshot(page, 'six-chapter-2d-terminal.png')
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.waitForTimeout(250)
   await screenshot(page, 'six-chapter-2d-1280x720-terminal.png')
-  assert.equal(await page.evaluate(() => window.seasonDemo.get2DState().nearTerminal), true)
+  assert.equal(await page.evaluate(() => window.seasonDemo.get2DState().roomId), '6-2')
   assert.deepEqual(errors, [], `standalone console/page errors: ${errors.join('\n')}`)
   console.log(`Standalone six-chapter smoke passed: ${html}`)
   console.log(`Ready ${await page.evaluate(() => window.seasonDemo.getReadyMs())} ms; 0 console/page errors`)
