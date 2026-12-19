@@ -62,13 +62,13 @@ if (idleClip) mixer.clipAction(idleClip).play()
 
 | 指标 | 高清档（`sylvia-full-high.glb`） | 轻量档（`sylvia-full-low.glb`） |
 | :--- | :---: | :---: |
-| 文件体积 | `4.79 MB`（`4,786,056` bytes） | `2.39 MB`（`2,389,004` bytes） |
-| 三角面 | `136,294` tris | `69,686` tris |
+| 文件体积 | `4.84 MB`（`4,844,372` bytes） | `2.45 MB`（`2,453,304` bytes） |
+| 三角面 | `134,648` tris（`legMask` 剔除 `1,646` 处袜内遮挡皮肤面） | `68,872` tris（`legMask` 剔除 `814` 处袜内遮挡皮肤面） |
 | 人物主通道绘制 | `7` draw calls | `7` draw calls |
 | glTF 扩展 | glTF 2.0（`EXT_meshopt_compression`） | glTF 2.0（`EXT_meshopt_compression`） |
 | 骨骼数量 | **76** 根（`Root` + 75 根蒙皮骨骼，每点最多 4 权重；源工程 96 网格 / 128,130 顶点） | 同左 |
 | 表情与口型 | **13** 种命名形变（`smile / happy / sad / serious / surprise / aa / ih / ou / ee / oh / blinkL / blinkR / up`）+ 着色器视线偏移 `lookX / lookZ`（`[-1, 1]`） | 同左 |
-| 内置动画 | `Wave` Clip 总长 `2.5 s`（`pose()` 滑杆采样前 `0.72 s`） | 同左 |
+| 内置动画（3 条） | `Wave`（`2.5 s`，15 轨，`pose()` 采样前 `0.72 s`）、`Walk_Test`（`1.0 s`，74 轨，步距锁相 `1.27 m/s`）、`Run_Test`（`0.67 s`，74 轨，步距锁相 `2.85 m/s`；后两条均含 `Hips.translation` 与 18 根发丝/飘带烘焙摆动） | 同左 |
 | 原始高度与缩放 | 原始绑定高度约 `1.196 m`：等身 `1.72 m` 按 `1.72 / 1.196` 缩放；桌面 `18.1 cm` 按 `0.181 / 1.196` 缩放 | 同左 |
 
 ### Three.js 接入示例
@@ -87,7 +87,7 @@ const hero = await loadSylviaFull(url) // 在白潮场景中可传入 { paint: l
 
 hero.root.scale.setScalar(resolveSylviaFullScale(1.72))
 hero.face({ smile: 0.6, blinkR: 1, lookX: -0.15 })
-hero.pose(0.8)
+hero.pose(0.8) // 或经 hero.clips 读取 Walk_Test / Run_Test 进行同步相位混合（见 src/world3d/ep6-actor.ts）
 scene.add(hero.root)
 
 // 释放资源时调用：scene.remove(hero.root); hero.dispose()
@@ -97,4 +97,7 @@ scene.add(hero.root)
 
 - 角色试光：[`public/demos/sylvia-full-studio.html`](../../demos/sylvia-full-studio.html)（`10.27 MB`，表情/口型/视线/色板/挥手/双档切换）
 - 早期公寓试装：[`public/demos/sylvia-full-room.html`](../../demos/sylvia-full-room.html)（`14.66 MB`，含 `18.1 cm` / `1.72 m` 切换；**注：内嵌早期卧室/书桌快照，不含扩建的客厅巨型相片桌**）
-- 白潮回廊试跑：[`public/demos/sylvia-full-whitetide.html`](../../demos/sylvia-full-whitetide.html)（`10.33 MB`，WASD 移动、挥手与四色板）
+- 白潮回廊光影参考：[`public/demos/sylvia-full-whitetide.html`](../../demos/sylvia-full-whitetide.html)（`10.33 MB`，`L` 光影对比、光源高度、挥手与四色板）
+- 全屋客厅漫游：[`public/demos/sylvia-full-living-roam.html`](../../demos/sylvia-full-living-roam.html)（`11.69 MB`，扩建客厅 + 巨型相片桌 + 64 相片检视 + 双档显存释放）
+- 步态交互检查台：[`public/demos/sylvia-full-motion.html`](../../demos/sylvia-full-motion.html)（`10.43 MB`，正交四视角、步行 `1.27 m/s` / 小跑 `2.85 m/s` 慢放逐帧与地面步距标尺）
+- 白潮回廊实机试走：[`public/demos/sylvia-full-field.html`](../../demos/sylvia-full-field.html)（`10.50 MB`，8s 自动运镜 + `WASD` / `Shift` 小跑 + 触屏摇杆）

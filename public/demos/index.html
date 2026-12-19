@@ -722,36 +722,36 @@
         <nav class="nav-actions" aria-label="快捷入口">
           <a class="pill-link pill-link--primary" href="../">← 进入一体化主工程（../）</a>
           <a class="pill-link" href="../assets/models/sylvia-q-ep4-web.glb" download>Q 版 GLB（4.08 MB）</a>
-          <a class="pill-link" href="../assets/models/sylvia-full-high.glb" download>等身 GLB 高清（4.79 MB）</a>
-          <a class="pill-link" href="../assets/models/sylvia-full-low.glb" download>等身 GLB 轻量（2.39 MB）</a>
+          <a class="pill-link" href="../assets/models/sylvia-full-high.glb" download>等身 GLB 高清（4.84 MB）</a>
+          <a class="pill-link" href="../assets/models/sylvia-full-low.glb" download>等身 GLB 轻量（2.45 MB）</a>
         </nav>
       </header>
 
       <section class="hero" aria-labelledby="hub-title">
         <div>
-          <div class="eyebrow">M1 一体化主工程 + 9 份离线包 · SHOWCASE HUB</div>
+          <div class="eyebrow">M1 一体化主工程 + 11 份离线包 · SHOWCASE HUB</div>
           <h1 id="hub-title">相纸之间 · 可玩实机演示合集</h1>
           <p class="hero-desc">
-            本页归档 <strong>9 份零外链独立离线单页包</strong>，便于单独评审、对比或发给成员双击离线试玩（无需构建或服务器）；仓库根目录
-            <code>../</code>（<code>src/main.ts</code>）则已升级为<strong>源码级一体化跨维主工程</strong>，将白潮客厅、Q 版自拍入画、同客厅 EP6 等身漫游、手绘 2D 四季回廊与蓝光打印整合为统一运行闭环。
+            本页归档 <strong>11 份零外链独立离线单页包</strong>，便于单独评审、对比或发给成员双击离线试玩（无需构建或服务器）；仓库根目录
+            <code>../</code>（<code>src/main.ts</code>）则已升级为<strong>源码级一体化跨维主工程</strong>，将白潮客厅、Q 版自拍入画、同客厅 EP6 真实步行/小跑等身漫游、手绘 2D 四季回廊与蓝光打印整合为统一运行闭环。
           </p>
         </div>
         <div class="hero-meta" aria-label="阶段指标">
           <div class="meta-cell">
-            <strong>主工程 + 9 离线包</strong>
+            <strong>主工程 + 11 离线包</strong>
             <span>源码整合版与独立包并存</span>
           </div>
           <div class="meta-cell">
             <strong>Q 版 + 等身双档</strong>
-            <span>4.08 / 4.79 / 2.39 MB GLB</span>
+            <span>4.08 / 4.84 / 2.45 MB GLB</span>
           </div>
           <div class="meta-cell">
-            <strong>66–77 FPS 实测</strong>
-            <span>D3D11 硬件加速 + 三档 AO</span>
+            <strong>D3D11 硬件加速</strong>
+            <span>三档双边 AO + 分部位 aoMask</span>
           </div>
           <div class="meta-cell">
-            <strong>39 项单测</strong>
-            <span>状态机、桥接集成、2D 与 3D</span>
+            <strong>49 项单测</strong>
+            <span>状态机、桥接、AO、2D 与 3D</span>
           </div>
         </div>
       </section>
@@ -761,7 +761,7 @@
           <div class="main-banner__badge">MAIN APP · 源码直拼一体化闭环</div>
           <h2 class="main-banner__title">一体化跨维主工程（白潮客厅 3D ↔ EP6 等身 ↔ 手绘 2D 四季回廊 ↔ 蓝光打印）</h2>
           <p class="main-banner__desc">
-            由 <code>src/main.ts</code> 与 <code>DimensionStore</code> 统一调度：支持 <code>T</code> 同客厅瞬切 Q 版桌面 / EP6 1.72 m 等身、<code>G</code> 懒切 69k↔136k 释放旧显存、<code>L</code> 三档 GPU 接触 AO、<code>P</code> 实时 GPU 监控、进 2D 自动暂停 3D 渲染与终点 <code>E</code> 蓝光云图回桌（39/39 单测全通）。
+            由 <code>src/main.ts</code> 与 <code>DimensionStore</code> 统一调度：支持 <code>T</code> 同客厅瞬切 Q 版桌面 / EP6 1.72 m 真实步行（<code>1.27 m/s</code>）与 <code>Shift</code> 小跑（<code>2.85 m/s</code>）漫游、<code>G</code> 懒切 <code>69k↔135k</code> 释放旧显存、<code>L</code> 三档 GPU 接触 AO + 分部位 <code>aoMask</code>、<code>P</code> 实时 GPU 监控、进 2D 自动暂停 3D 渲染与终点 <code>E</code> 蓝光云图回桌（49/49 单测全通）。
           </p>
         </div>
         <div class="main-banner__cta">
@@ -1178,7 +1178,7 @@
 
       <div class="section-heading">
         <h2>等身希尔薇娅 EP6 · 角色与场景演示</h2>
-        <span>76 骨骼 · 13 形态键 + 视线控制 · Wave 2.5 s · Meshopt 双档 GLB（4.79 / 2.39 MB）</span>
+        <span>76 骨骼 · 13 形态键 + 视线控制 · Wave 2.5 s / Walk 1.0 s / Run 0.67 s · Meshopt 双档 GLB（4.84 / 2.45 MB）</span>
       </div>
 
       <section class="cards" aria-label="等身希尔薇娅 EP6 实机演示列表">
@@ -1410,6 +1410,122 @@
             </div>
           </div>
         </article>
+
+        <!-- Card 10: EP6 Full-Size Motion Inspector -->
+        <article class="card" data-demo="sylvia-full-motion">
+          <div class="card-media">
+            <img
+              id="hero-sylvia-full-motion"
+              src="./thumbs/sylvia-full-motion-walk.jpg"
+              alt="等身希尔薇娅 EP6 步态交互检查台斜前视角步行动作与地面标尺"
+              width="640"
+              height="360"
+            />
+            <div class="media-badges">
+              <span class="tag"><i class="tag-dot" style="background: var(--celadon)"></i>等身动作 · 步态检查台</span>
+              <span class="size-badge" title="10,430,374 B">10.43 MB · 离线包</span>
+            </div>
+          </div>
+          <div class="strip" role="group" aria-label="步态交互检查台画面切换">
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="true"
+              aria-label="步行 1.27 m/s"
+              data-target="hero-sylvia-full-motion"
+              data-src="./thumbs/sylvia-full-motion-walk.jpg"
+              data-alt="等身希尔薇娅 EP6 步态交互检查台斜前视角步行动作与地面标尺"
+            >
+              <img src="./thumbs/sylvia-full-motion-walk.jpg" alt="" loading="lazy" />
+            </button>
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="false"
+              aria-label="小跑 2.85 m/s"
+              data-target="hero-sylvia-full-motion"
+              data-src="./thumbs/sylvia-full-motion-run.jpg"
+              data-alt="等身希尔薇娅 EP6 步态交互检查台小跑双脚腾空相位与地面标尺"
+            >
+              <img src="./thumbs/sylvia-full-motion-run.jpg" alt="" loading="lazy" />
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="card-kicker">10 / EP6 步态交互检查台（Walk 24 帧 · Run 16 帧 · 双档内嵌）</div>
+            <h2>等身希尔薇娅 · 步态交互检查台</h2>
+            <p class="card-summary">
+              正交镜头逐帧检视 <code>Walk_Test</code>（<code>1.27 m/s · 1.00 s</code>）与 <code>Run_Test</code>（<code>2.85 m/s · 0.67 s</code>）两套原地循环骨骼动作：内置四方位角度、<code>0.25×–1.25×</code> 慢放、步态相位读数、地面步距标尺及 <code>135k / 69k</code> 双档切换。
+            </p>
+            <ul class="controls-list">
+              <li><kbd>1 / 2</kbd><span>平滑切换步行（<code>1.27 m/s</code>）与小跑（<code>2.85 m/s</code>）</span></li>
+              <li><kbd>空格 / ← →</kbd><span>暂停继续或逐帧步进检视着地与腾空相位</span></li>
+              <li><kbd>拖拽 / 滚轮</kbd><span>绕看与缩放；右侧一键切正面 / 斜前 / 侧面 / 背面（<kbd>R</kbd> 复位）</span></li>
+              <li><kbd>面板 / H</kbd><span>切换 0.25×–1.25× 倍速、地面标尺、自动环绕与高清/轻量档；净屏</span></li>
+            </ul>
+            <div class="card-footer">
+              <span class="file-note">./sylvia-full-motion.html</span>
+              <a class="btn-enter" href="./sylvia-full-motion.html">直接进入演示 →</a>
+            </div>
+          </div>
+        </article>
+
+        <!-- Card 11: EP6 Full-Size WhiteTide Field Walk/Run -->
+        <article class="card" data-demo="sylvia-full-field">
+          <div class="card-media">
+            <img
+              id="hero-sylvia-full-field"
+              src="./thumbs/sylvia-full-field.jpg"
+              alt="等身希尔薇娅 EP6 在青瓷白潮回廊以 2.85 m/s 小跑试走实机画面"
+              width="640"
+              height="360"
+            />
+            <div class="media-badges">
+              <span class="tag"><i class="tag-dot" style="background: var(--gold)"></i>等身动作 · 白潮试走</span>
+              <span class="size-badge" title="10,497,284 B">10.50 MB · 离线包</span>
+            </div>
+          </div>
+          <div class="strip" role="group" aria-label="白潮回廊试走画面切换">
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="true"
+              aria-label="青瓷日景小跑"
+              data-target="hero-sylvia-full-field"
+              data-src="./thumbs/sylvia-full-field.jpg"
+              data-alt="等身希尔薇娅 EP6 在青瓷白潮回廊以 2.85 m/s 小跑试走实机画面"
+            >
+              <img src="./thumbs/sylvia-full-field.jpg" alt="" loading="lazy" />
+            </button>
+            <button
+              class="thumb-dot"
+              type="button"
+              aria-pressed="false"
+              aria-label="月蓝夜景步行"
+              data-target="hero-sylvia-full-field"
+              data-src="./thumbs/sylvia-full-field-moon.jpg"
+              data-alt="等身希尔薇娅 EP6 在月蓝白潮回廊以 1.27 m/s 自动试走实机画面"
+            >
+              <img src="./thumbs/sylvia-full-field-moon.jpg" alt="" loading="lazy" />
+            </button>
+          </div>
+          <div class="card-body">
+            <div class="card-kicker">11 / EP6 白潮回廊实机试走（8s 自动运镜 + Shift 小跑 + 触屏摇杆）</div>
+            <h2>等身希尔薇娅 · 白潮回廊试走</h2>
+            <p class="card-summary">
+              搭载真实 <code>Walk_Test / Run_Test</code> 同步相位混合、步距锁相零滑步与腾空衰减足底贴地：开场自动播放 8 秒步行→小跑→停步运镜，按 <code>WASD</code> 随时接管并支持移动端虚拟摇杆，同屏显示步态与实时速度。
+            </p>
+            <ul class="controls-list">
+              <li><kbd>WASD / Shift</kbd><span>随时接管行走（<code>1.27 m/s</code>），按住 <kbd>Shift</kbd> 平滑切入小跑（<code>2.85 m/s</code>）</span></li>
+              <li><kbd>拖动 / 滚轮</kbd><span>自由旋转与缩放镜头；支持窄屏虚拟摇杆与小跑键</span></li>
+              <li><kbd>V / R / H</kbd><span>切换 5 组预设视角；重播 8 秒自动试走运镜；净屏</span></li>
+              <li><kbd>光照按钮</kbd><span>循环切换青瓷 / 琥珀 / 月蓝 / 蔷薇四套白潮色板</span></li>
+            </ul>
+            <div class="card-footer">
+              <span class="file-note">./sylvia-full-field.html</span>
+              <a class="btn-enter" href="./sylvia-full-field.html">直接进入演示 →</a>
+            </div>
+          </div>
+        </article>
       </section>
 
       <section class="companion" aria-label="配套框架与归档说明">
@@ -1419,7 +1535,7 @@
             <a class="inline-link" href="../">打开 <code>../</code></a>
           </h3>
           <p>
-            仓库根入口已升级为源码直拼的一体化主工程：整合白潮客厅 3D Q 版桌、<code>T</code> 切 EP6 等身漫游、手绘 WebP 2D 四季回廊、5 层蓝光打印、<code>L</code> 三档 GPU AO、<code>P</code> 性能监控与 <code>F9</code> 切维（39/39 单测）。需经 <code>npm run dev</code> 或 <code>npm run preview</code> 运行，与上方 9 份独立离线包互补。
+            仓库根入口已升级为源码直拼的一体化主工程：整合白潮客厅 3D Q 版桌、<code>T</code> 切 EP6 真实步行/小跑等身漫游、手绘 WebP 2D 四季回廊、5 层蓝光打印、<code>L</code> 三档 GPU AO + 分部位 <code>aoMask</code>、<code>P</code> 性能监控与 <code>F9</code> 切维（49/49 单测）。需经 <code>npm run dev</code> 或 <code>npm run preview</code> 运行，与上方 11 份独立离线包互补。
           </p>
         </div>
 
@@ -1429,7 +1545,7 @@
             <a class="inline-link" href="../assets/models/README.md">规格与接入</a>
           </h3>
           <p>
-            Q 版 <code>sylvia-q-ep4-web.glb</code>（4.08 MB，WebP 免解码器）与等身 EP6 双档 <code>sylvia-full-high/low.glb</code>（4.79 / 2.39 MB，Meshopt 压缩，经 <code>src/world3d/sylvia-full.ts</code> 加载白潮 sRGB NPR 着色器）。
+            Q 版 <code>sylvia-q-ep4-web.glb</code>（4.08 MB，WebP 免解码器）与等身 EP6 双档 <code>sylvia-full-high/low.glb</code>（4.84 / 2.45 MB，Meshopt 压缩，内置 <code>Wave / Walk_Test / Run_Test</code>，经 <code>src/world3d/sylvia-full.ts</code> 加载白潮 sRGB NPR 着色器）。
           </p>
         </div>
 
