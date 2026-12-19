@@ -19,6 +19,10 @@ export interface RoomDrawExtras {
   readonly shadowSkip?: readonly (T.Object3D | null | undefined)[]
 }
 
+export interface RoomLightingOptions {
+  readonly shiftTaskLampZ?: number
+}
+
 // Every element has its own shadow and light pigments, in display RGB.
 export const STONE=0, LIP=1, BRASS=2, TEAL=3, LEAF=4, BARK=5, GRASS=6, FAR=7,
   ROCK=8, CRYSTAL=9, GUIDE=10, INSET=11, EDGE=12, MIST=13, SHINE=14, DEEP=15
@@ -104,6 +108,7 @@ const shades=weather+`
   uniform vec3 lights[16],darks[16],actor;
   uniform bool character,originalModel;
   uniform sampler2D swatch;
+  uniform float taskLampZ;
   const vec3 beam=vec3(-.786,.83,.44);
   void main(){
     vec3 N=normalize(n);
@@ -167,8 +172,9 @@ const shades=weather+`
     gl_FragColor=vec4(mix(c,sky[1],min(1.,farFog)),1.);
   }`
 
-export function lighting(renderer:T.WebGLRenderer, scene:T.Scene, paletteSource?:RoomPalettes){
+export function lighting(renderer:T.WebGLRenderer, scene:T.Scene, paletteSource?:RoomPalettes, options?:RoomLightingOptions){
   const activePalettes=paletteSource??palettes
+  const shiftTaskLampZ=options?.shiftTaskLampZ??0
   const sun=new T.OrthographicCamera(-9.4,9.4,9.4,-9.4,.1,40)
   const target=new T.WebGLRenderTarget(2048,2048,{depthTexture:new T.DepthTexture(2048,2048)})
   const depthTexture=target.depthTexture!
@@ -202,7 +208,8 @@ export function lighting(renderer:T.WebGLRenderer, scene:T.Scene, paletteSource?
     actor:{value:new T.Vector3()},character:{value:true},originalModel:{value:false},
     depthAtlas:{value:target.depthTexture},sunMatrix:{value:new T.Matrix4()},
     actorDepthAtlas:{value:actorTarget.depthTexture},actorSunMatrix:{value:new T.Matrix4()},
-    hasActorShadow:{value:0}
+    hasActorShadow:{value:0},
+    taskLampZ:{value:7.90+shiftTaskLampZ}
   }
   let invalid=true
   let actorInvalid=true
@@ -258,7 +265,7 @@ export function lighting(renderer:T.WebGLRenderer, scene:T.Scene, paletteSource?
     uniforms,vertexShader:screen,fragmentShader:skies,side:T.BackSide,depthWrite:false
   }))
   skyMesh.renderOrder=99
-  const radiance=halos(uniforms.clock,uniforms.moon)
+  const radiance=halos(uniforms.clock,uniforms.moon,shiftTaskLampZ)
   scene.add(skyMesh,radiance)
   const lastActor=new T.Vector3()
   const sunCenter=new T.Vector3(.35,1.2,4.15)

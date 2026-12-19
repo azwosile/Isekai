@@ -56,7 +56,7 @@ body.snap-hidden #notice {
   pointer-events: none;
 }
 
-/* Top Single-Row Compact HUD */
+/* Top Compact HUD (Primary status row + right-aligned demo nav sub-row) */
 .hud-top {
   position: fixed;
   top: 12px;
@@ -65,10 +65,10 @@ body.snap-hidden #notice {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   z-index: 10;
   pointer-events: none;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 
 .hud-group {
@@ -78,6 +78,17 @@ body.snap-hidden #notice {
   pointer-events: auto;
   flex-wrap: nowrap;
   min-width: 0;
+}
+
+.hud-demos-row {
+  flex: 1 0 100%;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+
+.hud-demos-row > * {
+  pointer-events: auto;
 }
 
 .glass-pill {
@@ -258,7 +269,7 @@ body.snap-hidden #notice {
 /* GPU Real-Time Hardware Telemetry Panel (Toggle with P) */
 .gpu-perf-panel {
   position: fixed;
-  top: 52px;
+  top: 86px;
   right: 14px;
   z-index: 12;
   min-width: 268px;
@@ -502,7 +513,7 @@ body.snap-hidden #notice {
 
 #notice {
   position: fixed;
-  top: 56px;
+  top: 86px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 15;

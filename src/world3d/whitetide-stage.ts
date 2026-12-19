@@ -21,6 +21,12 @@ import { SEASON_META, type SeasonId } from '../world2d/season-course.ts'
 import { ARCHIVE, TABLETOP_ANCHORS, TABLETOP_BOUNDS } from './tabletop-anchors.ts'
 import type { DeskScene } from '../levels/windclock/desk-scene.ts'
 import {
+  WallSelfieDirector,
+  createAbsorbUniforms,
+  makeAbsorbableSylviaNPRMaterial,
+  type WallSelfieCallbacks,
+} from '../levels/windclock/wall-selfie.ts'
+import {
   BlueCloudPrintFX,
   createPrintUniforms,
   makeIdleSylviaNPRMaterial,
@@ -162,6 +168,7 @@ export interface WhiteTideStageOptions {
   readonly onSnapPhase: (phase: SnapPhase, progress: number) => void
   readonly onPrintStatusChange: (status: { active: boolean; progress: number; label: string }) => void
   readonly onPerfUpdate?: (perf: GpuPerfSnapshot, info: WhiteTideRuntimeInfo) => void
+  readonly onWallSelfieBanner?: (text: string) => void
 }
 
 export interface WhiteTideStageAdapter extends DimensionAdapter<DimensionState<MainWorld>> {
@@ -176,11 +183,15 @@ export interface WhiteTideStageAdapter extends DimensionAdapter<DimensionState<M
   readonly setQuality: (q: GpuQualityTier) => GpuQualityTier
   readonly setAdaptiveScale: (enabled: boolean) => boolean
   readonly cyclePalette: () => number
+  readonly setOutline: (enabled: boolean) => boolean
+  readonly toggleOutline: () => boolean
   readonly triggerInteraction: (target?: Exclude<InteractTarget, null>) => boolean
   readonly previewQAnim: (anim: AnimName | null) => boolean
   readonly isTransitionBusy: () => boolean
   readonly mark2DDirty: () => void
   readonly resetLocal: () => void
+  readonly renderChapterEcho?: (dt: number) => void
+  readonly skipChapterSelfie?: () => boolean
 }
 
 const PI = Math.PI
@@ -626,8 +637,20 @@ export function mountWhiteTideStage(
   let lounge: Awaited<ReturnType<typeof livingRoom>> | null = null
   let retWallMesh: T.Mesh | null = null
   const shadowSkipList: T.Object3D[] = []
-  const sylviaQMaterials: { mesh: T.Mesh; idleMat: T.ShaderMaterial; printMat: T.ShaderMaterial }[] = []
-  let sylviaQUsingPrintMat = false
+  const sylviaQMaterials: {
+    mesh: T.Mesh
+    idleMat: T.ShaderMaterial
+    printMat: T.ShaderMaterial
+    absorbMat?: T.ShaderMaterial
+  }[] = []
+  let sylviaQMatMode: 'idle' | 'print' | 'absorb' = 'idle'
+  const wallSelfieUniforms = createAbsorbUniforms()
+  let wallSelfie: WallSelfieDirector | null = null
+  const deskRaycaster = new T.Raycaster()
+  const deskPointerNdc = new T.Vector2()
+  const deskInteractPlane = new T.Plane(new T.Vector3(0, 1, 0), -0.8615)
+  const deskRayHit = new T.Vector3()
+  let erasingPointerId = -1
 
   const baseUrl = import.meta.env.BASE_URL ?? './'
   const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`
@@ -749,8 +772,8 @@ export function mountWhiteTideStage(
   }
   let paletteIdx = 2
 
-  let acAcquired = false
-  let acSnapped = false
+  let acAcquired = Boolean(chapter?.progress.remote)
+  let acSnapped = Boolean(chapter?.progress.remote)
   let selfieCompleted = false
   let currentSeason: SeasonId = 'autumn'
   let collectedLeaves = 0
@@ -818,15 +841,32 @@ export function mountWhiteTideStage(
     if (lounge) shadowSkipList.push(lounge.prints)
     if (sylviaQ) shadowSkipList.push(sylviaQ)
     if (ep6Actor) shadowSkipList.push(ep6Actor.root)
+    if (wallSelfie) shadowSkipList.push(wallSelfie.group)
+  }
+
+  function setSylviaQMaterialMode(mode: 'idle' | 'print' | 'absorb'): void {
+    if (sylviaQMatMode === mode) return
+    sylviaQMatMode = mode
+    for (let i = 0; i < sylviaQMaterials.length; i++) {
+      const entry = sylviaQMaterials[i]!
+      entry.mesh.material =
+        mode === 'print' ? entry.printMat : mode === 'absorb' && entry.absorbMat ? entry.absorbMat : entry.idleMat
+    }
   }
 
   function setSylviaQPrintMaterial(printing: boolean): void {
-    if (sylviaQUsingPrintMat === printing) return
-    sylviaQUsingPrintMat = printing
-    for (let i = 0; i < sylviaQMaterials.length; i++) {
-      const entry = sylviaQMaterials[i]!
-      entry.mesh.material = printing ? entry.printMat : entry.idleMat
-    }
+    setSylviaQMaterialMode(printing ? 'print' : 'idle')
+  }
+
+  function raycastDeskInteract(clientX: number, clientY: number): boolean {
+    const rect = canvas.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return false
+    deskPointerNdc.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -(((clientY - rect.top) / rect.height) * 2 - 1),
+    )
+    deskRaycaster.setFromCamera(deskPointerNdc, cam)
+    return deskRaycaster.ray.intersectPlane(deskInteractPlane, deskRayHit) !== null
   }
 
   function mark2DDirty(): void {
@@ -845,6 +885,7 @@ export function mountWhiteTideStage(
     aoPass.configure(quality)
     const aoActive = aoPass.rt !== null ? 1 : 0
     printUniforms.uAoEnabled.value = aoActive
+    wallSelfieUniforms.uAoEnabled.value = aoActive
     if (ep6Actor) ep6Actor.avatar.uniforms.uAoEnabled.value = aoActive
     cam.aspect = w / h
     const baseFov = avatarMode === 'ep6-full' ? 44 : 42
@@ -1465,12 +1506,21 @@ export function mountWhiteTideStage(
       selfieSpotMesh.visible = false
       beaconRing.visible = false
       beaconBeam.visible = false
+      if (chapter.progress.remote) {
+        acAcquired = true
+        acSnapped = true
+        if (remoteGroup) remoteGroup.visible = false
+        refreshWallACLed()
+      }
     }
   }
 
   function setPalette(idx: number): number {
     paletteIdx = ((idx % 4) + 4) % 4
-    if (light) light.set(paletteIdx)
+    if (light) {
+      light.set(paletteIdx)
+      aoPass.setNight(Number(light.paint.uniforms.moon?.value ?? 0))
+    }
     if (apt) apt.palette(paletteIdx)
     if (lounge) lounge.palette(paletteIdx)
     return paletteIdx
@@ -1723,10 +1773,64 @@ export function mountWhiteTideStage(
     }
   }
 
+  const wallSelfieCallbacks: WallSelfieCallbacks = {
+    onShutter: () => {
+      sfx.shutter()
+      sfx.absorb()
+    },
+    onMountWall: () => {
+      if (!chapter) return
+      chapter.progress.mount()
+      chapter.desk.field.wall.latchWall()
+      chapter.updateView(0)
+      if (onRefresh2DPhoto(0.016, false) && live2DTexture) {
+        live2DTexture.needsUpdate = true
+      }
+    },
+    onSeamStart: () => {
+      sfx.seamCross()
+    },
+    onBanner: (text) => {
+      options.onWallSelfieBanner?.(text)
+    },
+    onComplete: () => {
+      selfieActive = false
+      selfieChapterEntry = false
+      setSylviaQMaterialMode('idle')
+      if (chapter) chapter.dive = 1
+      diveProgress = 0
+      sfx.chime(4)
+      onSnapPhase('idle', 0)
+      onRequestEnter2D(currentSnapshot())
+    },
+  }
+
   function startSelfieSequence(chapterEntry = false): void {
     if (selfieActive || snapActive || printFxActive || !sylviaQ) return
     selfieActive = true
     selfieChapterEntry = chapterEntry
+    keys.clear()
+    vel.set(0, 0, 0)
+    onGround = true
+    if (chapterEntry && chapter && wallSelfie) {
+      selfieOrigin.copy(chapter.desk.pos)
+      selfieTarget.set(ARCHIVE.wall.x, ARCHIVE.wall.y, ARCHIVE.wall.z)
+      pos.copy(selfieOrigin)
+      // Match selfie-demo.html 3/4 facing so 2-bone right-arm IK + miniature camera frame cleanly.
+      yaw = 0.44
+      sylviaQ.position.copy(pos)
+      sylviaQ.rotation.set(0, yaw, 0)
+      if (selfieCameraGroup) selfieCameraGroup.visible = false
+      if (carriedRemoteCharm) carriedRemoteCharm.visible = false
+      previewAnimQ = null
+      resetQMotionMachineState(qMotionState)
+      restorePrePostBlendQ()
+      setAnimQ('Idle', true)
+      setSylviaQMaterialMode('absorb')
+      wallSelfie.start(selfieOrigin, cam.position, lookTarget)
+      onSnapPhase('selfie-viewfinder', 0)
+      return
+    }
     if (selfieCameraGroup) {
       selfieCameraGroup.visible = true
       setSelfieCameraFlash(0)
@@ -1736,15 +1840,10 @@ export function mountWhiteTideStage(
     selfieCapturePending = true
     selfieFlashFired = false
     selfieEmptyDrawn = false
-    keys.clear()
-    vel.set(0, 0, 0)
-    onGround = true
     if (chapterEntry && chapter) {
       selfieOrigin.copy(chapter.desk.pos)
       selfieTarget.set(ARCHIVE.wall.x, ARCHIVE.wall.y, ARCHIVE.wall.z)
       pos.copy(selfieOrigin)
-      // Face the tabletop camera for an actual selfie. The wall is the print
-      // destination, not the subject the figurine points at during the pose.
       yaw = atan2(cam.position.x - selfieOrigin.x, cam.position.z - selfieOrigin.z)
     } else {
       selfieOrigin.set(SELFIE_SPOT_ANCHOR.x, SURFACE_Y, SELFIE_SPOT_ANCHOR.z)
@@ -1825,7 +1924,16 @@ export function mountWhiteTideStage(
       if (action === 'enter') {
         keys.clear()
         chapter.desk.clearTransient()
-        startSelfieSequence(true)
+        if (!chapter.progress.mounted) {
+          // Option B: first time at the empty wall frame -> raise handheld camera,
+          // snap a Polaroid into the empty frame, mount the portal and enter 2D.
+          startSelfieSequence(true)
+        } else {
+          // Subsequent re-entries: the wall photo is already mounted -> direct smooth dive.
+          diveState = 'entering2d'
+          diveProgress = 0
+          sfx.chime(2)
+        }
       }
       interactTimer = 0.56
       setAnimQ('Interact', true)
@@ -1918,6 +2026,12 @@ export function mountWhiteTideStage(
     let yawDelta = 0
 
     if (chapter) {
+      if (chapter.erasing) {
+        chapter.stepEraserKeys(right, -forward, dt)
+        chapter.desk.update(dt, 0, 0, false, false)
+        setAnimQ('Idle')
+        return
+      }
       const d = chapter.desk
       const mx = (cos(orbitYaw) * right - sin(orbitYaw) * forward) / max(1, len)
       const mz = (-sin(orbitYaw) * right - cos(orbitYaw) * forward) / max(1, len)
@@ -2102,12 +2216,25 @@ export function mountWhiteTideStage(
         lerp(selfiePhotoOrigin.z, wall.z + 0.03, e),
       )
       selfiePrintMesh.rotation.set(0, lerp(-0.18, 0, e), 0)
-      selfiePrintMesh.scale.setScalar(1 + sin(k * PI) * 0.10)
+      selfiePrintMesh.scale.set(
+        lerp(1, (wall.w / 0.28) * 0.96, e),
+        lerp(1, (wall.h / 0.34) * 0.96, e),
+        1,
+      )
       ;(selfiePrintMesh.material as T.ShaderMaterial).uniforms.develop!.value = clamp(0.25 + k * 1.15, 0.25, 1)
       onSnapPhase(t < 0.98 ? 'selfie-flash' : 'selfie-eject', k)
       return
     }
     if (t < 2.35) {
+      if (chapter && !chapter.progress.mounted) {
+        // Option B: latch the mounted wall portal the exact moment the snapshot lands in the frame.
+        chapter.progress.mount()
+        chapter.desk.field.wall.latchWall()
+        chapter.updateView(0)
+        if (onRefresh2DPhoto(0.016, false) && live2DTexture) {
+          live2DTexture.needsUpdate = true
+        }
+      }
       setSelfieCameraFlash(0)
       ;(polaroidFlashLight.material as T.ShaderMaterial).uniforms.opacity!.value = 0
       const sk = clamp((t - 1.9) / 0.45, 0, 1)
@@ -2118,14 +2245,15 @@ export function mountWhiteTideStage(
       ;(seamHighlightMesh.material as T.ShaderMaterial).uniforms.opacity!.value = glow * 0.96
       selfiePrintMesh.position.set(wall.x, wall.y, wall.z + 0.03)
       selfiePrintMesh.rotation.set(0, 0, 0)
-      if (sk > 0.5 && !selfieEmptyDrawn) {
+      selfiePrintMesh.scale.set((wall.w / 0.28) * 0.96, (wall.h / 0.34) * 0.96, 1)
+      if (sk > 0.38 && !selfieEmptyDrawn) {
         selfieEmptyDrawn = true
         const c = selfiePrintTex.image as HTMLCanvasElement
         drawSelfiePolaroidCanvas(c.getContext('2d')!, c.width, c.height, null, true, 1)
         selfiePrintTex.needsUpdate = true
         ;(selfiePrintMesh.material as T.ShaderMaterial).uniforms.develop!.value = 1
       }
-      if (sk > 0.68) selfiePrintMesh.visible = false
+      if (sk > 0.45) selfiePrintMesh.visible = false
       if (sk > 0.22) {
         sylviaQ.visible = false
         contactShadow.visible = false
@@ -2164,6 +2292,7 @@ export function mountWhiteTideStage(
       return
     }
     if (selfieChapterEntry) {
+      if (wallSelfie) return
       stepChapterEntrySequence(dt)
       return
     }
@@ -2310,7 +2439,7 @@ export function mountWhiteTideStage(
 
     if (beaconRing && beaconBeam) {
       const showBeacon =
-        avatarMode === 'tabletop-q' && diveState === '3d' && !snapActive && !selfieActive && !printFxActive
+        !chapter && avatarMode === 'tabletop-q' && diveState === '3d' && !snapActive && !selfieActive && !printFxActive
       beaconRing.visible = showBeacon
       beaconBeam.visible = showBeacon
       if (showBeacon) {
@@ -2733,6 +2862,14 @@ export function mountWhiteTideStage(
         notifyPerfImmediate()
         return
       }
+      if (code === 'KeyO') {
+        const on = aoPass.setOutline(!aoPass.outlineEnabled)
+        store.dispatch({
+          type: 'isekai:toast',
+          text: on ? '柔和二次元描边：开启' : '柔和二次元描边：关闭',
+        })
+        return
+      }
 
       if (avatarMode === 'ep6-full') {
         if (code === 'KeyE' && ep6Actor) {
@@ -2756,6 +2893,10 @@ export function mountWhiteTideStage(
 
       // Q-Sylvia Tabletop controls
       if (chapter && diveState === '3d' && !printFxActive) {
+        if (chapter.erasing) {
+          if (code === 'Escape' || code === 'KeyE') chapter.stopErasing()
+          return
+        }
         if (code === 'Space') chapter.desk.jump()
         if (code === 'KeyK') chapter.rewind()
         if (code === 'KeyE') triggerInteraction()
@@ -2795,6 +2936,7 @@ export function mountWhiteTideStage(
       keys.clear()
       dragging = false
       dragId = -1
+      erasingPointerId = -1
     },
     { signal },
   )
@@ -2802,11 +2944,30 @@ export function mountWhiteTideStage(
   canvas.addEventListener(
     'pointerdown',
     (e) => {
-      if (!isActive || dragId !== -1 || diveState !== '3d' || snapActive || selfieActive || printFxActive) return
-      if (chapter && e.button === 2 && avatarMode === 'tabletop-q') {
-        chapter.rewind()
-        return
+      if (!isActive || diveState !== '3d' || snapActive || selfieActive || printFxActive) return
+      if (chapter && avatarMode === 'tabletop-q') {
+        if (chapter.erasing && e.button === 0) {
+          erasingPointerId = e.pointerId
+          canvas.setPointerCapture(e.pointerId)
+          if (raycastDeskInteract(e.clientX, e.clientY)) {
+            chapter.scrubEraserTo(deskRayHit.x, deskRayHit.z, 0.016)
+          }
+          return
+        }
+        if (e.button === 2) {
+          chapter.rewind()
+          return
+        }
+        // Direct click on A / B / C desk magnet rail slots while on the desk.
+        if (e.button === 0 && !chapter.desk.atCabinet && chapter.progress.level < 1 && raycastDeskInteract(e.clientX, e.clientY)) {
+          if (deskRayHit.z >= 6.94 && deskRayHit.z <= 7.16 && deskRayHit.x >= -0.34 && deskRayHit.x <= 0.70) {
+            const clickedSlot = deskRayHit.x < 0.01 ? 'slot_a' : deskRayHit.x < 0.35 ? 'slot_b' : 'slot_c'
+            chapter.selectMagnetSlot(clickedSlot)
+            return
+          }
+        }
       }
+      if (dragId !== -1) return
       dragId = e.pointerId
       dragX = e.clientX
       dragY = e.clientY
@@ -2819,6 +2980,12 @@ export function mountWhiteTideStage(
   canvas.addEventListener(
     'pointermove',
     (e) => {
+      if (chapter && chapter.erasing && e.pointerId === erasingPointerId) {
+        if (raycastDeskInteract(e.clientX, e.clientY)) {
+          chapter.scrubEraserTo(deskRayHit.x, deskRayHit.z, 0.016)
+        }
+        return
+      }
       if (!dragging || e.pointerId !== dragId) return
       const dx = e.clientX - dragX
       const dy = e.clientY - dragY
@@ -2837,6 +3004,10 @@ export function mountWhiteTideStage(
   )
 
   const endDrag = (e: PointerEvent): void => {
+    if (e.pointerId === erasingPointerId) {
+      erasingPointerId = -1
+      if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId)
+    }
     if (e.pointerId !== dragId) return
     dragging = false
     dragId = -1
@@ -2891,7 +3062,15 @@ export function mountWhiteTideStage(
         sharedFoliageGeo,
       }),
       livingRoom(light.paint, {
-        ...(chapter ? { moving: chapter.moving } : {}),
+        ...(chapter
+          ? {
+              moving: chapter.moving,
+              clearZones: [
+                [ARCHIVE.watchStand.x, ARCHIVE.watchStand.z, 0.30],
+                [ARCHIVE.eraser.x, ARCHIVE.eraser.z, 0.14],
+              ],
+            }
+          : {}),
         sharedFoliageGeo,
         materials: {
           living: light.paintLiving,
@@ -2982,7 +3161,18 @@ export function mountWhiteTideStage(
         aoMask,
         printUniforms.uAoEnabled,
       )
-      sylviaQMaterials.push({ mesh: m, idleMat, printMat })
+      const absorbMat = chapter
+        ? makeAbsorbableSylviaNPRMaterial(
+            srcMap,
+            keyDirU,
+            keyColU,
+            fillColU,
+            maxAniso,
+            wallSelfieUniforms,
+            aoMask,
+          )
+        : undefined
+      sylviaQMaterials.push(absorbMat ? { mesh: m, idleMat, printMat, absorbMat } : { mesh: m, idleMat, printMat })
       m.material = idleMat
     })
     for (const oldMat of replacedMats) {
@@ -2992,11 +3182,16 @@ export function mountWhiteTideStage(
       oldMat.dispose()
     }
 
-    // Construct BlueCloudPrintFX BEFORE scaling so bind-pose surface point-cloud samples unscaled mesh
+    // Construct BlueCloudPrintFX & chapter WallSelfieDirector BEFORE scaling so surface point-clouds sample unscaled mesh
     printFx = new BlueCloudPrintFX(model, FIGURINE_SCALE, printUniforms)
     printFx.group.visible = false
     printFx.setGhostClonesVisible(false)
     scene.add(printFx.group)
+
+    if (chapter) {
+      wallSelfie = new WallSelfieDirector(model, FIGURINE_SCALE, wallSelfieUniforms, keyDirU)
+      scene.add(wallSelfie.group)
+    }
 
     model.scale.setScalar(FIGURINE_SCALE)
     model.position.copy(pos)
@@ -3054,11 +3249,16 @@ export function mountWhiteTideStage(
         renderer.compile(scene, cam)
       }
     }
-    // Pre-compile both printable and idle Q-Sylvia materials at boot to prevent first-print hitch
-    setSylviaQPrintMaterial(true)
+    // Pre-compile printable, absorbable (chapter) and idle Q-Sylvia materials at boot to prevent first-use hitch
+    setSylviaQMaterialMode('print')
     await compileScene()
     if (disposed) return
-    setSylviaQPrintMaterial(false)
+    if (chapter) {
+      setSylviaQMaterialMode('absorb')
+      await compileScene()
+      if (disposed) return
+    }
+    setSylviaQMaterialMode('idle')
     await compileScene()
     if (disposed) return
 
@@ -3115,8 +3315,8 @@ export function mountWhiteTideStage(
       pos.copy(chapter.desk.pos)
     }
 
-    acAcquired = false
-    acSnapped = false
+    acAcquired = Boolean(chapter?.progress.remote)
+    acSnapped = Boolean(chapter?.progress.remote)
     selfieCompleted = false
     currentSeason = 'autumn'
     collectedLeaves = 0
@@ -3129,7 +3329,13 @@ export function mountWhiteTideStage(
     diveProgress = 0
 
     stopPrintFxState()
-    if (remoteGroup) remoteGroup.visible = true
+    if (wallSelfie) {
+      wallSelfie.reset()
+      options.onWallSelfieBanner?.('')
+    }
+    setSylviaQMaterialMode('idle')
+    erasingPointerId = -1
+    if (remoteGroup) remoteGroup.visible = !acAcquired
     if (carriedRemoteCharm) carriedRemoteCharm.visible = false
     if (flyingPolaroid) flyingPolaroid.visible = false
     if (selfiePrintMesh) selfiePrintMesh.visible = false
@@ -3176,11 +3382,35 @@ export function mountWhiteTideStage(
     setQuality,
     setAdaptiveScale,
     cyclePalette: () => setPalette(paletteIdx + 1),
+    setOutline: (enabled: boolean) => aoPass.setOutline(enabled),
+    toggleOutline: () => aoPass.setOutline(!aoPass.outlineEnabled),
     triggerInteraction,
     previewQAnim,
     isTransitionBusy: () => printFxActive || snapActive || selfieActive || diveState !== '3d',
     mark2DDirty,
     resetLocal,
+    renderChapterEcho(dt: number) {
+      if (!stageReady || !light || !apt || !chapter) return
+      const step = clamp(dt, 0, 0.05)
+      clock += step
+      chapter.desk.update(step, 0, 0, false, false)
+      chapter.updateView(step)
+      if (wallSelfie && wallSelfie.stuckOnWall) wallSelfie.polaroid.stickDrainedOnWall()
+      if (sylviaQ) sylviaQ.visible = false
+      if (contactShadow) contactShadow.visible = false
+      if (carriedRemoteCharm) carriedRemoteCharm.visible = false
+      chapter.camera(cam.position, lookTarget, orbitYaw, orbitPitch, orbitDist)
+      cam.lookAt(lookTarget)
+      light.draw(cam, clock, pos, false, true, 15, apt.exterior, apt.decor, false, aoPass.rt, false, {
+        shadowSkip: shadowSkipList,
+      })
+      aoPass.resolve()
+    },
+    skipChapterSelfie() {
+      if (!chapter || !wallSelfie || !wallSelfie.active || !sylviaQ) return false
+      wallSelfie.skip(cam.position, renderer, scene, sylviaQ, contactShadow, wallSelfieCallbacks)
+      return true
+    },
     enter(state) {
       isActive = true
       keys.clear()
@@ -3265,6 +3495,12 @@ export function mountWhiteTideStage(
           onGround = pos.y <= groundY + 0.001
         }
         stopPrintFxState()
+    if (wallSelfie) {
+      wallSelfie.reset()
+      options.onWallSelfieBanner?.('')
+    }
+    setSylviaQMaterialMode('idle')
+    erasingPointerId = -1
         if (contactShadow) contactShadow.visible = avatarMode === 'tabletop-q'
         if (carriedRemoteCharm) carriedRemoteCharm.visible = avatarMode === 'tabletop-q' && acAcquired
         if (avatarMode === 'ep6-full') snapEp6CameraImmediate()
@@ -3295,6 +3531,12 @@ export function mountWhiteTideStage(
       onSnapPhase('idle', 0)
       if (printFxActive) {
         stopPrintFxState()
+    if (wallSelfie) {
+      wallSelfie.reset()
+      options.onWallSelfieBanner?.('')
+    }
+    setSylviaQMaterialMode('idle')
+    erasingPointerId = -1
       }
       if (activePrompt !== null) {
         activePrompt = null
@@ -3333,8 +3575,8 @@ export function mountWhiteTideStage(
         }
       }
 
-      // Gently refresh compact 512x288 live 2D photo (~6 Hz tabletop, ~12 Hz printing, paused when EP6 looks away!)
-      const photoInterval = printFxActive ? 0.085 : 0.165
+      // Gently refresh compact 512x288 live 2D photo (60 Hz during eraser scrubbing, ~12 Hz printing, ~6 Hz idle)
+      const photoInterval = chapter?.erasing ? 0.016 : printFxActive ? 0.085 : 0.165
       if (live2DTimer >= photoInterval) {
         let shouldRefreshPhoto = true
         if (avatarMode === 'ep6-full' && !printFxActive) {
@@ -3402,7 +3644,9 @@ export function mountWhiteTideStage(
           store.dispatch({ type: 'isekai:print-completed', count: printCountRef })
           store.dispatch({
             type: 'isekai:toast',
-            text: chapter ? '打印完成 · 两个磁吸点已锁定。' : `蓝光云图打印成型完成（第 ${printCountRef} 次 · ${printDuration.toFixed(1)}s）！已恢复 3D 桌面控制`,
+            text: chapter
+              ? (chapter.progress.level === 2 ? '打印完成 · 两处墙外金属已升至高位。' : '已打印回接纸台。')
+              : `蓝光云图打印成型完成（第 ${printCountRef} 次 · ${printDuration.toFixed(1)}s）！已恢复 3D 桌面控制`,
           })
           updatePrompt()
         }
@@ -3452,9 +3696,32 @@ export function mountWhiteTideStage(
           contactShadow.scale.setScalar(clamp(1 - max(0, pos.y - groundY) * 1.4, chapter ? 0.65 : 0.45, 1))
         }
         restorePrePostBlendQ()
+        wallSelfie?.restorePreBlend()
         if (mixerQ) mixerQ.update(step)
-        stepSpringsQ(step)
-        updateTabletopCamera(step)
+        if (chapter && wallSelfie && selfieActive && selfieChapterEntry) {
+          wallSelfie.step(
+            step,
+            clock,
+            renderer.getPixelRatio(),
+            cam.position,
+            renderer,
+            scene,
+            sylviaQ,
+            contactShadow,
+            wallSelfieCallbacks,
+          )
+          chapter.dive = wallSelfie.lastDive
+          if (wallSelfie.active) {
+            wallSelfie.evaluateCamera(cam.fov, cam.aspect, cam.position, lookTarget)
+            cam.lookAt(lookTarget)
+          }
+        } else {
+          if (chapter && wallSelfie && wallSelfie.stuckOnWall) {
+            wallSelfie.polaroid.stickDrainedOnWall()
+          }
+          stepSpringsQ(step)
+          updateTabletopCamera(step)
+        }
         updatePrompt()
 
         light.draw(cam, clock, pos, false, true, 15, apt.exterior, apt.decor, false, aoPass.rt, false, {
@@ -3514,6 +3781,12 @@ export function mountWhiteTideStage(
         disposeObjectTree(printFx.group, seen)
         printFx = null
       }
+      if (wallSelfie) {
+        scene.remove(wallSelfie.group)
+        wallSelfie.dispose()
+        disposeObjectTree(wallSelfie.group, seen)
+        wallSelfie = null
+      }
       for (const entry of sylviaQMaterials) {
         if (!seen.has(entry.idleMat)) {
           seen.add(entry.idleMat)
@@ -3522,6 +3795,10 @@ export function mountWhiteTideStage(
         if (!seen.has(entry.printMat)) {
           seen.add(entry.printMat)
           entry.printMat.dispose()
+        }
+        if (entry.absorbMat && !seen.has(entry.absorbMat)) {
+          seen.add(entry.absorbMat)
+          entry.absorbMat.dispose()
         }
       }
       sylviaQMaterials.length = 0

@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>异世界 · 试印版人生 — 序章至第一关连贯演示</title>
+  </head>
+  <body>
+    <main id="app" data-phase="title">
+      <!-- Render Surfaces -->
+      <canvas id="gl" aria-label="白潮公寓 3D 舞台"></canvas>
+      <canvas id="filmFX" aria-hidden="true"></canvas>
+      <canvas id="level" aria-label="四季回廊第一关 2D 舞台" hidden></canvas>
+
+      <!-- Loading Curtain -->
+      <section id="loading" class="loading-screen" aria-live="polite">
+        <div class="loading-card">
+          <div class="loading-eyebrow">ISEKAI · CHAPTER 01</div>
+          <div id="loadingText" class="loading-title">正在布置午夜卧室…</div>
+          <div class="loading-track">
+            <div id="loadingBar" class="loading-fill" style="width: 8%"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Global Top-Right Compact Utility Controls -->
+      <nav id="utilityBar" class="utility-bar" aria-label="全局控制">
+        <button id="paletteBtn" class="util-btn" type="button" title="切换白潮光线 [C]" hidden>光线：月蓝</button>
+        <button id="qualityBtn" class="util-btn" type="button" title="切换渲染画质">画质：高</button>
+        <button id="audioBtn" class="util-btn" type="button" title="声音开关 [M]">声音：开</button>
+        <button id="helpBtn" class="util-btn" type="button" title="操作说明 [?]">操作</button>
+      </nav>
+
+      <!-- Phase 1: Live 3D Bedroom Start / Title Screen -->
+      <section id="titleOverlay" class="title-overlay" aria-label="开始界面">
+        <div class="title-scrim" aria-hidden="true"></div>
+        <div class="title-panel">
+          <p class="title-eyebrow">序章 · 02:17 · 午夜公寓 → 第一关 · 四季回廊</p>
+          <h1 class="title-main">异世界 · 试印版人生</h1>
+          <p class="title-sub">ISEKAI · TRIAL PRINT LIFE</p>
+          <p class="title-desc">
+            从月光卧室醒来，穿过白潮公寓走到客厅相片桌西侧工作垫，举起拍立得自拍跨入《四季回廊》，抵达打印终端返回客厅。
+          </p>
+          <div class="title-cta-row">
+            <button id="startBtn" class="primary-btn" type="button">开始游戏</button>
+            <span class="key-pill">Enter / Space</span>
+          </div>
+          <div class="title-secondary-row">
+            <button id="titleQualityBtn" class="ghost-btn" type="button">画质：高</button>
+            <button id="titleAudioBtn" class="ghost-btn" type="button">声音：开</button>
+            <button id="titleHelpBtn" class="ghost-btn" type="button">操作提示</button>
+            <a id="titleBackDemos" class="ghost-btn" href="./demos/index.html">返回演示中心</a>
+          </div>
+        </div>
+        <div class="title-corner-note">
+          <span>3D 等身白潮公寓 · 实时渲染</span>
+        </div>
+      </section>
+
+      <!-- Phase 2: 3D Wake-Up Cinema Overlay & Clean Blackout Cut Curtain -->
+      <div id="blackoutCurtain" class="blackout-curtain" aria-hidden="true"></div>
+      <section id="wakeupOverlay" class="wakeup-overlay" hidden>
+        <div class="letterbox-bar top" aria-hidden="true"></div>
+        <div class="letterbox-bar bottom" aria-hidden="true"></div>
+        <div class="wakeup-top-actions">
+          <span class="phase-tag">序章 · 醒来</span>
+          <button id="skipWakeupBtn" class="util-btn subtle" type="button">跳过序章 [Space]</button>
+        </div>
+        <p id="wakeupCaption" class="cinema-caption" aria-live="polite"></p>
+      </section>
+
+      <!-- Phase 3: Free Apartment Roam HUD -->
+      <section id="roamHud" class="roam-hud" hidden>
+        <div class="objective-card">
+          <div class="objective-header">
+            <span id="zoneTag" class="zone-pill">卧室</span>
+            <span id="distanceTag" class="dist-pill">8.6 m</span>
+          </div>
+          <div id="objectiveTitle" class="objective-title">离开卧室，前往客厅相片桌西侧工作垫</div>
+          <div id="objectiveDetail" class="objective-detail">顺着地面微光穿过南侧门洞，前往客厅相片桌</div>
+        </div>
+
+        <div id="flavourToast" class="flavour-toast" hidden></div>
+
+        <div id="offscreenPointer" class="offscreen-pointer" hidden>
+          <span class="pointer-arrow">▸</span>
+          <span id="offscreenLabel">西侧拍立得</span>
+        </div>
+
+        <button id="interactPrompt" class="interact-prompt" type="button" hidden>
+          <span class="prompt-key">E</span>
+          <span class="prompt-text">举起拍立得自拍</span>
+        </button>
+
+        <div class="roam-keystrip">
+          <span><b>WASD</b> 移动</span>
+          <span><b>Shift</b> 奔跑</span>
+          <span><b>鼠标拖拽 / Q</b> 视角</span>
+          <span><b>F</b> 挥手</span>
+          <span><b>C</b> 换光</span>
+        </div>
+      </section>
+
+      <!-- Phase 4 & 5: Selfie Cutscene & Seam Crossing HUD -->
+      <section id="cutsceneHud" class="cutscene-hud" hidden>
+        <div class="cutscene-top-left">
+          <span id="cutsceneStageTag" class="phase-tag">自拍过场 · 拍立得显影</span>
+          <button id="skipCutsceneBtn" class="util-btn subtle" type="button">跳到跨缝 [Enter]</button>
+        </div>
+
+        <div id="seamPrompt" class="seam-prompt" hidden>
+          <div class="seam-prompt-copy">
+            <strong>接缝已开启</strong>
+            <span>按住 <b>D</b>（或 →）让希尔薇娅跨过金色接缝进入第一关</span>
+          </div>
+          <button id="crossSeamBtn" class="primary-btn compact" type="button">跨入第一关</button>
+        </div>
+      </section>
+
+      <!-- Phase 6: Playable 2D Level 1 HUD -->
+      <section id="levelHud" class="level-hud" hidden>
+        <div class="level-topbar">
+          <div class="level-progress-card">
+            <div class="level-section-row">
+              <strong id="levelSection">01</strong>
+              <span id="levelSeasonTitle">冻溪初醒</span>
+              <span class="level-stat">金叶 <b id="levelLeaves">0 / 6</b></span>
+              <span class="level-stat">风铃 <b id="levelChimes">0</b></span>
+            </div>
+            <div class="level-progress-track">
+              <div id="levelProgressBar" class="level-progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="season-switcher" role="group" aria-label="四季切换">
+            <button class="season-btn" data-season="spring" type="button"><span>1</span>春</button>
+            <button class="season-btn" data-season="summer" type="button"><span>2</span>夏</button>
+            <button class="season-btn" data-season="autumn" type="button"><span>3</span>秋</button>
+            <button class="season-btn" data-season="winter" type="button"><span>4</span>冬</button>
+          </div>
+
+          <div class="level-actions">
+            <button id="autoDemoBtn" class="util-btn" type="button">自动演示：关</button>
+            <button id="restartLevelBtn" class="util-btn" type="button">重开第一关</button>
+            <button id="returnStartBtn" class="util-btn" type="button">返回开头</button>
+          </div>
+        </div>
+
+        <div id="levelGuide" class="level-guide">
+          <b>A / D</b> 移动 · <b>Space</b> 跳跃 · <b>Shift</b> 冲刺 · <b>J</b> 挥斩/下劈 · <b>1-4 / R</b> 四季切换
+        </div>
+
+        <div id="levelToast" class="level-toast" hidden></div>
+
+        <button id="terminalPrompt" class="interact-prompt" type="button" hidden>
+          <span class="prompt-key">E</span>
+          <span class="prompt-text">启动蓝光打印返回客厅</span>
+        </button>
+      </section>
+
+      <!-- Phase 7 & 8: 3D Print Return Banner & Chapter 1 Complete Card -->
+      <div id="printBanner" class="print-banner" hidden>
+        <span class="phase-tag">蓝光云图打印 · 返回白潮客厅</span>
+      </div>
+
+      <section id="completeOverlay" class="complete-overlay" hidden aria-label="第一章通关结算">
+        <div class="complete-card">
+          <p class="title-eyebrow">第一章通关 · 试印完成</p>
+          <h2>已打印返回白潮客厅</h2>
+          <p id="completeStats" class="complete-stats">金叶 0 / 6 · 风铃 0 · 守卫 0 / 3</p>
+          <div class="complete-actions">
+            <button id="replayAllBtn" class="primary-btn" type="button">从头重玩</button>
+            <button id="replayLevelBtn" class="ghost-btn" type="button">重玩第一关</button>
+          </div>
+          <div class="complete-links">
+            <a id="linkLevel2" class="ghost-btn" href="./level2.html">前往第二关</a>
+            <a id="linkPrism" class="ghost-btn" href="./prism-combat.html">棱瓣回廊 · 花灵战</a>
+            <a id="linkDemos" class="ghost-btn" href="./demos/index.html">返回演示中心</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Help Modal -->
+      <section id="helpModal" class="help-modal" hidden role="dialog" aria-modal="true" aria-label="操作说明">
+        <div class="help-card">
+          <div class="help-header">
+            <h3>操作说明</h3>
+            <button id="closeHelpBtn" class="util-btn" type="button">关闭</button>
+          </div>
+          <div class="help-grid">
+            <div class="help-block">
+              <h4>3D 公寓漫游</h4>
+              <ul>
+                <li><b>W A S D / 方向键</b>：自由行走（支持卧室与客厅全屋连通）</li>
+                <li><b>Shift</b>：奔跑；<b>F</b>：挥手；<b>C</b>：切换四套白潮光线</li>
+                <li><b>鼠标左键拖拽 / 滚轮 / Q</b>：旋转与缩放视角</li>
+                <li><b>E</b>：走近客厅西侧发光拍立得后举机自拍</li>
+              </ul>
+            </div>
+            <div class="help-block">
+              <h4>跨缝入画与第一关《四季回廊》</h4>
+              <ul>
+                <li><b>跨缝阶段</b>：按住 <b>D</b> 让希尔薇娅跨过金色接缝</li>
+                <li><b>A / D</b> 移动，<b>Space / W</b> 单跳，<b>Shift</b> 空中冲刺</li>
+                <li><b>J</b> 挥斩 / 下劈借力，<b>1–4 / R</b> 切换春夏秋冬</li>
+                <li><b>B</b> 回到存档点，终点打印机按 <b>E</b> 蓝光打印返回客厅</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/demos/opening-chapter1/main.ts"></script>
+  </body>
+</html>

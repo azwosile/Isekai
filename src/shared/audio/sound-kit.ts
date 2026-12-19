@@ -82,6 +82,48 @@ export class SoundKit {
     this.tone(1620, 0.14, 'sine', 0.05, 940)
   }
 
+  parry(): void {
+    this.tone(880, 0.11, 'triangle', 0.09, 1760)
+    window.setTimeout(() => this.tone(1318.5, 0.18, 'sine', 0.075, 1975.5), 35)
+  }
+
+  absorb(): void {
+    this.tone(440, 0.42, 'sine', 0.055, 1180)
+    window.setTimeout(() => this.tone(660, 0.36, 'triangle', 0.04, 1520), 90)
+  }
+
+  seamCross(): void {
+    this.tone(523.25, 0.46, 'sine', 0.055, 1046.5)
+    window.setTimeout(() => this.tone(783.99, 0.52, 'triangle', 0.048, 1318.5), 110)
+  }
+
+  rub(): void {
+    const c = this.ensure()
+    if (!c) return
+    const now = c.currentTime
+    const dur = 0.095
+    const len = Math.max(1, Math.floor(c.sampleRate * dur))
+    const buf = c.createBuffer(1, len, c.sampleRate)
+    const data = buf.getChannelData(0)!
+    for (let i = 0; i < len; i++) {
+      const env = Math.sin((i / len) * Math.PI)
+      data[i] = (Math.random() * 2 - 1) * env * 0.35
+    }
+    const src = c.createBufferSource()
+    src.buffer = buf
+    const filter = c.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.frequency.setValueAtTime(1050 + Math.random() * 380, now)
+    filter.Q.setValueAtTime(1.6, now)
+    const g = c.createGain()
+    g.gain.setValueAtTime(0.08, now)
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur)
+    src.connect(filter)
+    filter.connect(g)
+    g.connect(c.destination)
+    src.start(now)
+  }
+
   playPrintStart(duration: number): void {
     const c = this.ensure()
     if (!c) return

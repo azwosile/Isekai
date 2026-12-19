@@ -49,7 +49,8 @@ button:disabled { opacity:.53; cursor:default }
 .source i { width:4px; height:4px; transform:rotate(45deg); background:var(--gold) }
 .source span:last-child { letter-spacing:.06em; color:#e0eaf8 }
 #objective { display:block; margin:2px 0 3px; font:bold clamp(18px,1.62vw,26px)/1.4 var(--paper); letter-spacing:.045em }
-#hint { font-size:clamp(12px,.94vw,15px); line-height:1.6; margin:0 0 8px; text-wrap:pretty; color:#e0eaf8 }
+#hint { font-size:clamp(12px,.94vw,15px); line-height:1.6; margin:0 0 8px; text-wrap:pretty; color:#e0eaf8; transition:color .25s }
+#hint.clue { color:#ffe8ad }
 #steps { display:flex; gap:5px; max-width:204px; height:2px }
 #steps i { flex:1; background:#e5eff938; transform:skew(-25deg); border-radius:2px }
 #steps i.lit { background:var(--gold); box-shadow:0 0 7px #ffd3804a }
@@ -112,6 +113,11 @@ kbd { color:var(--milk); padding:2px 5px; background:#edf6ff14; border:1px solid
   padding:8px 56px; letter-spacing:.055em; max-width:75%; font-size:14px;
 }
 #toast:empty { display:none }
+#echoBanner {
+  position:fixed; left:50%; top:var(--gutter); transform:translateX(-50%); pointer-events:none;
+  padding:9px 24px; border-radius:28px; background:rgba(10,27,46,.9); color:#ffeec2;
+  border:1px solid #96f3ff9c; box-shadow:0 8px 28px #04122666; letter-spacing:.08em; font-size:14px; white-space:nowrap;
+}
 #stats {
   position:fixed; right:var(--gutter); top:calc(var(--gutter) + 102px); padding:12px 16px;
   white-space:pre-line; font:12px/1.85 Consolas,monospace; background:#081a30e8;

@@ -18,7 +18,7 @@ export function mixPose(out: Pose, a: Pose, b: Pose, t: number) {
 
 export const RECORD_HZ = 10
 export const HISTORY_SIZE = RECORD_HZ * 3
-export const HOLD = 1.35
+export const HOLD = 2.2
 
 // Only tagged papers allocate this ring. Sampling runs on the fixed physics
 // clock, independent of rendering. Age zero is the most recent sample.
@@ -67,26 +67,49 @@ export class PoseHistory {
   }
 }
 
-// Bells use the other rewind mode: a single reversible discrete state.
-// Intact is a stable endpoint until the next hit. No world clock is paused.
+// Glass bells start INTACT so the player witnesses them shatter live in front
+// of their eyes (on terrace arrival or on strike) before rewinding them with K.
 export class GlassBell {
   readonly rewindable = true
   readonly id: number
-  broken = true
+  broken = false
+  shattering = false
   restoring = false
-  integrity = 0
+  integrity = 1
+  collapsed = false
   restored = false
   struck = false
 
   constructor(id: number) { this.id = id }
 
+  // Live collapse triggered when the player steps onto the approaching terrace.
+  triggerShatter() {
+    if (this.collapsed || this.broken) return false
+    this.collapsed = true
+    this.broken = true
+    this.shattering = true
+    this.restoring = false
+    this.integrity = 1
+    return true
+  }
+
+  // Rewind shards back into an intact bell (0.46 s).
   start() {
     if (!this.broken || this.restoring) return false
+    this.shattering = false
     this.restoring = true
     return true
   }
 
   update(dt: number) {
+    if (this.shattering) {
+      this.integrity = Math.max(0, this.integrity - dt / 0.42)
+      if (this.integrity <= 1e-8) {
+        this.integrity = 0
+        this.shattering = false
+      }
+      return
+    }
     if (!this.restoring) return
     this.integrity = Math.min(1, this.integrity + dt / 0.46)
     if (this.integrity >= 1 - 1e-8) {
@@ -96,15 +119,24 @@ export class GlassBell {
     }
   }
 
+  // Shatter immediately behind the player after being struck in midair.
   shatter() {
+    this.collapsed = true
     this.struck = true
     this.broken = true
+    this.shattering = true
     this.restoring = false
-    this.integrity = 0
+    this.integrity = 0.85
   }
 
   clearTransient() {
-    this.restoring = false
-    this.integrity = this.broken ? 0 : 1
+    if (this.shattering) {
+      this.shattering = false
+      this.integrity = 0
+    }
+    if (this.restoring) {
+      this.restoring = false
+      this.integrity = this.broken ? 0 : 1
+    }
   }
 }

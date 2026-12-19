@@ -729,16 +729,16 @@
 
       <section class="hero" aria-labelledby="hub-title">
         <div>
-          <div class="eyebrow">M1 一体化主工程 + 13 份离线包 · SHOWCASE HUB</div>
+          <div class="eyebrow">M1 一体化主工程 + 16 份离线包 · SHOWCASE HUB</div>
           <h1 id="hub-title">相纸之间 · 可玩实机演示合集</h1>
           <p class="hero-desc">
-            本页归档 <strong>13 份零外链独立离线单页包</strong>，便于单独评审、对比或发给成员双击离线试玩（无需构建或服务器）；仓库根目录
-            <code>../</code>（<code>src/main.ts</code>）则已升级为<strong>源码级一体化跨维主工程</strong>，将白潮客厅、Q 版 56 骨 9 动作桌面自拍入画、同客厅 EP6 真实步行/小跑等身漫游、手绘 2D 四季回廊与蓝光打印整合为统一运行闭环。
+            本页归档 <strong>16 份零外链独立离线单页包</strong>（含序章至第一关连贯体验、三项旁支专题演示与早期基础原型），支持本地双击离网评审；仓库根目录
+            <code>../</code>（<code>src/main.ts</code>）提供<strong>源码级一体化跨维主工程</strong>，共享同一套白潮公寓、Q 版/等身模型与 2D 四季回廊源码。
           </p>
         </div>
         <div class="hero-meta" aria-label="阶段指标">
           <div class="meta-cell">
-            <strong>主工程 + 13 离线包</strong>
+            <strong>主工程 + 16 离线包</strong>
             <span>源码整合版与独立包并存</span>
           </div>
           <div class="meta-cell">
@@ -750,8 +750,8 @@
             <span>三档双边 AO + 分部位 aoMask</span>
           </div>
           <div class="meta-cell">
-            <strong>61 项单测</strong>
-            <span>状态机、桥接、AO、2D 与 3D</span>
+            <strong>79 项单测</strong>
+            <span>状态机、过场、战斗、2D 与 3D</span>
           </div>
         </div>
       </section>
@@ -761,7 +761,7 @@
           <div class="main-banner__badge">MAIN APP · 源码直拼一体化闭环</div>
           <h2 class="main-banner__title">一体化跨维主工程（白潮客厅 3D ↔ EP6 等身 ↔ 手绘 2D 四季回廊 ↔ 蓝光打印）</h2>
           <p class="main-banner__desc">
-            由 <code>src/main.ts</code> 与 <code>DimensionStore</code> 统一调度：支持 Q 版 56 骨 9 动作桌面走跑/起步/急停/左右转/跳跃/交互、<code>T</code> 同客厅瞬切 EP6 1.72 m 真实步行（<code>1.27 m/s</code>）与 <code>Shift</code> 小跑（<code>2.85 m/s</code>）漫游、<code>G</code> 懒切 <code>69k↔135k</code> 释放旧显存、<code>L</code> 三档 GPU 接触 AO + 分部位 <code>aoMask</code>、<code>P</code> 实时 GPU 监控、进 2D 自动暂停 3D 渲染与终点 <code>E</code> 蓝光云图回桌（61/61 单测全通）。
+            由 <code>src/main.ts</code> 与 <code>DimensionStore</code> 统一调度：支持 Q 版 56 骨 9 动作桌面走跑/起步/急停/左右转/跳跃/交互、<code>T</code> 同客厅瞬切 EP6 1.72 m 真实步行（<code>1.27 m/s</code>）与 <code>Shift</code> 小跑（<code>2.85 m/s</code>）漫游、<code>G</code> 懒切 <code>69k↔135k</code> 释放旧显存、<code>L</code> 三档 GPU 接触 AO + 分部位 <code>aoMask</code>、<code>P</code> 实时 GPU 监控、进 2D 自动暂停 3D 渲染与终点 <code>E</code> 蓝光云图回桌（全仓 79/79 单测通过）。
           </p>
         </div>
         <div class="main-banner__cta">
@@ -772,12 +772,321 @@
 
       <main aria-label="实机演示列表">
         <div class="section-label">
-          <strong>精选跨维原型</strong>
-          <span>FEATURED · CROSS-DIMENSION &amp; TRANSITION</span>
+          <strong>精选跨维与连贯体验</strong>
+          <span>FEATURED · CONTINUITY, PASSAGE, SELFIE &amp; COMBAT</span>
         </div>
 
         <div class="cards cards--featured">
-          <!-- Featured 1: Four-Season AC Polaroid Cross-Dim Demo (v2) -->
+          <!-- Featured 1: Opening to Level 1 Continuity Demo -->
+          <article class="card" data-demo="opening-chapter1">
+            <div class="card-media">
+              <img
+                id="hero-opening-chapter1"
+                src="./thumbs/opening-title.jpg"
+                alt="月光白潮卧室实时 3D 标题界面与熟睡中的等身希尔薇娅"
+                width="640"
+                height="360"
+              />
+              <div class="media-badges">
+                <span class="tag"><i class="tag-dot" style="background: #f1c77f"></i>序章 → 第一关连贯体验</span>
+                <span class="size-badge" title="18,351,574 B">18.35 MB · 离线包</span>
+              </div>
+            </div>
+            <div class="strip" role="group" aria-label="序章至第一关连贯演示画面切换">
+              <button
+                class="thumb-dot"
+                type="button"
+                aria-pressed="true"
+                aria-label="3D 卧室标题界面"
+                data-target="hero-opening-chapter1"
+                data-src="./thumbs/opening-title.jpg"
+                data-alt="月光白潮卧室实时 3D 标题界面与熟睡中的等身希尔薇娅"
+              >
+                <img src="./thumbs/opening-title.jpg" alt="" loading="lazy" />
+              </button>
+              <button
+                class="thumb-dot"
+                type="button"
+                aria-pressed="false"
+                aria-label="客厅漫游与引导自拍"
+                data-target="hero-opening-chapter1"
+                data-src="./thumbs/opening-roam.jpg"
+                data-alt="EP6 等身希尔薇娅漫游至客厅相片桌西侧工作垫，出现发光拍立得与 E 键提示"
+              >
+                <img src="./thumbs/opening-roam.jpg" alt="" loading="lazy" />
+              </button>
+              <button
+                class="thumb-dot"
+                type="button"
+                aria-pressed="false"
+                aria-label="举机自拍取景"
+                data-target="hero-opening-chapter1"
+                data-src="./thumbs/opening-cutscene.jpg"
+                data-alt="EP6 等身希尔薇娅举起拍立得进入取景框自拍过场"
+              >
+                <img src="./thumbs/opening-cutscene.jpg" alt="" loading="lazy" />
+              </button>
+              <button
+                class="thumb-dot"
+                type="button"
+                aria-pressed="false"
+                aria-label="无缝进入第一关"
+                data-target="hero-opening-chapter1"
+                data-src="./thumbs/opening-level1.jpg"
+                data-alt="跨过相纸接缝后无缝切换至可玩 2D 第一关四季回廊"
+              >
+                <img src="./thumbs/opening-level1.jpg" alt="" loading="lazy" />
+              </button>
+            </div>
+            <div class="card-body">
+              <div class="card-kicker">01 / 序章标题 → 醒来切屏 → 全屋自由漫游 → 引导自拍跨缝 → 第一关</div>
+              <h2>序章至第一关 · 午夜公寓到四季回廊</h2>
+              <p class="card-summary">
+                串联完整第一章开篇闭环：以月光白潮卧室实时 3D 睡姿作为标题画面，点击开始后简短睁眼并经黑屏平滑切换至床边站立，沿路径光标自由漫游穿过门洞来到客厅相片桌西侧，按 <strong>E</strong> 触发 EP6 举机自拍与相纸跨缝过场，直接接入 6 段可玩 2D《四季回廊》及终点 3D 蓝光打印返回。
+              </p>
+              <ul class="controls-list">
+                <li><kbd>Enter / 点击</kbd><span>从实时 3D 卧室标题页进入游戏；<kbd>Space</kbd> 跳过醒来过渡</span></li>
+                <li><kbd>WASD / Shift</kbd><span>全屋自由行走与小跑；鼠标拖拽转镜，<kbd>F</kbd> 挥手，<kbd>C</kbd> 换光</span></li>
+                <li><kbd>E / D</kbd><span>西侧工作垫按 <kbd>E</kbd> 举机自拍；过场抵达接缝后按住 <kbd>D</kbd> 跨入画中</span></li>
+                <li><kbd>A D / 1–4 / J</kbd><span>第一关完整操控（单跳、空冲、切季、挥斩），终点 <kbd>E</kbd> 蓝光打印</span></li>
+              </ul>
+              <div class="card-footer">
+                <span class="file-note">./opening-chapter1.html</span>
+                <a class="btn-enter" href="./opening-chapter1.html">直接进入演示 →</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- Featured 2: Passage EP6 -->
+          <article class="card" data-demo="passage-ep6">
+            <div class="card-media">
+              <img
+                id="hero-passage-ep6"
+                src="./thumbs/passage-ep6-cover.jpg"
+                alt="相纸之间封面：等身希尔薇娅立于白潮客厅巨型相片桌西侧工作垫旁"
+                width="640"
+                height="360"
+              />
+              <div class="media-badges">
+                <span class="tag"><i class="tag-dot" style="background: #98a9f8"></i>EP6 自拍跨缝 · 完整闭环</span>
+                <span class="size-badge" title="18,302,397 B">18.30 MB · 离线包</span>
+              </div>
+            </div>
+            <div class="strip" role="group" aria-label="相纸之间 EP6 演示画面切换">
+              <button
+                class="thumb-dot"
+                type="button"
+                aria-pressed="true"
+                aria-label="白潮客厅封面"
+                data-target="hero-passage-ep6"
+                data-src="./thumbs/passage-ep6-cover.jpg"
+                data-alt="相纸之间封面：等身希尔薇娅立于白潮客厅巨型相片桌西侧工作垫旁"
+              >
+                <img src="./thumbs/passage-ep6-cover.jpg" alt="" loading="lazy" />
+              </button>
+              <button
+                class="thumb-dot"
+                type="button"
+                aria-pressed="false"
+                aria-label="举机自拍与 V 手势"
+                data-target="hero-passage-ep6"
+                data-src="./thumbs/passage-ep6-selfie.jpg"
+                data-alt="取景框内 EP6 希尔薇娅举机自拍并比出剪刀手"
+              >
+                <img src="./thumbs/passage-ep6-selfie.jpg" alt="" loading="lazy" />
+              </button>
+              <button
+                class="thumb-dot"
+                type="button"
+                aria-pressed="false"
+                aria-label="相纸接缝跨步"
+                data-target="hero-passage-ep6"
+                data-src="./thumbs/passage-ep6-seam.jpg"
+                data-alt="相纸展平后左右两张相纸间亮起金色接缝，玩家可控跨入 2D 四季回廊"
+              >
+                <img src="./thumbs/passage-ep6-seam.jpg" alt="" loading="lazy" />
+              </button>
+              <button
+                class="thumb-dot"
+                type="button"
+                aria-pressed="false"
+                aria-label="终点蓝光打印"
+                data-target="hero-passage-ep6"
+                data-src="./thumbs/passage-ep6-end.jpg"
+                data-alt="跑酷通关后于相纸表面通过蓝光云图打印出 18.1 cm Q 版希尔薇娅"
+              >
+                <img src="./thumbs/passage-ep6-end.jpg" alt="" loading="lazy" />
+              </button>
+            </div>
+            <div class="card-body">
+              <div class="card-kicker">02 / EP6 76 骨解剖手部 IK · 离屏乳剂显影 · 跨缝衔接 · 蓝光回桌</div>
+              <h2>相纸之间 · EP6 自拍跨缝与四季回廊</h2>
+              <p class="card-summary">
+                以等身 EP6 希尔薇娅呈现从自拍到回桌打印的完整叙事与玩法链路：基于绑定骨骼推导左右手解剖坐标系与双骨手臂 IK（握机、离轨剪刀手与相纸内三次拍窗），配齐三离屏渲染层与手绘描边着色器，抵达接缝后由玩家按 <strong>D</strong> 亲手跨入 6 段 2D《四季回廊》，支持手动游玩与真实按键级自动演示。
+              </p>
+              <ul class="controls-list">
+                <li><kbd>空格 / ← →</kbd><span>过场阶段暂停与逐帧查看；底部进度条可随时拖动或直达接缝</span></li>
+                <li><kbd>A / D</kbd><span>相纸接缝处左右控制脚步，整个人跨过接缝即切入 2D 跑酷</span></li>
+                <li><kbd>1–4 / J / Shift</kbd><span>四季瞬切、挥斩击铃（按住 J 自动连击）与空中冲刺</span></li>
+                <li><kbd>E / 自动演示</kbd><span>抵达终端按 <kbd>E</kbd> 蓝光打印 Q 版手办；自动演示中按方向键随时接管</span></li>
+              </ul>
+              <div class="card-footer">
+                <span class="file-note">./passage-ep6.html</span>
+                <a class="btn-enter" href="./passage-ep6.html">直接进入演示 →</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- Featured 3: Selfie Entry Demo -->
+          <article class="card" data-demo="selfie-entry">
+            <div class="card-media">
+              <img
+                id="hero-selfie-entry"
+                src="./thumbs/selfie-entry-pose.jpg"
+                alt="白潮客厅橡木相片桌上，Q 版希尔薇娅 2-bone IK 举起微缩拍立得自拍"
+                width="640"
+                height="360"
+              />
+              <div class="media-badges">
+                <span class="tag"><i class="tag-dot" style="background: #7ecbc0"></i>3D → 2D 自拍贴旁入画</span>
+                <span class="size-badge" title="11,361,779 B">11.36 MB · 离线包</span>
+              </div>
+            </div>
+            <div class="strip" role="group" aria-label="自拍贴旁入画演示画面切换">
+              <button
+                class="thumb-dot"
+                type="button"
+                aria-pressed="true"
+                aria-label="Q 版举机自拍"
+                data-target="hero-selfie-entry"
+                data-src="./thumbs/selfie-entry-pose.jpg"
+                data-alt="白潮客厅橡木相片桌上，Q 版希尔薇娅 2-bone IK 举起微缩拍立得自拍"
+              >
+                <img src="./thumbs/selfie-entry-pose.jpg" alt="" loading="lazy" />
+              </button>
+              <button
+                class="thumb-dot"
+                type="button"
+                aria-pressed="false"
+                aria-label="1,800 粒子吸入吐片"
+                data-target="hero-selfie-entry"
+                data-src="./thumbs/selfie-entry-absorb.jpg"
+                data-alt="快门后角色沿光粒涡流吸入微缩拍立得，顶部吐出显影相纸"
+              >
+                <img src="./thumbs/selfie-entry-absorb.jpg" alt="" loading="lazy" />
+              </button>
+              <button
+                class="thumb-dot"
+                type="button"
+                aria-pressed="false"
+                aria-label="8 mm 拼缝跨缝光流"
+                data-target="hero-selfie-entry"
+                data-src="./thumbs/selfie-entry-seam.jpg"
+                data-alt="自拍相片紧贴主关卡相片左侧 8 mm 拼缝，人像排空并化作光粒跨缝落入 2D 起点"
+              >
+                <img src="./thumbs/selfie-entry-seam.jpg" alt="" loading="lazy" />
+              </button>
+              <button
+                class="thumb-dot"
+                type="button"
+                aria-pressed="false"
+                aria-label="连续俯冲切入 2D"
+                data-target="hero-selfie-entry"
+                data-src="./thumbs/selfie-entry-2d.jpg"
+                data-alt="相机无硬切俯冲贴合主相片画幅，直接交由玩家操控 2D 四季回廊"
+              >
+                <img src="./thumbs/selfie-entry-2d.jpg" alt="" loading="lazy" />
+              </button>
+            </div>
+            <div class="card-body">
+              <div class="card-kicker">03 / Q 版 56 骨 2-bone IK · 双 512² 离屏实拍 · 1,800 粒子吸入 · 8 mm 拼缝</div>
+              <h2>自拍贴旁入画 · Q 版 2-bone IK 与 8 mm 拼缝</h2>
+              <p class="card-summary">
+                验证 7.58 秒连续无硬切的 3D→2D 自拍贴旁入画链路：18.1 cm Q 版希尔薇娅在白潮客厅橡木桌以 2-bone IK 举起 3.8 cm 微缩拍立得，快门瞬间双离屏实拍人像与空背景，1,800 表面粒子吸入镜头后吐片飞贴主关卡左侧（严格保留 8 mm 物理拼缝），再经 920 粒子跨缝排空并在 2D 起点实体化接管。
+              </p>
+              <ul class="controls-list">
+                <li><kbd>空格 / R</kbd><span>暂停/继续或重播完整 7.58 秒自拍入画连续镜头</span></li>
+                <li><kbd>V / 拖动</kbd><span>切至自由轨道镜头，任意角度检查握机、拼缝与空相纸细节</span></li>
+                <li><kbd>C / 1–4</kbd><span>切换客厅四套光线色板（已过快门时自动重拍匹配光色）</span></li>
+                <li><kbd>A D / J / 1–4</kbd><span>7.58 秒俯冲结束后直接无缝试玩 2D《四季回廊》</span></li>
+              </ul>
+              <div class="card-footer">
+                <span class="file-note">./selfie-entry-demo.html</span>
+                <a class="btn-enter" href="./selfie-entry-demo.html">直接进入演示 →</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- Featured 4: Prism Combat -->
+          <article class="card" data-demo="prism-combat">
+            <div class="card-media">
+              <img
+                id="hero-prism-combat"
+                src="./thumbs/prism-combat-zone1.jpg"
+                alt="棱瓣回廊实机画面：2D 希尔薇娅面对浮空折光花灵与冰河四季机关"
+                width="640"
+                height="360"
+              />
+              <div class="media-badges">
+                <span class="tag"><i class="tag-dot" style="background: #f59bb5"></i>2D 四季战斗 · 折光花灵</span>
+                <span class="size-badge" title="4,040,948 B">4.04 MB · 离线包</span>
+              </div>
+            </div>
+            <div class="strip" role="group" aria-label="棱瓣回廊四季折光花灵战画面切换">
+              <button
+                class="thumb-dot"
+                type="button"
+                aria-pressed="true"
+                aria-label="01 冰河试刃台"
+                data-target="hero-prism-combat"
+                data-src="./thumbs/prism-combat-zone1.jpg"
+                data-alt="棱瓣回廊实机画面：2D 希尔薇娅面对浮空折光花灵与冰河四季机关"
+              >
+                <img src="./thumbs/prism-combat-zone1.jpg" alt="" loading="lazy" />
+              </button>
+              <button
+                class="thumb-dot"
+                type="button"
+                aria-pressed="false"
+                aria-label="冬冰滑与蓄力 BREAK"
+                data-target="hero-prism-combat"
+                data-src="./thumbs/prism-combat-winter.jpg"
+                data-alt="切换冬季冻结水面并靠近蓄力中的折光花灵触发打断窗口"
+              >
+                <img src="./thumbs/prism-combat-winter.jpg" alt="" loading="lazy" />
+              </button>
+              <button
+                class="thumb-dot"
+                type="button"
+                aria-pressed="false"
+                aria-label="春风挥斩破防"
+                data-target="hero-prism-combat"
+                data-src="./thumbs/prism-combat-spring.jpg"
+                data-alt="春季花风场景中挥斩打断折光花灵蓄力显示 BREAK 反馈"
+              >
+                <img src="./thumbs/prism-combat-spring.jpg" alt="" loading="lazy" />
+              </button>
+            </div>
+            <div class="card-body">
+              <div class="card-kicker">04 / 第一关四季机制 × 折光花灵三段战 · 8 姿态图集 · 02:17 怀表</div>
+              <h2>棱瓣回廊 · 四季折光花灵战</h2>
+              <p class="card-summary">
+                升级取代旧单敌种样机，在 5,200 px 三段关卡中融合第一关四季机制（无二段跳、可刷新空冲、空中切季 45 ms 微顿帧）与 8 只折光花灵（5 种变体，搭载 1423×937 8 姿态透明精灵图集）：支持蓄力 <strong>J</strong> 打断（BREAK）、花瓣弹反（PARRY）、冬霜冻盾一击碎盾超弹与 <strong>K</strong> 键 02:17 怀表时停。
+              </p>
+              <ul class="controls-list">
+                <li><kbd>A D / Space / Shift</kbd><span>移动、单跳（无二段跳）与可刷新空冲；<kbd>↓+J</kbd> 下劈借力</span></li>
+                <li><kbd>1–4 / R / 右键</kbd><span>瞬切春夏秋冬解开地形机关，冬季可冻结棱盾灵护壳</span></li>
+                <li><kbd>J / 左键</kbd><span>挥斩打断蓄力（BREAK）、劈飞花瓣弹反（PARRY）或碎盾</span></li>
+                <li><kbd>K / E / Tab</kbd><span>02:17 怀表时停（2.8 s）/ 终点打印终端结算 / 切换手感</span></li>
+              </ul>
+              <div class="card-footer">
+                <span class="file-note">./prism-combat.html</span>
+                <a class="btn-enter" href="./prism-combat.html">直接进入演示 →</a>
+              </div>
+            </div>
+          </article>
+
+          <!-- Featured 5: Four-Season AC Polaroid Cross-Dim Demo (v2) -->
           <article class="card" data-demo="season-ac">
             <div class="card-media">
               <img
@@ -839,7 +1148,7 @@
               </button>
             </div>
             <div class="card-body">
-              <div class="card-kicker">01 / 3D 拍立得自拍 + Q 版手办 + 2D 六段四季《汐》（v2）</div>
+              <div class="card-kicker">05 / 3D 拍立得自拍 + Q 版手办 + 2D 六段四季《汐》（v2）</div>
               <h2>四季回廊 · 空调跨维演示 v2</h2>
               <p class="card-summary">
                 <strong>自拍入画 · 严格无二段跳 · 6 段四季《汐》</strong>。在白潮客厅相片桌拾取空调遥控器并拍入墙面空调后，站到拍立得镜头前自拍——实时帧缓冲人像随相纸显影落入 2D，解锁 6 段四季快切连击关卡与 6 枚金叶（含沉莲、脆叶、双极性陷阱与藤蔓风铃）。
@@ -919,7 +1228,7 @@
               </button>
             </div>
             <div class="card-body">
-              <div class="card-kicker">02 / 5 层蓝光云图特效 · 2,800 点云 · 双档节奏</div>
+              <div class="card-kicker">06 / 5 层蓝光云图特效 · 2,800 点云 · 双档节奏</div>
               <h2>相纸升维 · 蓝光云图 2D→3D 打印过渡</h2>
               <p class="card-summary">
                 2D 庭院与 3D 桌面实时相片像素级对齐、零硬切一镜拉远。以 <strong>5 层蓝光云图特效</strong>（NPR 固化切面、双 pass 全息外壳、2,800 粒表面点云、贴合轮廓扫描光环、呆毛星尘收束）原地升维；支持自动双档（首次 2.2s / 快切 1.1s）与 <code>0%–100%</code> 逐帧暂停绕看。
@@ -944,41 +1253,7 @@
         </div>
 
         <div class="cards cards--foundation">
-        <!-- Card 2: Prism Petal Spirit Combat Arena -->
-        <article class="card" data-demo="prism-petal-spirit-arena">
-          <div class="card-media">
-            <img
-              id="hero-prism-petal-spirit-arena"
-              src="../assets/enemies/prism-petal-spirit-idle.png"
-              alt="折光花灵在白潮绘本战斗场中漂浮，胸口棱镜发光"
-              width="640"
-              height="360"
-            />
-            <div class="media-badges">
-              <span class="tag"><i class="tag-dot" style="background: #f59bb5"></i>2D 轻量机制守卫</span>
-              <span class="size-badge">战斗样机 · 新版</span>
-            </div>
-          </div>
-          <div class="card-body">
-            <div class="card-kicker">13 / 单敌种战斗节奏 · 可打断蓄力 · 花瓣环躲避</div>
-            <h2>折光花灵 · 白潮战斗场</h2>
-            <p class="card-summary">
-              以用户提供的花灵设定为视觉基准，验证《试印版人生》2D 世界的轻量战斗循环。花瓣收拢时可以用 <strong>J</strong> 打断，失败攻击会引出花瓣环，三次命中后棱镜破裂并自动重生。
-            </p>
-            <ul class="controls-list">
-              <li><kbd>A / D</kbd><span>横向移动，靠近敌人进入观察距离</span></li>
-              <li><kbd>Space / Shift</kbd><span>跳跃与空冲，躲避贴地花瓣环</span></li>
-              <li><kbd>J / 点击</kbd><span>挥击，蓄力圈出现时命中会显示 BREAK</span></li>
-              <li><kbd>R</kbd><span>重置战斗，支持窄屏触屏按钮</span></li>
-            </ul>
-            <div class="card-footer">
-              <span class="file-note">./prism-petal-spirit-arena.html</span>
-              <a class="btn-enter" href="./prism-petal-spirit-arena.html">直接进入演示 →</a>
-            </div>
-          </div>
-        </article>
-
-        <!-- Card 1: 2D Ginkgo Atrium -->
+        <!-- Card 7: 2D Ginkgo Atrium -->
         <article class="card" data-demo="ginkgo">
           <div class="card-media">
             <img
@@ -1029,7 +1304,7 @@
             </button>
           </div>
           <div class="card-body">
-            <div class="card-kicker">03 / CANVAS 2D + 3D 书桌切换</div>
+            <div class="card-kicker">07 / CANVAS 2D + 3D 书桌切换</div>
             <h2>金叶回廊 · 画中与桌上</h2>
             <p class="card-summary">
               5 段风铃借力连跳回廊（青铃 / 金铃 / 绯铃）+ 轻量机制守卫与怀表时停验证，抵达小型 3D 打印机后可切换 3D 书桌并返回画中。
@@ -1109,7 +1384,7 @@
             </button>
           </div>
           <div class="card-body">
-            <div class="card-kicker">04 / THREE.JS · 白潮绘本室内光影</div>
+            <div class="card-kicker">08 / THREE.JS · 白潮绘本室内光影</div>
             <h2>午夜公寓与客厅巨型相片桌</h2>
             <p class="card-summary">
               连通卧室、门洞与扩展客厅的第一人称自由漫游原型，实装 4.4 m × 2.05 m 巨型相片桌、可拾取翻看的桌面相纸、四套色板与房角巨型打印机视线。
@@ -1189,7 +1464,7 @@
             </button>
           </div>
           <div class="card-body">
-            <div class="card-kicker">05 / GLB 40 骨骼 · 18 弹簧骨 · 4 动作</div>
+            <div class="card-kicker">09 / GLB 40 骨骼 · 18 弹簧骨 · 4 动作</div>
             <h2>Q 版希尔薇娅 · 18cm 试装</h2>
             <p class="card-summary">
               轻量化 Web GLB（4.08 MB / 103,529 tris / WebP 贴图）在白潮公寓工作台上的实机检视，含 18.1 cm 桌面手办比例、4 条 glTF 动画与发丝/丝带弹簧物理。
@@ -1256,7 +1531,7 @@
             </button>
           </div>
           <div class="card-body">
-            <div class="card-kicker">06 / EP6 等身角色试光（双档内嵌）</div>
+            <div class="card-kicker">10 / EP6 等身角色试光（双档内嵌）</div>
             <h2>等身希尔薇娅 · 角色试光</h2>
             <p class="card-summary">
               检查正侧面轮廓、13 种表情与五元音口型、视线偏移、挥手动作、四套白潮色板及高清/轻量双档切换（支持 <code>?tier=low|high</code>）。
@@ -1313,10 +1588,10 @@
             </button>
           </div>
           <div class="card-body">
-            <div class="card-kicker">07 / EP6 公寓试装（早期卧室/书桌快照）</div>
+            <div class="card-kicker">11 / EP6 公寓试装（早期卧室/书桌快照）</div>
             <h2>等身希尔薇娅 · 早期公寓试装</h2>
             <p class="card-summary">
-              默认桌面 18.1 cm，可一键切至 1.72 m 房间等身比例验证室内光照。<strong>注：内嵌早期卧室/书桌快照，不含 04 号演示扩建的客厅巨型相片桌（完整客厅漫游请见下方 09 号演示）。</strong>
+              默认桌面 18.1 cm，可一键切至 1.72 m 房间等身比例验证室内光照。<strong>注：内嵌早期卧室/书桌快照，不含 08 号演示扩建的客厅巨型相片桌（完整客厅漫游请见下方 13 号演示）。</strong>
             </p>
             <ul class="controls-list">
               <li><kbd>T</kbd><span>切换桌面 18.1 cm 与房间 1.72 m 等身比例</span></li>
@@ -1370,7 +1645,7 @@
             </button>
           </div>
           <div class="card-body">
-            <div class="card-kicker">08 / EP6 白潮海滨回廊（实时行走与发带摆动）</div>
+            <div class="card-kicker">12 / EP6 白潮海滨回廊（实时行走与发带摆动）</div>
             <h2>等身希尔薇娅 · 白潮回廊</h2>
             <p class="card-summary">
               独立美术参考场景中的实机试跑：程序化步态、裙摆联动、18 根后发与飘带阻尼摆动及共享阴影矩阵（关联 <code>docs/08</code>）。
@@ -1427,10 +1702,10 @@
             </button>
           </div>
           <div class="card-body">
-            <div class="card-kicker">09 / EP6 全屋扩建客厅 + 巨型相片桌（独立打包产物）</div>
+            <div class="card-kicker">13 / EP6 全屋扩建客厅 + 巨型相片桌（独立打包产物）</div>
             <h2>等身希尔薇娅 · 全屋客厅漫游</h2>
             <p class="card-summary">
-              EP6 等身模型接入完整扩建客厅与 4.4 × 2.05 m 巨型相片桌（区别于 07 号早期卧室快照）：支持全屋行走/寻路、<code>1.72 m ↔ 18.1 cm</code> 巨桌切换、64 相片检视与双档显存释放。<em>当前为独立打包产物，待后续抽离构建源码至 <code>experiments/</code>。</em>
+              EP6 等身模型接入完整扩建客厅与 4.4 × 2.05 m 巨型相片桌（区别于 11 号早期卧室快照）：支持全屋行走/寻路、<code>1.72 m ↔ 18.1 cm</code> 巨桌切换、64 相片检视与双档显存释放。<em>当前为独立打包产物，待后续抽离构建源码至 <code>experiments/</code>。</em>
             </p>
             <ul class="controls-list">
               <li><kbd>WASD / 点击</kbd><span>全屋行走（<kbd>Shift</kbd> 加速）或点地/点桌自动寻路</span></li>
@@ -1485,7 +1760,7 @@
             </button>
           </div>
           <div class="card-body">
-            <div class="card-kicker">10 / EP6 步态交互检查台（Walk 24 帧 · Run 16 帧 · 双档内嵌）</div>
+            <div class="card-kicker">14 / EP6 步态交互检查台（Walk 24 帧 · Run 16 帧 · 双档内嵌）</div>
             <h2>等身希尔薇娅 · 步态交互检查台</h2>
             <p class="card-summary">
               正交镜头逐帧检视 <code>Walk_Test</code>（<code>1.27 m/s · 1.00 s</code>）与 <code>Run_Test</code>（<code>2.85 m/s · 0.67 s</code>）两套原地循环骨骼动作：内置四方位角度、<code>0.25×–1.25×</code> 慢放、步态相位读数、地面步距标尺及 <code>135k / 69k</code> 双档切换。
@@ -1543,7 +1818,7 @@
             </button>
           </div>
           <div class="card-body">
-            <div class="card-kicker">11 / EP6 白潮回廊实机试走（8s 自动运镜 + Shift 小跑 + 触屏摇杆）</div>
+            <div class="card-kicker">15 / EP6 白潮回廊实机试走（8s 自动运镜 + Shift 小跑 + 触屏摇杆）</div>
             <h2>等身希尔薇娅 · 白潮回廊试走</h2>
             <p class="card-summary">
               搭载真实 <code>Walk_Test / Run_Test</code> 同步相位混合、步距锁相零滑步与腾空衰减足底贴地：开场自动播放 8 秒步行→小跑→停步运镜，按 <code>WASD</code> 随时接管并支持移动端虚拟摇杆，同屏显示步态与实时速度。
@@ -1601,7 +1876,7 @@
             </button>
           </div>
           <div class="card-body">
-            <div class="card-kicker">12 / Q 版 56 骨细化绑定 · 9 条多帧动作库（GZIP 内嵌轻量 WebP GLB）</div>
+            <div class="card-kicker">16 / Q 版 56 骨细化绑定 · 9 条多帧动作库（GZIP 内嵌轻量 WebP GLB）</div>
             <h2>Q 版希尔薇娅 · 56 骨 9 动作库</h2>
             <p class="card-summary">
               基于新版轻量化 <code>sylvia-q-ep4-web.glb</code>（<code>4.29 MB</code> / <code>103,529</code> tris / 56 骨含 8 根肢体扭转骨与 8 根 IK 控制骨 / WebP 免解码器）打包的轻量离线检视台：完整呈现<strong>待机、走路、跑步、起步、急停、左转、右转、跳跃、交互</strong> 9 条真实多帧动作与呆毛弹簧物理。
@@ -1626,7 +1901,7 @@
             <a class="inline-link" href="../">打开 <code>../</code></a>
           </h3>
           <p>
-            仓库根入口已升级为源码直拼的一体化主工程：整合白潮客厅 3D Q 版 56 骨 9 动作桌、<code>T</code> 切 EP6 真实步行/小跑等身漫游、手绘 WebP 2D 四季回廊、5 层蓝光打印、<code>L</code> 三档 GPU AO + 分部位 <code>aoMask</code>、<code>P</code> 性能监控与 <code>F9</code> 切维（61/61 单测）。需经 <code>npm run dev</code> 或 <code>npm run preview</code> 运行，与上方 13 份独立离线包互补。
+            仓库根入口已升级为源码直拼的一体化主工程：整合白潮客厅 3D Q 版 56 骨 9 动作桌、<code>T</code> 切 EP6 真实步行/小跑等身漫游、手绘 WebP 2D 四季回廊、5 层蓝光打印、<code>L</code> 三档 GPU AO + 分部位 <code>aoMask</code>、<code>P</code> 性能监控与 <code>F9</code> 切维（全仓 79/79 单测通过）。需经 <code>npm run dev</code> 或 <code>npm run preview</code> 运行，与上方 16 份独立离线包互补。
           </p>
         </div>
 

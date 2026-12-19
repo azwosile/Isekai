@@ -2,7 +2,7 @@ import * as T from 'three'
 import {PRESERVE_AO_ADDITIVE_BLEND} from './surface-map.ts'
 
 // Depth-tested additive light proxies. They never blur the rendered frame.
-export function halos(clock:{value:number},moon:{value:number}){
+export function halos(clock:{value:number},moon:{value:number},shiftTaskLampZ=0){
   const geometry=new T.InstancedBufferGeometry()
   const disc=new T.CircleGeometry(1,8)
   geometry.index=disc.index
@@ -20,7 +20,7 @@ export function halos(clock:{value:number},moon:{value:number}){
   emit(-.78,1.98,7.52,.64,0)
   emit(.18,1.98,7.52,.72,0)
   emit(1.14,1.98,7.52,.64,0)
-  emit(-1.28,1.27,7.90,.46,0)
+  emit(-1.28,1.27,7.90+shiftTaskLampZ,.46,0)
   emit(-1.94,1.72,10.27,.76,0)
   emit(-1.56,.99,6.94,.34,1)
   emit(-2.62,1.52,4.76,.66,1)

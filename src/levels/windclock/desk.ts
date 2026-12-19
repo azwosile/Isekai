@@ -8,27 +8,25 @@ export const COYOTE = 0.12
 export const JUMP_BUFFER = 0.10
 export const LAUNCH = 1.72
 export const GRAVITY = 6.8
-export const REACH = 0.345
+export const REACH = 0.36
 export const LANDING_MARGIN = 0.027
-// At +15.2 cm the descending part of the arc crosses the next ledge
-// after 0.38 s. Give a standing jump enough travel for the 38 cm pitch.
 export const STEP_AIR_SPEED = 1.03
 
 const { hypot, abs, min, max } = Math
 const clamp = (n: number, lo: number, hi: number) => max(lo, min(n, hi))
 type Point = { x: number; y: number; z: number }
 type Rect = { x: number; z: number; w: number; d: number }
-type Support = 'desk' | 'cabinet' | 'pad' | 'shelf' | 'frame' | 'ruler' | 'clip' | Paper | null
-export type DeskAction = 'remote' | 'watch' | 'magnet' | 'enter' | 'collect'
+type Support = 'desk' | 'cabinet' | 'pad' | 'shelf' | 'stand' | 'frame' | 'ruler' | 'clip' | Paper | null
+export type DeskAction = 'remote' | 'watch' | 'magnet' | 'eraser' | 'enter' | 'collect'
 const within = (p: Point, r: Rect, margin: number) =>
   abs(p.x - r.x) <= r.w / 2 + margin && abs(p.z - r.z) <= r.d / 2 + margin
 const colliders = [
   [A.miniPrinter.base.x, A.miniPrinter.base.z, 0.24, 1.26],
   [A.adjustableLamp.base.x, A.adjustableLamp.base.z, 0.175, 1.33],
   [A.polaroidCamera.x, A.polaroidCamera.z, 0.184, 1.035],
-  [ARCHIVE.remote.x, ARCHIVE.remote.z, 0.073, 1.00],
 ] as const
 const B = ARCHIVE.cabinet
+const STAND = ARCHIVE.watchStand
 
 export class DeskWorld {
   readonly progress: WindProgress
@@ -70,11 +68,12 @@ export class DeskWorld {
     const { x, y, z } = this.pos
     const p = this.progress
     if (this.support === 'shelf' && p.level === 2 && !p.collected) return 'collect'
-    if (this.atCabinet && this.onGround && p.canEnter && !p.level && abs(x - ARCHIVE.wall.x) < 0.49 &&
-        y < 1.18 && z < 5.05) return 'enter'
-    if (!p.remote && hypot(x - ARCHIVE.remote.x, z - ARCHIVE.remote.z) < 0.435) return 'remote'
-    if (!p.watch && hypot(x - A.props.pocketWatch.x, z - A.props.pocketWatch.z) < 0.355) return 'watch'
-    if (this.atRail && !p.level) return 'magnet'
+    if (this.atCabinet && this.onGround && p.canEnter && p.level < 2 &&
+        abs(x - ARCHIVE.wall.x) < 0.50 && y < 1.18 && z < 5.05) return 'enter'
+    if (!p.watch && abs(y - STAND.y) < 0.14 && hypot(x - STAND.x, z - STAND.z) < 0.34) return 'watch'
+    if (!p.sketchErased && y < 1.05 && hypot(x - ARCHIVE.eraser.x, z - ARCHIVE.eraser.z) < 0.42) return 'eraser'
+    if (this.atRail && p.level < 1) return 'magnet'
+    if (!p.sketchErased && p.sawSketchWall && y < 1.05 && abs(x - 0.18) < 0.58 && z > 7.12 && z < 8.04) return 'eraser'
     return null
   }
 
@@ -100,7 +99,7 @@ export class DeskWorld {
   }
 
   retry() {
-    this.place(this.safeSide === 'cabinet' || this.progress.level === 2 ? 'cabinet' : this.progress.remote ? 'desk' : 'start')
+    this.place(this.safeSide === 'cabinet' || this.progress.level === 2 ? 'cabinet' : 'desk')
   }
 
   clearTransient() {
@@ -113,11 +112,11 @@ export class DeskWorld {
 
   nearestPaper(readyOnly = true) {
     let result: Paper | null = null
-    let nearest = REACH
+    let nearest = REACH + 0.08
     const { x, y, z } = this.pos
     for (const p of this.field.papers) {
       if (!p.history || (readyOnly && !p.canRewind)) continue
-      const dist = hypot(p.now.x - x, p.now.z - z, (p.now.y - y) * 0.46)
+      const dist = hypot(p.now.x - x, p.now.z - z, (p.now.y - y) * 0.45)
       if (dist < nearest) {
         nearest = dist
         result = p
@@ -130,22 +129,20 @@ export class DeskWorld {
     if (!this.progress.watch || this.inRecovery || this.progress.wind !== 'autumn') return false
     const selected = this.nearestPaper() ?? this.nearestPaper(false)
     if (!selected) return false
-    // An early K under the falling lift should pick the rider up on contact,
-    // not send the still-empty sheet away for another whole cycle.
+    // Queue an early K while standing underneath the descending lift paper so
+    // it catches and carries Q-Sylvia smoothly upon landing.
     if (selected === this.field.lift && selected.phase === 'falling' && !this.onLift &&
-        selected.covers(this.pos.x, this.pos.z) && this.pos.y < selected.top - 0.04) {
+        selected.covers(this.pos.x, this.pos.z, LANDING_MARGIN) && this.pos.y < selected.top - 0.05) {
       this.queuedPaper = selected
-      this.queued = 1.6
+      this.queued = 1.8
       return true
     }
     if (!selected.rewind()) return false
     this.queued = 0
     this.queuedPaper = null
     this.rewinds++
-    // Catch feet within a few cm of a descending page without snapping a
-    // nearby player onto a high platform or granting an extra midair jump.
     if (selected.covers(this.pos.x, this.pos.z, LANDING_MARGIN) &&
-        abs(this.pos.y - selected.now.y) < 0.075 && this.vel.y <= 0) {
+        abs(this.pos.y - selected.now.y) < 0.08 && this.vel.y <= 0) {
       this.support = selected
       this.pos.y = selected.now.y
       this.vel.y = 0
@@ -153,8 +150,6 @@ export class DeskWorld {
     return true
   }
 
-  // Analytic downward ray against one-way rectangular tops. A small overhang
-  // is allowed on landing; uphill steps require a jump above 4.4 cm.
   private floor(ceiling: number, edge: number) {
     const { x, z } = this.pos
     let top = -Infinity
@@ -166,7 +161,10 @@ export class DeskWorld {
         top = 0.8615
         this.found = 'frame'
       }
-      if (abs(x - A.props.pictureBook.x) < 0.215 && abs(z - A.props.pictureBook.z) < 0.14) top += 0.034
+      if (STAND.y <= ceiling && within(this.pos, STAND, edge)) {
+        top = STAND.y
+        this.found = 'stand'
+      }
     }
     if (z <= B.maxZ + edge && x >= B.minX - edge && x <= B.maxX + edge) {
       top = ARCHIVE.top
@@ -211,7 +209,6 @@ export class DeskWorld {
       const m = this.field.metal[s === 'clip' ? 1 : 0]!
       p.y += m.y - m.previousY
     }
-    // A returning sheet must never end halfway through a stationary capsule.
     for (const page of this.field.papers) {
       if (page.phase !== 'hold' || page === s || !page.covers(p.x, p.z)) continue
       if (p.y < page.now.y && p.y + 0.18 > page.now.y && this.vel.y <= 0) {
@@ -228,11 +225,21 @@ export class DeskWorld {
     p.x = clamp(p.x, safe.minX, safe.maxX)
     p.z = clamp(p.z, B.minZ + 0.105, safe.maxZ)
     if (p.z < B.maxZ && p.y >= ARCHIVE.top - 0.012) p.x = clamp(p.x, B.minX + 0.06, B.maxX - 0.06)
-    // All edges except the bridge mouth retain the original table inset.
     if (p.z > 6.45 && abs(p.x - 0.18) > 0.36) p.z = max(p.z, safe.minZ)
     if (p.z < 5.095 && abs(p.x - 0.18) > 0.36) p.z = min(p.z, B.maxZ - 0.054)
+    // Solid book-stack watch pedestal side collision below its top plane.
+    if (p.y < STAND.y - 0.045) {
+      const hw = STAND.w / 2 + 0.045
+      const hd = STAND.d / 2 + 0.045
+      const dx = p.x - STAND.x
+      const dz = p.z - STAND.z
+      if (abs(dx) < hw && abs(dz) < hd) {
+        if (hw - abs(dx) < hd - abs(dz)) p.x = STAND.x + (dx >= 0 ? hw : -hw)
+        else p.z = STAND.z + (dz >= 0 ? hd : -hd)
+      }
+    }
     for (const [cx, cz, cr, h] of colliders) {
-      if (p.y >= h || (cx === ARCHIVE.remote.x && this.progress.remote)) continue
+      if (p.y >= h) continue
       const dx = p.x - cx, dz = p.z - cz
       const d = hypot(dx, dz)
       if (d >= cr + 0.045) continue
@@ -298,13 +305,13 @@ export class DeskWorld {
       this.grace = COYOTE
       if (this.atCabinet) this.safeSide = 'cabinet'
       else if (p.z >= T.minZ) this.safeSide = 'desk'
-      // Only nudge the outer few cm inwards, and only on a released axis.
-      // The player can still deliberately walk off any edge.
       const support = this.support
       const ledge = support === 'ruler' ? this.field.metal[0] : support === 'clip' ? this.field.metal[1] :
-        support === 'shelf' ? ARCHIVE.shelf : support instanceof Paper ? support.now : undefined
+        support === 'shelf' ? ARCHIVE.shelf : support === 'stand' ? STAND :
+        support instanceof Paper ? support.now : undefined
       if (ledge) {
-        const bounds = support instanceof Paper ? support.config : support === 'shelf' ? ARCHIVE.shelf : ARCHIVE.metal[0]
+        const bounds = support instanceof Paper ? support.config : support === 'shelf' ? ARCHIVE.shelf :
+          support === 'stand' ? STAND : ARCHIVE.metal[0]
         if (!dx && abs(p.x - ledge.x) > bounds.w * 0.34) p.x += (ledge.x - p.x) * 0.04
         if (!dz && abs(p.z - ledge.z) > bounds.d * 0.34) p.z += (ledge.z - p.z) * 0.04
       }

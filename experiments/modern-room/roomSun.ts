@@ -466,7 +466,7 @@ export const illumination=`
         vec3 pendL=vec3(-.78,1.98,7.52)-p; float pl2=dot(pendL,pendL); float plInv=inversesqrt(pl2+1e-6);
         vec3 pendC=vec3(.18,1.98,7.52)-p;  float pc2=dot(pendC,pendC); float pcInv=inversesqrt(pc2+1e-6);
         vec3 pendR=vec3(1.14,1.98,7.52)-p; float pr2=dot(pendR,pendR); float prInv=inversesqrt(pr2+1e-6);
-        vec3 taskL=vec3(-1.28,1.29,7.90)-p; float tl2=dot(taskL,taskL); float tlInv=inversesqrt(tl2+1e-6);
+        vec3 taskL=vec3(-1.28,1.29,taskLampZ)-p; float tl2=dot(taskL,taskL); float tlInv=inversesqrt(tl2+1e-6);
         vec3 floorL=vec3(-1.94,1.72,10.27)-p; float fl2=dot(floorL,floorL); float flInv=inversesqrt(fl2+1e-6);
         vec3 wallL=vec3(-.15,2.22,4.28)-p; float wl2=dot(wallL,wallL); float wlInv=inversesqrt(wl2+1e-6);
         float coneL=smoothstep(-.25,.75,pendL.y*plInv);

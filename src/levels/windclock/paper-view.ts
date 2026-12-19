@@ -35,9 +35,9 @@ const fragmentShader = /* glsl */ `
     vec2 p=st-.5;
     vec2 q=abs(p);
     float d=min(.5-q.x,.5-q.y);
-    bool lift=meta.y==1.;
-    bool gate=meta.y==2.;
-    bool gold=lift || (meta.z>.5 && wind==3.);
+    bool lift=meta.y>.5 && meta.y<1.5;
+    bool gate=meta.y>1.5;
+    bool gold=lift;
     vec3 trim=gold ? vec3(1.,.765,.36) : edge;
     vec3 ink=vec3(.09,.20,.32);
     vec3 ivory=vec3(.994,.934,.803);
@@ -91,6 +91,7 @@ export class PaperView {
   private readonly batch: T.InstancedMesh
   private readonly matrix = new T.Object3D()
   private readonly history: T.LineSegments
+  private readonly historyMat: T.ShaderMaterial
   private readonly path = new T.BufferAttribute(new Float32Array(3 * 3 * HISTORY_SIZE * 2), 3)
     .setUsage(T.DynamicDrawUsage)
 
@@ -112,11 +113,13 @@ export class PaperView {
     this.group.add(this.batch)
     const dashed = new T.BufferGeometry().setAttribute('position', this.path)
     dashed.setDrawRange(0, 0)
-    this.history = new T.LineSegments(dashed, new T.ShaderMaterial({
+    this.historyMat = new T.ShaderMaterial({
       transparent: true, depthWrite: false, ...PRESERVE_AO_NORMAL_BLEND,
+      uniforms: { alpha: { value: 0.96 } },
       vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'void main(){gl_FragColor=vec4(1.,.82,.47,.96);}',
-    }))
+      fragmentShader: 'uniform float alpha;void main(){gl_FragColor=vec4(1.,.82,.47,alpha);}',
+    })
+    this.history = new T.LineSegments(dashed, this.historyMat)
     this.history.frustumCulled = false
     this.group.add(this.history)
   }
@@ -128,18 +131,25 @@ export class PaperView {
     u.clock!.value = desk.clock
     u.wind!.value = state
     u.frost!.value = +(field.wind === 'winter')
-    u.charge!.value = +(field.lift.reversing || field.lift.phase === 'hold')
+    u.charge!.value = +(field.lift.reversing || field.lift.phase === 'hold' || field.lift.canRewind)
     ;(u.edge!.value as T.Color).setHex(colors[state]!).convertLinearToSRGB()
+    this.historyMat.uniforms.alpha!.value = desk.progress.watch ? 0.96 : 0.45
     const o = this.matrix
     let next = 0
     for (let i = 0; i < field.papers.length; i++) {
       const p = field.papers[i]!
+      if (!p.visible) {
+        o.position.set(0, -10, 0)
+        o.rotation.set(0, 0, 0)
+        o.scale.set(0, 0, 0)
+        o.updateMatrix()
+        this.batch.setMatrixAt(i, o.matrix)
+        continue
+      }
       const { x, z, yaw, tilt } = p.now
       const wall = p.tile === WALL_TILE
-      const amount = wall ? T.MathUtils.smoothstep(6.3 - z, 0, 2.05) : 0
-      const w = T.MathUtils.lerp(p.config.w, ARCHIVE.wall.w, amount)
-      const d = T.MathUtils.lerp(p.config.d, ARCHIVE.wall.h, amount)
-      // Avoid z fighting against the shuffled paper stack and oak surface.
+      const w = wall ? ARCHIVE.wall.w : p.config.w
+      const d = wall ? ARCHIVE.wall.h : p.config.d
       const thickness = p.frozen ? 0.017 : 0.008
       o.position.set(x, p.top - thickness * 0.5, z)
       o.rotation.set(p.frozen ? 0 : tilt, yaw, 0, 'YXZ')
@@ -147,10 +157,9 @@ export class PaperView {
       o.updateMatrix()
       this.batch.setMatrixAt(i, o.matrix)
       const h = p.history
-      if (!h || !desk.progress.watch || p.frozen) continue
+      if (!h || p.frozen) continue
       const range = h.fallRange()
       if (!range) continue
-      // Trail down one outer edge so the rider never obscures the recording.
       for (let k = range.start; k < range.end; k++) {
         const a = h.at(k), b = h.at(k + 1)
         const ox = w * 0.405, oz = d * 0.31

@@ -19,12 +19,18 @@ export const WIND_NAMES: Record<Wind, string> = {
 export const FLAGS = {
   wind: 'l2.acWindMode', frozen: 'l2.photoFrozen', mounted: 'l2.wallPhotoMounted',
   slot: 'l2.deskMagnetSlot', level: 'l2.wallMagnetLevel', collected: 'l2.highPropCollected',
+  erased: 'l2.sketchErased',
 } as const
 
-// These are the only shared mechanics. Moving transforms, recordings, strike
-// windows and the position of the camera belong to the scene that owns them.
+// Shared cross-dimensional mechanics for Chapter 02.
+// Local discovery cues stay off worldFlags to keep the shared state lean.
 export class WindProgress {
   readonly store: MainStore
+  visitedTower = false
+  sawBrokenGlass = false
+  sawSketchWall = false
+  triedUnalignedIron = false
+  eraseRatio = 0
 
   constructor(store: MainStore) {
     this.store = store
@@ -40,6 +46,7 @@ export class WindProgress {
   }
   get mounted() { return this.flags[FLAGS.mounted] === true }
   get frozen() { return this.flags[FLAGS.frozen] === true }
+  get sketchErased() { return this.flags[FLAGS.erased] === true }
   get slot(): Slot {
     const s = this.flags[FLAGS.slot]
     return s === 'slot_a' || s === 'slot_b' || s === 'slot_c' ? s : 'none'
@@ -50,7 +57,9 @@ export class WindProgress {
   }
   get collected() { return this.flags[FLAGS.collected] === true }
   get aligned() { return this.slot === 'slot_b' }
-  get canEnter() { return this.mounted && this.aligned && this.watch }
+  // Option B: Q-Sylvia can cross the Summer bridge and photograph herself into
+  // the empty wall frame immediately, allowing natural two-way discovery.
+  get canEnter() { return true }
 
   private write(key: string, value: Wind | Slot | Level | boolean, source: MainWorld) {
     if (this.flags[key] === value) return
@@ -61,9 +70,17 @@ export class WindProgress {
   }
 
   begin() {
+    this.visitedTower = false
+    this.sawBrokenGlass = false
+    this.sawSketchWall = false
+    this.triedUnalignedIron = false
+    this.eraseRatio = 0
+    // Inherit the Chapter 1 paired four-season AC remote right from the start.
+    recordAcSnapped(this.store)
     this.write(FLAGS.wind, 'off', 'reality_3d')
     this.write(FLAGS.frozen, false, 'reality_3d')
     this.write(FLAGS.mounted, false, 'reality_3d')
+    this.write(FLAGS.erased, false, 'reality_3d')
     this.write(FLAGS.slot, 'none', 'reality_3d')
     this.write(FLAGS.level, 0, 'world_2d')
     this.write(FLAGS.collected, false, 'reality_3d')
@@ -71,8 +88,12 @@ export class WindProgress {
   }
 
   syncChapter() {
-    const step = this.collected ? 'blueprint' : this.level === 2 ? 'ascend' : this.level === 1
-      ? 'relay' : this.canEnter ? 'cross' : this.aligned ? 'wind' : this.watch && this.remote ? 'align' : 'tools'
+    const step = this.collected ? 'blueprint'
+      : this.level === 2 ? 'ascend'
+      : this.level === 1 ? (!this.sketchErased ? 'erase' : this.watch ? 'relay' : 'watch')
+      : this.aligned ? 'climb'
+      : this.visitedTower ? 'align'
+      : 'bridge'
     const previous = this.state.progress
     if (previous.level === 'windclock' && previous.step === step) return
     this.store.dispatch({
@@ -83,7 +104,6 @@ export class WindProgress {
 
   takeRemote() {
     if (this.remote) return false
-    // Chapter 1 has already photographed the AC. This is the paired remote.
     recordAcSnapped(this.store)
     this.syncChapter()
     return true
@@ -107,13 +127,47 @@ export class WindProgress {
     return true
   }
 
-  // A photo is latched only after its flight ends. Changing wind mid-flight
-  // before reaching the pin does not open a phantom entrance.
+  // Option B: called when the handheld camera Polaroid sticks beside the empty
+  // corkboard frame, permanently opening the mounted 2D wall entrance.
   mount() {
-    if (this.wind !== 'summer' || this.mounted) return false
+    if (this.mounted) return false
     this.write(FLAGS.mounted, true, 'reality_3d')
     this.syncChapter()
     return true
+  }
+
+  /**
+   * Advances physical rubber-eraser scrubbing across the tabletop 2D photo.
+   * Returns true on the exact stroke that finishes erasing the 2D Sketch Wall.
+   */
+  scrubErase(delta: number): boolean {
+    if (this.sketchErased || delta <= 0) return false
+    this.eraseRatio = Math.min(1, this.eraseRatio + delta)
+    if (this.eraseRatio >= 0.999) {
+      this.eraseRatio = 1
+      this.write(FLAGS.erased, true, 'reality_3d')
+      this.syncChapter()
+      return true
+    }
+    return false
+  }
+
+  markVisitedTower() {
+    if (this.visitedTower) return
+    this.visitedTower = true
+    this.syncChapter()
+  }
+
+  markSawSketchWall() {
+    if (this.sawSketchWall) return
+    this.sawSketchWall = true
+    this.syncChapter()
+  }
+
+  markSawBrokenGlass() {
+    if (this.sawBrokenGlass) return
+    this.sawBrokenGlass = true
+    this.syncChapter()
   }
 
   push() {
@@ -123,8 +177,15 @@ export class WindProgress {
     return next
   }
 
+  setSlot(slot: Slot) {
+    if (slot === this.slot) return slot
+    this.write(FLAGS.slot, slot, 'reality_3d')
+    this.syncChapter()
+    return slot
+  }
+
   activate(level: 1 | 2) {
-    if (this.state.activeDimension !== 'world_2d' || this.level + 1 !== level || !this.canEnter) return false
+    if (this.state.activeDimension !== 'world_2d' || this.level + 1 !== level || !this.mounted) return false
     this.write(FLAGS.level, level, 'world_2d')
     this.syncChapter()
     return true

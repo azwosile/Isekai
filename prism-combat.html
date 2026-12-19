@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#102439" />
+    <meta name="color-scheme" content="dark" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='20' fill='%23102439'/%3E%3Cpath d='M20 4L30 20L20 36L10 20Z' fill='%23f6a3bd' stroke='%23fff8e6' stroke-width='2'/%3E%3C/svg%3E"
+    />
+    <title>棱瓣回廊 · 四季折光花灵战 — Isekai 试印版人生</title>
+  </head>
+  <body>
+    <main id="stage" aria-label="棱瓣回廊四季战斗演示关卡"></main>
+    <div id="vignette"></div>
+
+    <section id="hud">
+      <article id="quest" aria-live="polite">
+        <div class="source"><span>ISEKAI · 四季回廊 × 小怪战斗</span><i></i><span>折光花灵</span></div>
+        <strong id="zoneTitle">01 · 冰河花风试刃台</strong>
+        <p id="zoneHint">按 4 切「冬」冰滑越过冻溪交战游灵；按 1 切「春」踩或 ↓+J 下劈花苞升入上层走廊</p>
+        <div class="vitals">
+          <div id="hpDiamonds" class="hp-diamonds" aria-label="希尔薇娅生命">
+            <span class="label">HP</span>
+            <i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i>
+          </div>
+          <div id="zoneSteps" aria-label="三段关卡进度"><i></i><i></i><i></i></div>
+        </div>
+      </article>
+
+      <div id="seasonDock">
+        <div id="seasonBar" role="group" aria-label="四季即时切换">
+          <button data-season="spring" style="--season-color:#f4a8be" aria-pressed="false">1 春</button>
+          <button data-season="summer" style="--season-color:#5dc2ec" aria-pressed="false">2 夏</button>
+          <button data-season="autumn" style="--season-color:#f0b64e" aria-pressed="true">3 秋</button>
+          <button data-season="winter" style="--season-color:#a9cef4" aria-pressed="false">4 冬</button>
+        </div>
+        <p id="seasonLabel">秋 · 金叶 · 秋风顺风气流 · 脆叶台 · 连环秋风铜铃</p>
+      </div>
+
+      <aside id="topRight">
+        <nav class="tools" aria-label="关卡选项">
+          <button id="feelBtn" title="切换移动手感 (Tab)">手感：疾行</button>
+          <button id="soundBtn" title="切换音效 (M)">音效</button>
+          <button id="helpBtn" title="机制与操作说明 (H / Esc)">说明</button>
+          <button id="resetBtn" title="重置整关">重开</button>
+        </nav>
+        <div class="abilities">
+          <span id="dashPill" class="pill ready">空冲 <b>就绪</b></span>
+          <span id="watchPill" class="pill ready">02:17 怀表 <b>K 就绪</b></span>
+        </div>
+        <section id="encounterCard" hidden aria-label="当前敌方目标">
+          <div class="enc-head">
+            <span id="encName">折光花灵</span>
+            <span id="encState">巡游观察</span>
+          </div>
+          <div class="enc-track"><span id="encFill"></span></div>
+          <div class="enc-meta">
+            <span id="encHpText">棱镜稳定度 3 / 3</span>
+            <span id="encWaveText">区域 01</span>
+          </div>
+        </section>
+      </aside>
+
+      <div id="toast" role="status" aria-live="polite"></div>
+
+      <footer id="bottomBar">
+        <div class="bar-card">
+          <kbd>A</kbd><kbd>D</kbd> 移动 ·
+          <kbd>Space</kbd> 单跳（无二段跳）·
+          <kbd>Shift</kbd> 空冲 ·
+          <kbd>J</kbd>/左键 挥斩（<kbd>↓</kbd>+<kbd>J</kbd>下劈）·
+          <kbd>1-4</kbd>/<kbd>R</kbd>/右键 切季 ·
+          <kbd>K</kbd> 02:17怀表 ·
+          <kbd>B</kbd> 归位 ·
+          <kbd>E</kbd> 终端
+        </div>
+        <div class="bar-card telemetry">
+          <span>连携<b id="chainStat">×0</b></span>
+          <span>打断<b id="breakStat">0</b></span>
+          <span>弹反<b id="parryStat">0</b></span>
+          <span>金叶<b id="leafStat">0/4</b></span>
+          <span>击破<b id="defeatStat">0/8</b></span>
+        </div>
+      </footer>
+
+      <div id="touch" aria-label="触屏按键">
+        <div class="cluster">
+          <button data-key="KeyA">←</button>
+          <button data-key="KeyD">→</button>
+          <button data-key="KeyS">↓</button>
+        </div>
+        <div class="cluster">
+          <button data-key="Space">跳</button>
+          <button data-key="ShiftLeft">冲</button>
+          <button data-key="KeyJ">斩</button>
+          <button data-key="KeyR">季</button>
+          <button data-key="KeyK">时</button>
+        </div>
+      </div>
+    </section>
+
+    <dialog id="helpDialog">
+      <div class="eyebrow">ISEKAI · LEVEL 01 MECHANICS × PRISM COMBAT</div>
+      <h2>棱瓣回廊 · 四季折光战</h2>
+      <p><strong>第一关四季机制（1–4 / R / 右键瞬切，空中切季 45ms 微顿帧）</strong>：</p>
+      <p>· <strong>1 春 · 花风</strong>：花苞绽放与樱风升流（踩或空中 <strong>↓+J 春绽强弹</strong>），藤蔓铃垂落可击打。<br />
+      · <strong>2 夏 · 晴澜</strong>：荷叶浮台浮出（0.45s 下沉），融化冰障与悬空冬冰锥，激活炎夏热铃。<br />
+      · <strong>3 秋 · 金叶</strong>：激活金色顺风气流与落叶脆板（0.55s 碎裂），激活秋风连环铜铃。<br />
+      · <strong>4 冬 · 初雪</strong>：冻结水域（冰滑助跳）、雪盖荆棘安全通行、定格晃动霜铃，并<strong>冻结棱盾灵护壳（J 一击霜碎超弹）</strong>。</p>
+      <p><strong>折光花灵战斗</strong>：蓄力放彩光时按 <strong>J</strong> 打断（BREAK）；劈飞花瓣弹反击砸晕敌方（PARRY）；按 <strong>K</strong> 触发 02:17 怀表凝滞；严格无二段跳，命中风铃/花苞/花灵/弹反均立刻刷新空冲。</p>
+      <div class="dialog-actions">
+        <button id="resumeBtn" class="primary">继续试玩</button>
+        <button id="restartHelpBtn">重新开始</button>
+        <a href="./index.html">返回主工程</a>
+      </div>
+    </dialog>
+
+    <dialog id="summaryDialog">
+      <div class="eyebrow">PRINTER TERMINAL · CLEAR</div>
+      <h2>棱瓣回廊 · 试演完成</h2>
+      <p>小型 3D 打印终端已完成本次四季战斗数据采集，以下为本局客观记录：</p>
+      <div id="summaryGrid" class="summary-grid"></div>
+      <div class="dialog-actions">
+        <button id="replayBtn" class="primary">再试一局</button>
+        <button id="continueBtn">留在场景自由试招</button>
+        <a href="./index.html">返回主工程</a>
+      </div>
+    </dialog>
+
+    <div id="load" role="status">
+      <small>ISEKAI · FOUR-SEASON COMBAT STAGE</small>
+      <h1>棱瓣回廊</h1>
+      <span>正在载入四季图集与折光花灵素材…</span>
+    </div>
+
+    <script type="module" src="/src/levels/prism-combat/main.ts"></script>
+  </body>
+</html>

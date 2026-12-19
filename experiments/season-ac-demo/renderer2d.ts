@@ -396,6 +396,11 @@ export class SeasonRenderer2D {
     this.wash = makeWashStrip()
   }
 
+  resetEffects(): void {
+    this.clock = this.flash = this.look = this.shake = this.lift = 0
+    this.dust.length = this.flashes.length = this.ghosts.length = 0
+  }
+
   snapSeason(season: SeasonId): void {
     this.targetSeason = season
     for (const s of SEASON_ORDER) this.weights[s] = s === season ? 1 : 0
