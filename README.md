@@ -5,16 +5,19 @@
 <p align="center">
   <a href="#主工程一体化实机入口">主工程实机</a> ·
   <a href="docs/09-实机演示与阶段成果总览.md">实机演示</a> ·
+  <a href="docs/10-第二关跨次元交互设计.md">第二关设计</a> ·
   <a href="docs/01-游戏总策划案-GDD.md">游戏总策划案</a> ·
   <a href="docs/02-跨次元交互系统设计.md">跨次元交互</a> ·
   <a href="docs/04-二次元美术风格与主角设定.md">主角与美术</a> ·
+  <a href="boss-preview.html">暗黑 Boss 预览</a> ·
+  <a href="docs/12-素材归档与GitHub提交清单.md">素材提交清单</a> ·
   <a href="docs/06-相纸之间-拍立得跨维方案.md">开场跨缝分镜</a> ·
   <a href="docs/00-项目总览与70小时冲刺路线图.md">70 小时路线图</a> ·
   <a href="https://github.com/azwosile/Isekai/discussions/5">故事主题 #5</a> ·
   <a href="https://github.com/users/azwosile/projects/2/views/3">开发看板</a>
 </p>
 
-> **当前阶段** · [M1 双世界竖切实机推进中](https://github.com/azwosile/Isekai/milestone/2) · **一体化跨维主工程（`src/main.ts`）已源码直拼落地**（白潮午夜客厅 Q 版 56 骨 9 动作桌 ↔ EP6 等身真实步行/小跑漫游 ↔ 手绘 WebP 2D 四季回廊 ↔ 5 层蓝光云图逐层打印 + 三档双边 GPU 接触 AO、分部位 `aoMask` 与实时性能监控，**53/53 单测通过**）· 另有 **12 份零外链离线单页演示**与 Q 版（`4.29 MB`）/ 等身双档动作 Web GLB（`4.84 / 2.45 MB`）<br>
+> **当前阶段** · [M1 双世界竖切实机推进中](https://github.com/azwosile/Isekai/milestone/2) · **一体化跨维主工程（`src/main.ts`）已源码直拼落地**（白潮午夜客厅 Q 版 56 骨 9 动作桌 ↔ EP6 等身真实步行/小跑漫游 ↔ 手绘 WebP 2D 四季回廊 ↔ 5 层蓝光云图逐层打印 + 三档双边 GPU 接触 AO、分部位 `aoMask` 与实时性能监控，**61/61 单测通过**）· 另有 **12 份零外链离线单页演示**与 Q 版（`4.29 MB`）/ 等身双档动作 Web GLB（`4.84 / 2.45 MB`）<br>
 > **技术路线** · Three.js + Canvas 2D · Vite + TypeScript · [多引擎评估](docs/05-HTML5技术架构与多引擎评估.md) · [选型讨论 #2](https://github.com/azwosile/Isekai/discussions/2) · [实机成果总览](docs/09-实机演示与阶段成果总览.md) · [离线包下载](https://github.com/azwosile/Isekai/releases)
 
 ## 主工程一体化实机入口
@@ -25,6 +28,11 @@
 npm ci
 npm run dev
 # 启动后访问 http://localhost:5173/ 启动一体化跨维主工程
+# 访问 http://localhost:5173/level2.html 试玩第二关「风的刻度」
+# 访问 http://localhost:5173/selfie-demo.html 观看独立「自拍入画」镜头样片
+# 访问 http://localhost:5173/boss-preview.html 查看暗黑希尔薇娅 Boss 材质与 2D 小人阶段
+# 运行 npm run demo:level2 生成可双击打开的 out/level2.html
+# 运行 npm run demo:selfie 生成可双击打开的 out/自拍入画-独立镜头样片.html
 # 访问 http://localhost:5173/demos/ 浏览 12 份零外链离线演示画廊
 ```
 
@@ -83,7 +91,7 @@ npm run dev
 
 - **硬件显卡**：`ANGLE (Intel, Intel(R) Graphics (0x00007D67) Direct3D11 vs_5_0 ps_5_0, D3D11)`（WebGL2 真硬件加速，`isSoftware = false`）
 - **实测帧率与渲染优化**：经 3D GPU 管线专项优化（分区 `roomSun` 着色器、静态 `2048²` + EP6 局部 `512²` 双层阴影、半分辨率 5-tap 双边上采样 AO、分部位 `aoMask` + `uAoEnabled` 门控与透明层 Alpha 保护、自适应分辨率稳帧），Intel 核显 `1080p@1.5x` 实窗实测由 `33.0 FPS` 跃升至 **`84.5 FPS`**（GPU 耗时直降 `61%–78%`）；`1280×720` Q 版首屏与 EP6 等身高清 `135k` 漫游稳定高帧流畅，进入 2D 后彻底暂停 3D GPU 渲染
-- **工程质量门禁**：`npm run check` 全绿（严格 `tsc --noEmit` 零错误、**53/53** 无头单测全通过、Vite 生产构建成功）；全链路实机 `0` console/page/WebGL 报错
+- **工程质量门禁**：`npm run check` 全绿（严格 `tsc --noEmit` 零错误、**61/61** 无头单测全通过、Vite 生产构建成功）；全链路实机 `0` console/page/WebGL 报错
 
 ---
 
@@ -283,7 +291,7 @@ npm run dev
 | `npm run dev` | 启动开发服务器：访问 `/` 启动**一体化跨维主工程**，访问 `/demos/` 浏览 12 份独立离线包 |
 | `npm run check` | 依次执行严格类型检查（`tsc --noEmit`）、**53 项无头测试**与生产构建，与 PR CI 一致 |
 | `npm run preview` | 在本地预览 `dist/` 生产包（同步托管 `/` 主工程、`/demos/` 与 `/assets/`） |
-| `npm test` | 运行 `src/` 下跨次元状态机、主工程桥接集成、GPU AO、2D 物理与 3D 桌面/模型回归测试（**53/53**） |
+| `npm test` | 运行 `src/` 下跨次元状态机、主工程桥接集成、GPU AO、2D 物理与 3D 桌面/模型回归测试（**61/61**） |
 
 ---
 
@@ -307,7 +315,7 @@ npm run dev
 
 [完整主线与机关设计](docs/01-游戏总策划案-GDD.md) · [开场跨缝分镜](docs/06-相纸之间-拍立得跨维方案.md) · [故事主题定稿 #5](https://github.com/azwosile/Isekai/discussions/5) · [跨维小谜题 #47](https://github.com/azwosile/Isekai/discussions/47) · [主线接入 #34](https://github.com/azwosile/Isekai/issues/34)
 
-**当前进度**　双画布主框架（[#9](https://github.com/azwosile/Isekai/issues/9)）、跨次元共享状态机（[#10](https://github.com/azwosile/Isekai/issues/10)）、2D 首屏基线（[PR #38](https://github.com/azwosile/Isekai/pull/38)）、故事主题**《试印版人生》**（[#5](https://github.com/azwosile/Isekai/discussions/5)）、**12 份零外链离线实机演示**，以及 **一体化跨维主工程（`src/main.ts`，[#34](https://github.com/azwosile/Isekai/issues/34)）**均已落地——主工程以源码级直拼整合了白潮午夜客厅、18.1 cm Q 版 56 骨 9 动作桌面自拍入画、同客厅 EP6 真实步行（`1.27 m/s`）/ `Shift` 小跑（`2.85 m/s`）等身漫游、手绘 WebP 2D 六段四季回廊、5 层蓝光云图打印与三档双边 GPU 接触 AO / 分部位 `aoMask`（**53/53 单测通过**），配合轻量化 Q 版模型 `sylvia-q-ep4-web.glb`（`4.29 MB`）与 EP6 等身双档动作模型 `sylvia-full-high/low.glb`。后续 M1/M2 将继续经 [#13](https://github.com/azwosile/Isekai/issues/13)（阶段 A 第一人称开场）、[#15](https://github.com/azwosile/Isekai/issues/15)（开场自拍连拍与落叶越界）、[#16](https://github.com/azwosile/Isekai/issues/16)（一次性侧边半身跨缝）、[#17](https://github.com/azwosile/Isekai/issues/17)/[#18](https://github.com/azwosile/Isekai/issues/18)（推相片/调台灯/日用品双向解谜与 1:1 房角超大打印机）与 [#19](https://github.com/azwosile/Isekai/issues/19) 完善正式剧情关卡。**剩余 `TBD` 仅剩 2D 正式素材场景主题与数量（[#31](https://github.com/azwosile/Isekai/discussions/31)），以及从 [#36](https://github.com/azwosile/Isekai/discussions/36) / [#47](https://github.com/azwosile/Isekai/discussions/47) 中终选的 1–2 个 MVP 跨维日用品/纸面谜题**。
+**当前进度**　双画布主框架（[#9](https://github.com/azwosile/Isekai/issues/9)）、跨次元共享状态机（[#10](https://github.com/azwosile/Isekai/issues/10)）、2D 首屏基线（[PR #38](https://github.com/azwosile/Isekai/pull/38)）、故事主题**《试印版人生》**（[#5](https://github.com/azwosile/Isekai/discussions/5)）、**12 份零外链离线实机演示**，以及 **一体化跨维主工程（`src/main.ts`，[#34](https://github.com/azwosile/Isekai/issues/34)）**均已落地——主工程以源码级直拼整合了白潮午夜客厅、18.1 cm Q 版 56 骨 9 动作桌面自拍入画、同客厅 EP6 真实步行（`1.27 m/s`）/ `Shift` 小跑（`2.85 m/s`）等身漫游、手绘 WebP 2D 六段四季回廊、5 层蓝光云图打印与三档双边 GPU 接触 AO / 分部位 `aoMask`（**61/61 单测通过**），配合轻量化 Q 版模型 `sylvia-q-ep4-web.glb`（`4.29 MB`）与 EP6 等身双档动作模型 `sylvia-full-high/low.glb`。后续 M1/M2 将继续经 [#13](https://github.com/azwosile/Isekai/issues/13)（阶段 A 第一人称开场）、[#15](https://github.com/azwosile/Isekai/issues/15)（开场自拍连拍与落叶越界）、[#16](https://github.com/azwosile/Isekai/issues/16)（一次性侧边半身跨缝）、[#17](https://github.com/azwosile/Isekai/issues/17)/[#18](https://github.com/azwosile/Isekai/issues/18)（推相片/调台灯/日用品双向解谜与 1:1 房角超大打印机）与 [#19](https://github.com/azwosile/Isekai/issues/19) 完善正式剧情关卡。**剩余 `TBD` 仅剩 2D 正式素材场景主题与数量（[#31](https://github.com/azwosile/Isekai/discussions/31)），以及从 [#36](https://github.com/azwosile/Isekai/discussions/36) / [#47](https://github.com/azwosile/Isekai/discussions/47) 中终选的 1–2 个 MVP 跨维日用品/纸面谜题**。
 
 ## 核心跨次元循环
 
@@ -361,11 +369,12 @@ flowchart LR
 │   └── assets/
 │       ├── models/                      # Q 版 GLB（sylvia-q-ep4-web.glb）与等身 EP6 双档 GLB（sylvia-full-high/low.glb）
 │       ├── room/                        # 白潮客厅运行时网格与配光资产（surfaces.bin.gz / surfaces.json / palettes.json）
-│       └── world2d/                     # 手绘 WebP 2D 四季回廊运行时图集（assets2d.json，按需加载）
+│       └── world2d/                     # 手绘图集、背景层、暗黑希尔薇娅图集（含 README）
 ├── experiments/
 │   ├── season-ac-demo/                  # 四季回廊 v2 完整 TS 源码、2D 渲染器与打包/巡检脚本
 │   ├── print-transition-demo/           # 相纸升维 · 蓝光云图 2D→3D 打印过渡完整源码与脚本
 │   └── modern-room/                     # 3D 午夜公寓与客厅巨型相片桌模块化 TS/GLSL 源码
+├── boss-preview.html                    # 暗黑希尔薇娅 3D 材质 / 2D 小人阶段预览
 ├── examples/
 │   └── amber-forest.html                # 早期 2D 横版首屏验证样例（PR #38）
 └── docs/                                # 00–09 策划、交互、美术、架构、渲染与实机成果文档及图集
@@ -409,6 +418,8 @@ Discussions (讨论与 TBD 决策)
 | [`docs/07-AI接手手册-相纸之间渲染实现.md`](docs/07-AI接手手册-相纸之间渲染实现.md) | 下一 AI 的代码地图、分阶段渲染顺序、接缝接口、验收、性能和素材边界 | 接手执行手册 |
 | [`docs/08-白潮回廊-3D异世界场景渲染.md`](docs/08-白潮回廊-3D异世界场景渲染.md) | 早期白潮绘本渲染参考、四套材质色板、树影、水面倒影、远景雾与移植验收 | 独立美术参考 · 可复现 |
 | [`docs/09-实机演示与阶段成果总览.md`](docs/09-实机演示与阶段成果总览.md) | 一体化主工程实机总览（4 图 + GPU 优化/视觉修复实测）+ 12 份离线演示清单 + 主线复用模块（53 项单测）与 M1/M2 接入路线 | 已升级（主工程 + 12 演示） |
+| [`docs/11-暗黑希尔薇娅Boss渲染预览.md`](docs/11-暗黑希尔薇娅Boss渲染预览.md) | 复用等身 GLB 的暗黑材质参数、2D 图集色板与四阶段 Boss 预览说明 | 渲染方向样片 |
+| [`docs/12-素材归档与GitHub提交清单.md`](docs/12-素材归档与GitHub提交清单.md) | 演示入口、运行时资产分区、生成脚本与提交前检查 | 仓库整编清单 |
 
 ---
 

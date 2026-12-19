@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#080512" />
+    <title>暗黑希尔薇娅 · Boss 渲染阶段预览</title>
+  </head>
+  <body>
+    <main class="boss-shell">
+      <section class="hero-panel">
+        <canvas id="stage" aria-label="暗黑希尔薇娅 3D 材质阶段"></canvas>
+        <div class="stage-vignette"></div>
+        <div class="stage-title">
+          <span class="eyebrow">ISEKAI · BOSS MATERIAL STUDY</span>
+          <h1>暗黑希尔薇娅</h1>
+          <p id="phaseCaption">镜像模仿 · 黑曜覆写体</p>
+        </div>
+        <div class="stage-meta"><span id="modelState">载入等身 GLB…</span><span>同一套 76 骨骼 / NPR</span></div>
+      </section>
+      <section class="paper-panel">
+        <canvas id="paper" aria-label="暗黑希尔薇娅 2D 小人图像阶段"></canvas>
+        <div class="paper-title"><span class="eyebrow">2D PAPER AVATAR</span><strong>画片内的小人</strong><small>复用 4×3 动作图集 · 暗黑魔法少女色板</small></div>
+      </section>
+      <aside class="controls">
+        <div class="control-head"><span>Boss 渲染阶段</span><code id="phaseCode">MIRROR</code></div>
+        <div class="phase-buttons">
+          <button data-phase="mirror" class="active">01 镜像模仿</button>
+          <button data-phase="shadow">02 维度封锁</button>
+          <button data-phase="reveal">03 台灯显形</button>
+          <button data-phase="breach">04 破屏入桌</button>
+        </div>
+        <div class="swatches" aria-label="暗黑魔法少女色板">
+          <span style="--sw:#171329"><i></i>黑曜紫</span>
+          <span style="--sw:#a34ee8"><i></i>星紫</span>
+          <span style="--sw:#49d4dc"><i></i>冷青</span>
+          <span style="--sw:#d9a84f"><i></i>暗金</span>
+          <span style="--sw:#77a9e8"><i></i>原始眼材质</span>
+        </div>
+        <p class="hint">点击阶段查看 3D 材质、轮廓光和 2D 小人同步变化。此页不改 GLB 模型。</p>
+        <a class="back" href="./index.html">返回主工程</a>
+      </aside>
+    </main>
+    <script type="module" src="/src/demos/dark-sylvia-boss-demo.ts"></script>
+  </body>
+</html>

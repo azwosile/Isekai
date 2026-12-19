@@ -91,9 +91,10 @@ export async function createEp6RoamingActor(
   tier: SylviaFullTier,
   baseUrl: string,
   tide: SylviaTideLighting,
+  resolveAsset: (url: string) => string = url => url,
 ): Promise<Ep6RoamingActor> {
   const url = getSylviaFullModelUrl(tier, baseUrl)
-  const avatar = await loadSylviaFull(url, tide)
+  const avatar = await loadSylviaFull(resolveAsset(url), tide)
   const meshRoot = avatar.root
 
   const root = new T.Group()

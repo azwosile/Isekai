@@ -5,9 +5,10 @@ import {STONE as S, LIP as W, BRASS as A, TEAL as Q, BARK as B, SHINE as H} from
 import {TABLETOP_ANCHORS, TABLETOP_BOUNDS} from './tabletop-anchors.ts'
 import {loungeWindow} from './lounge-window.ts'
 import {furnish} from './lounge-furnish.ts'
-import {oakTable, photographs, tabletopProps} from './photo-table.ts'
+import {oakTable, photographs, tabletopProps, type MovingPrints} from './photo-table.ts'
 
 export interface LivingRoomOptions {
+  readonly moving?: MovingPrints
   readonly sharedFoliageGeo?: T.BufferGeometry
   readonly materials?: {
     readonly living?: T.Material
@@ -61,7 +62,7 @@ export async function livingRoom(paint:T.ShaderMaterial, options?:LivingRoomOpti
  // Hero centerpiece separated into foreground table mesh (renderOrder=-2) so hardware Early-Z
  // rejects occluded wall/floor/furniture fragments behind the giant oak table!
  oakTable(tableBuilder)
- tabletopProps(tableBuilder,decor,paint)
+ tabletopProps(tableBuilder,decor,paint,options?.moving)
 
  // Ceiling oak lighting rail & 3 symmetric warm brass/linen pendant lamps centered above the giant photo table.
  box(B,TABLETOP_BOUNDS.centerX,2.825,TABLETOP_BOUNDS.centerZ,2.52,.075,.14,.14,.012)
@@ -82,7 +83,7 @@ export async function livingRoom(paint:T.ShaderMaterial, options?:LivingRoomOpti
  root.add(table,model,win.outsideTree)
 
  // Scattered & layered Polaroid and picture-book photographs covering the giant table.
- const paper=await photographs(paint)
+ const paper=await photographs(paint,options?.moving)
  root.add(paper.prints)
  // Photo drop shadows live in decor so they never write to the shadow depth map.
  decor.add(paper.shade)

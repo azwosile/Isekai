@@ -230,7 +230,16 @@ export function oakTable(g:Builder){
 }
 
 // Storytelling Stage 1 & Stage B tabletop props mounted directly onto TABLETOP_ANCHORS.
-export function tabletopProps(g:Builder, _decor:T.Group, _paint:T.ShaderMaterial){
+// The regular room still batches everything. A playable chapter can reserve
+// existing props and atlas tiles for motion before the static merge.
+export interface MovingPrints {
+ readonly watch: Builder
+ readonly magnet: Builder
+ readonly tiles: ReadonlySet<number>
+}
+
+export function tabletopProps(table:Builder, _decor:T.Group, _paint:T.ShaderMaterial, moving?:MovingPrints){
+ let g=table
  const y=desk.y
  const rbox=(c:number,cx:number,cy:number,cz:number,w:number,h:number,d:number,yaw=0,tone=0,r=.006)=>{
    const geo=r?new RoundedBoxGeometry(w,h,d,1,r):new T.BoxGeometry(w,h,d)
@@ -329,6 +338,7 @@ export function tabletopProps(g:Builder, _decor:T.Group, _paint:T.ShaderMaterial
  // 4. Subtle Stage 1 Props: pocket watch (02:17), craft scissors, horseshoe magnet, wooden ruler, open picture book.
  // 4a. Pocket Watch / Wristwatch set to 02:17
  {
+   g=moving?.watch??table
    const pw=TABLETOP_ANCHORS.props.pocketWatch
    rbox(BARK,pw.x,y+.005,pw.z,.165,.008,.026,pw.yaw,-.14,.003) // walnut leather strap
    g.disk(BRASS,pw.x,y+.012,pw.z,.034,.014,.034,.18,24)
@@ -336,6 +346,7 @@ export function tabletopProps(g:Builder, _decor:T.Group, _paint:T.ShaderMaterial
    // Tiny clock hands frozen at 02:17
    rbox(GUIDE,pw.x+.006,y+.0225,pw.z-.004,.014,.002,.003,pw.yaw-.5,-.30,0)
    rbox(GUIDE,pw.x-.004,y+.0225,pw.z+.006,.020,.002,.0025,pw.yaw+1.1,-.30,0)
+   g=table
  }
  // 4b. Craft Scissors resting beside trimmed photos
  {
@@ -351,6 +362,7 @@ export function tabletopProps(g:Builder, _decor:T.Group, _paint:T.ShaderMaterial
  }
  // 4c. Horseshoe Magnet + attracted brass pins
  {
+   g=moving?.magnet??table
    const mg=TABLETOP_ANCHORS.props.magnet, yaw=mg.yaw
    const tx=(lx:number,lz:number):[number,number]=>[mg.x+lx*cos(yaw)+lz*sin(yaw),mg.z-lx*sin(yaw)+lz*cos(yaw)]
    const [ax,az]=tx(0,-.022)
@@ -359,6 +371,7 @@ export function tabletopProps(g:Builder, _decor:T.Group, _paint:T.ShaderMaterial
      const [px,pz]=tx(sx,.004); rbox(col,px,y+.011,pz,.020,.018,.044,yaw,t,.004)
      const [tx2,tz2]=tx(sx,.032); rbox(INSET,tx2,y+.011,tz2,.020,.018,.016,yaw,.24,.003)
    }
+   g=table
    for(let k=0;k<3;k++){
      const [cx,cz]=tx(-.03+k*.03,.058+(k%2)*.014)
      rbox(BRASS,cx,y+.003,cz,.024,.003,.007,yaw+k*.7,.18,0)
@@ -476,7 +489,7 @@ const edgeShade=`
    gl_FragColor=vec4(.06,.03,.02,.52*(1.-smoothstep(0.,.065,a)));
  }`
 
-export async function photographs(paint:T.ShaderMaterial){
+export async function photographs(paint:T.ShaderMaterial,moving?:MovingPrints){
  const atlas=atlasTexture(),pictures=atlas.texture
  pictures.anisotropy=4
  const defines:Record<string,number>={SHADOW_TAPS:4}
@@ -508,6 +521,8 @@ export async function photographs(paint:T.ShaderMaterial){
 
  const sheets:{x:number,z:number,y:number,w:number,d:number,a:number}[]=[]
  function addSheet(x:number,z:number,w:number,d:number,a:number,tile:number,baseY=desk.y+.0022){
+   // Consume the same curl sample so reserving a print never reshuffles the room.
+   if(moving?.tiles.has(tile)){random();return}
    let y=baseY
    for(const near of sheets){
      if(Math.abs(x-near.x)<(w+near.w)*.58&&Math.abs(z-near.z)<(d+near.d)*.60)

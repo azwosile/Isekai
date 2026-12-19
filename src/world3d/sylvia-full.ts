@@ -36,6 +36,13 @@ export interface SylviaFullUniforms {
   rim: THREE.IUniform<number>
   look: THREE.IUniform<THREE.Vector2>
   uAoEnabled: THREE.IUniform<number>
+  /** 0 = WhiteTide, 1 = dark magical-girl override. */
+  bossDark: THREE.IUniform<number>
+  /** Warm desk-lamp reveal used by the shadow phase. */
+  bossReveal: THREE.IUniform<number>
+  /** Red/purple corruption pulse, intentionally cheap and material-only. */
+  bossGlitch: THREE.IUniform<number>
+  bossTime: THREE.IUniform<number>
   [key: string]: THREE.IUniform<unknown>
 }
 
@@ -196,6 +203,7 @@ const FRAGMENT_SHADER = `
 uniform sampler2D albedo;
 uniform vec3 lightDir,sun,sky;
 uniform float power,rim,uAoEnabled;
+uniform float bossDark,bossReveal,bossGlitch,bossTime;
 uniform float night;
 uniform vec2 look;
 varying vec4 attr;
@@ -207,6 +215,12 @@ varying vec3 pigment;
 float bell(float t){return exp(-t*t);}
 void main(){
  vec3 c;
+  float darkMix = smoothstep(.02,.98,bossDark);
+  float reveal = clamp(bossReveal, 0., 1.);
+  float glitch = bossGlitch * (.5 + .5*sin(bossTime*8. + local.y*19. + st.x*11.));
+  vec3 darkTint = vec3(.25,.10,.38);
+  vec3 darkLift = vec3(.028,.014,.050);
+  vec3 magentaTint = vec3(.82,.055,.34);
  #ifdef PAINT
  c=pigment;
  #else
@@ -216,9 +230,24 @@ void main(){
  #endif
  c=texture2D(albedo,uv0).rgb;
  #endif
+  // Dark Sylvia is a material override, so the same GLB, skeleton and morphs
+  // can serve both the player and the final boss. The reveal pass lifts the
+  // shadow phase with a warm desk-lamp edge while the glitch term stays local
+  // to the silhouette and avoids a second post-processing pass.
  #if defined(Ink) || defined(Eye)
  c*=mix(vec3(1.),sun,.18);
+  #ifdef Eye
+   // Preserve the authored eye texture and geometry, then add only a restrained
+   // boss tint so the iris detail remains readable underneath the overlay.
+   float eyeBossMix = darkMix * (.46 + .16 * bossGlitch);
+   // Re-map channels instead of multiplying by a near-white tint. This keeps
+   // the iris texture and highlights readable while making the boss shift
+   // visibly magenta-violet over the authored blue eye.
+   vec3 eyeBossShift = vec3(c.r * 1.16 + c.b * .22, c.g * .48, c.b * .70 + c.r * .16);
+   c = mix(c, eyeBossShift, eyeBossMix);
+  #endif
  #else
+  c = mix(c, c * darkTint + darkLift + magentaTint * (glitch*.16), darkMix);
  vec3 N=normalize(norm); if(N.z<0.)N=-N;
  vec3 direct=normalize(mat3(viewMatrix)*lightDir);
  vec3 L=normalize(mix(normalize(vec3(-.32,.55,.77)),direct,.354));
@@ -277,6 +306,9 @@ void main(){
  c*=mix(vec3(1.),sqrt(ink),.75*smoothstep(.57,.97,edge));
  float rimlight=smoothstep(.53,.88,edge)*smoothstep(-.28,.54,-N.x*L.x+N.y*.7);
  c+=vec3(.32,.57,.76)*rimlight*rim*ao;
+  float bossEdge = smoothstep(.38,.92,edge);
+  c += mix(vec3(0.), vec3(.92,.11,.42), darkMix) * bossEdge * (.12 + .16*glitch) * ao;
+  c += vec3(1.0,.53,.18) * reveal * bossEdge * .32 * ao;
  #ifdef WORLD_TIDE
  float air=smoothstep(9.,44.,length(wtPosition-cameraPosition));
  c=mix(c,sky,air*.53);
@@ -323,6 +355,10 @@ export async function loadSylviaFull(
     rim: { value: 0.26 },
     look: { value: new THREE.Vector2() },
     uAoEnabled: { value: 0 },
+    bossDark: { value: 0 },
+    bossReveal: { value: 0 },
+    bossGlitch: { value: 0 },
+    bossTime: { value: 0 },
   }
 
   if (tide) {
