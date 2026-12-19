@@ -630,8 +630,9 @@ async function boot(): Promise<void> {
       sim.player.airDash = 1
       sim.player.on = sim.slabs.find((s) => Math.abs(s.y - y) < 8 && x >= s.x - 10 && x <= s.x + s.w + 10) ?? null
       sim.section =
-        x >= 11580 ? 6 : x >= 9345 ? 5 : x >= 7780 ? 4 : x >= 5510 ? 3 : x >= 3720 ? 2 : x >= 1585 ? 1 : 0
+        x >= 15340 ? 6 : x >= 11680 ? 5 : x >= 9330 ? 4 : x >= 7240 ? 3 : x >= 4700 ? 2 : x >= 2040 ? 1 : 0
       sim.checkpoint = checkpointForSection(sim.slabs, sim.section)
+      sim.checkpointRank = sim.section * 2
       sim.nearTerminal = Math.abs(x - COURSE_TERMINAL.x) < 140 && Math.abs(y - COURSE_TERMINAL.y) < 92
       toastEl.classList.remove('show')
       toastTimer = 0

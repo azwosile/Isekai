@@ -63,9 +63,9 @@ export const SEASON_META: Record<SeasonId, SeasonMeta> = {
 }
 
 export const COURSE_STEP = 1 / 120
-export const COURSE_WORLD_END = 12240
+export const COURSE_WORLD_END = 16400
 export const COURSE_WORLD_HEIGHT = 900
-export const COURSE_TERMINAL = { x: 11920, y: 470 } as const
+export const COURSE_TERMINAL = { x: 15850, y: 300 } as const
 export const SWING_DURATION = 0.188
 export const LOTUS_SINK_DURATION = 0.45
 export const LOTUS_REGEN_DURATION = 1.65
@@ -135,6 +135,7 @@ export interface SeasonSlab {
   readonly visualType: 0 | 1 | 2
   readonly kind: SlabKind
   readonly checkpointSection?: number
+  readonly respawnTier?: number
   readonly label?: string
   // Dynamic runtime state for sinking lotus pads & crumbling leaf ledges
   stateTimer: number
@@ -309,6 +310,7 @@ export interface SeasonSimulation {
   leaves: SeasonLeaf[]
   section: number
   checkpoint: { x: number; ground: SeasonSlab }
+  checkpointRank: number
   runHits: number
   bestChain: number
   clock: number
@@ -336,47 +338,86 @@ export const SECTION_TITLES: readonly string[] = [
   '01/06 · 冰河与花风',
   '02/06 · 荷叶破冰与秋风铃',
   '03/06 · 雪棘与融锥',
-  '04/06 · 落叶脆板与摇铃连打',
-  '05/06 · 留影双阵与冰影破局',
+  '04/06 · 落叶钟井',
+  '05/06 · 双影塔',
   '06/06 · 四季协奏终章',
   '终点 · 小型 3D 打印终端',
 ]
 
 export const SECTION_HINTS: readonly string[] = [
-  '01/06 冰河与花风：按 4 切「冬」冰滑助跳越过冻溪，到花苞处按 1 切「春」踩或 ↓+J 强弹上高台',
-  '02/06 荷叶破冰：按 2 切「夏」轻点荷叶浮台冲过融冰击热铃，空中切 3「秋」乘顺风连击双铜铃',
-  '03/06 雪棘与融锥：按 4 切「冬」安全滑过雪盖荆棘，空中切 2「夏」融冰锥击热铃，再切 1「春」击藤蔓铃上高台',
-  '04/06 脆板连打：按 3 切「秋」疾跑脆叶台起飞，空中交替 3「秋」顺风铃与 4「冬」霜冻摇铃完成四连击',
-  '05/06 留影双阵：按 4 切「冬」冻住守卫 #1 并 J 斩碎借力，空中切 2「夏」融冰锥击热铃，再切 4 斩守卫 #2',
-  '06/06 四季协奏：零落地终段！1 春花苞起飞 → 2 夏融冰热铃 → 3 秋顺风双铃 → 4 冬冻摇铃与守卫落冰桥！',
-  '已抵达小型 3D 打印终端 · 按 E 实体打印返回 3D 巨型相片桌！',
+  '01/06 冰河与花风：跌入冰河谷，按 4「冬」滑过冻溪；落草甸切 1「春」连续踩花苞回高台，侧檐可试 ↓+J 春绽叶',
+  '02/06 荷叶破冰：从高台落入荷池，按 2「夏」融闸、踩沉荷、借热铃回升；或起跳走秋铃风廊。两路在雪棘入口汇合',
+  '03/06 雪棘与融锥：按 4「冬」滑过雪棘坡，离坡切 2「夏」融冰锥击热铃上中层；再切 1「春」击藤铃向左回打上高层',
+  '04/06 落叶钟井：入口可跳上右侧脆叶直降；或落井底，按 3「秋」击铃上井腰，按 4「冬」击铃回高层，再沿脆叶到下一台',
+  '05/06 双影塔：入口切 1「春」踩花苞上塔，或落底层切 2「夏」击热铃。两路在中央影台汇合，再跳上双影阶；侧台可切冬击守卫取叶',
+  '06/06 四季协奏：落入四时井，切 1「春」踩花苞回中层，按 2「夏」热铃或 3「秋」铃到外环；切 3「秋」乘顺风，切 4「冬」踏冰到终台',
+  '已抵达高处的小型 3D 打印终端 · 按 E 实体打印返回 3D 巨型相片桌！',
 ]
 
 function makeSlabs(): SeasonSlab[] {
   const defs: readonly Omit<SeasonSlab, 'stateTimer' | 'brokenTimer' | 'sinkOffset'>[] = [
-    // Section 01: Start -> Frozen Stream -> Spring Meadow -> Island 1
-    { id: 0, x: -120, y: 660, w: 640, visualType: 0, kind: 'stone', checkpointSection: 0, label: '起点露台' },
-    { id: 1, x: 510, y: 660, w: 495, visualType: 1, kind: 'water', label: '冬霜冻溪' },
-    { id: 2, x: 1135, y: 660, w: 400, visualType: 1, kind: 'stone', label: '花苞石台' },
-    { id: 3, x: 1585, y: 480, w: 320, visualType: 0, kind: 'stone', checkpointSection: 1, label: '晴澜荷台' },
-    // Section 02: Sinking Lotus Pads -> (Summer Melt + Thermal + Autumn Tailwind + 2 Bells) -> Island 2
-    { id: 4, x: 1965, y: 492, w: 205, visualType: 2, kind: 'lotus', label: '荷叶浮台一' },
-    { id: 5, x: 2215, y: 484, w: 200, visualType: 2, kind: 'lotus', label: '荷叶浮台二' },
-    { id: 6, x: 3720, y: 480, w: 440, visualType: 0, kind: 'stone', checkpointSection: 2, label: '双极观景台' },
-    // Section 03: Snow-Capped Thorns Runway -> (Summer Melt Icicle + Thermal + Spring Vine Bell) -> Upper Terrace Island 3
-    { id: 7, x: 4150, y: 480, w: 490, visualType: 1, kind: 'thorns', label: '雪盖荆棘道' },
-    { id: 8, x: 5510, y: 360, w: 430, visualType: 0, kind: 'stone', checkpointSection: 3, label: '高空藤廊台' },
-    // Section 04: Crumbling Leaf Ledges -> (Autumn/Winter 4-Bell Shio Chain + Tailwind) -> Island 4
-    { id: 9, x: 6000, y: 372, w: 175, visualType: 2, kind: 'crumbling', label: '落叶脆板一' },
-    { id: 10, x: 6235, y: 376, w: 175, visualType: 2, kind: 'crumbling', label: '落叶脆板二' },
-    { id: 11, x: 7780, y: 475, w: 380, visualType: 0, kind: 'stone', checkpointSection: 4, label: '留影门廊' },
-    // Section 05: Double Guard Terraces -> Island 5
-    { id: 12, x: 8150, y: 475, w: 345, visualType: 1, kind: 'stone', label: '守卫台一' },
-    { id: 13, x: 8940, y: 465, w: 340, visualType: 1, kind: 'stone', label: '守卫台二' },
-    { id: 14, x: 9345, y: 440, w: 375, visualType: 0, kind: 'stone', checkpointSection: 5, label: '协奏起跳台' },
-    // Section 06: Zero-Ground 4-Season Finale -> Frozen Waterfall Pier -> Printer Sanctuary
-    { id: 15, x: 11170, y: 470, w: 420, visualType: 1, kind: 'water', label: '冻瀑终桥' },
-    { id: 16, x: 11580, y: 470, w: 660, visualType: 0, kind: 'stone', checkpointSection: 6, label: '打印终台' },
+    // 01 · 落谷：三级跌台 → 冬霜溪 → 花苞草甸 → 花苞中层 → 晴澜高台
+    { id: 0, x: 40, y: 400, w: 300, visualType: 0, kind: 'stone', checkpointSection: 0, label: '01·起点高台' },
+    { id: 1, x: 430, y: 480, w: 150, visualType: 0, kind: 'stone', label: '01·跌台一' },
+    { id: 2, x: 640, y: 560, w: 150, visualType: 0, kind: 'stone', label: '01·跌台二' },
+    { id: 3, x: 850, y: 640, w: 150, visualType: 0, kind: 'stone', label: '01·跌台三' },
+    { id: 4, x: 1050, y: 720, w: 140, visualType: 0, kind: 'stone', label: '01·河岸' },
+    { id: 5, x: 1210, y: 720, w: 390, visualType: 1, kind: 'water', label: '01·冬霜溪' },
+    { id: 6, x: 1630, y: 720, w: 380, visualType: 0, kind: 'stone', label: '01·花苞草甸' },
+    { id: 7, x: 1580, y: 500, w: 770, visualType: 0, kind: 'stone', respawnTier: 1, label: '01·花苞中层' },
+    { id: 8, x: 2040, y: 300, w: 520, visualType: 0, kind: 'stone', checkpointSection: 1, label: '02·晴澜高台' },
+    { id: 9, x: 1970, y: 400, w: 170, visualType: 0, kind: 'stone', label: '01·花叶侧檐' },
+    // 02 · 荷池回廊：低路夏荷 / 高路秋风铃，在同一水庭上下展开
+    { id: 10, x: 2670, y: 300, w: 230, visualType: 0, kind: 'stone', label: '02·风廊一' },
+    { id: 11, x: 3120, y: 300, w: 210, visualType: 0, kind: 'stone', label: '02·风廊二' },
+    { id: 12, x: 3500, y: 300, w: 220, visualType: 0, kind: 'stone', respawnTier: 3, label: '02·风廊三' },
+    { id: 13, x: 4040, y: 300, w: 200, visualType: 0, kind: 'stone', label: '02·风廊四' },
+    { id: 14, x: 4330, y: 300, w: 190, visualType: 0, kind: 'stone', label: '02·风廊五' },
+    { id: 15, x: 4700, y: 300, w: 350, visualType: 0, kind: 'stone', checkpointSection: 2, label: '03·雪棘入口' },
+    { id: 16, x: 2580, y: 720, w: 280, visualType: 0, kind: 'stone', label: '02·荷池低岸' },
+    { id: 17, x: 2920, y: 720, w: 600, visualType: 1, kind: 'water', label: '02·夏荷池' },
+    { id: 18, x: 2980, y: 720, w: 120, visualType: 2, kind: 'lotus', label: '02·沉荷一' },
+    { id: 19, x: 3150, y: 720, w: 120, visualType: 2, kind: 'lotus', label: '02·沉荷二' },
+    { id: 20, x: 3320, y: 720, w: 120, visualType: 2, kind: 'lotus', label: '02·沉荷三' },
+    { id: 21, x: 3500, y: 720, w: 300, visualType: 0, kind: 'stone', label: '02·荷池东岸' },
+    { id: 22, x: 3980, y: 500, w: 320, visualType: 0, kind: 'stone', respawnTier: 3, label: '02·荷池中层一' },
+    { id: 23, x: 4380, y: 500, w: 220, visualType: 0, kind: 'stone', label: '02·荷池中层二' },
+    // 03 · 雪棘云梯：冬棘低坡 → 夏融锥热铃 → 春藤铃向左回打 → 高层云梯
+    { id: 24, x: 4950, y: 720, w: 650, visualType: 1, kind: 'thorns', label: '03·雪棘坡' },
+    { id: 25, x: 5640, y: 720, w: 320, visualType: 0, kind: 'stone', label: '03·融锥低岸' },
+    { id: 26, x: 6190, y: 500, w: 280, visualType: 0, kind: 'stone', label: '03·融锥中层' },
+    { id: 27, x: 5740, y: 300, w: 430, visualType: 0, kind: 'stone', respawnTier: 5, label: '03·藤铃高层' },
+    { id: 28, x: 6250, y: 300, w: 250, visualType: 0, kind: 'stone', label: '03·云梯一' },
+    { id: 29, x: 6580, y: 300, w: 250, visualType: 0, kind: 'stone', label: '03·云梯二' },
+    { id: 30, x: 6910, y: 300, w: 250, visualType: 0, kind: 'stone', label: '03·云梯三' },
+    { id: 31, x: 7240, y: 300, w: 460, visualType: 0, kind: 'stone', checkpointSection: 3, label: '04·落叶钟井入口' },
+    // 04 · 落叶钟井：右侧脆叶直降；或落入井底，经秋冬铃回井口再走脆叶落廊
+    { id: 32, x: 7800, y: 300, w: 170, visualType: 0, kind: 'stone', respawnTier: 7, label: '04·脆叶直降台' },
+    { id: 33, x: 8050, y: 500, w: 250, visualType: 2, kind: 'crumbling', label: '04·脆叶一' },
+    { id: 34, x: 8370, y: 500, w: 250, visualType: 2, kind: 'crumbling', label: '04·脆叶二' },
+    { id: 35, x: 8690, y: 500, w: 250, visualType: 2, kind: 'crumbling', label: '04·脆叶三' },
+    { id: 36, x: 9010, y: 500, w: 250, visualType: 2, kind: 'crumbling', label: '04·脆叶四' },
+    { id: 37, x: 9330, y: 500, w: 370, visualType: 0, kind: 'stone', checkpointSection: 4, label: '05·双影塔入口' },
+    { id: 38, x: 7380, y: 720, w: 1000, visualType: 0, kind: 'stone', label: '04·钟井底' },
+    { id: 39, x: 7300, y: 520, w: 320, visualType: 0, kind: 'stone', respawnTier: 7, label: '04·井腰半阶' },
+    // 05 · 双影塔：上塔春苞 / 下塔夏热铃，两处影台藏可选守卫
+    { id: 40, x: 9540, y: 300, w: 330, visualType: 0, kind: 'stone', label: '05·上塔顶' },
+    { id: 41, x: 9940, y: 300, w: 250, visualType: 0, kind: 'stone', label: '05·上塔桥' },
+    { id: 42, x: 10250, y: 500, w: 610, visualType: 0, kind: 'stone', respawnTier: 9, label: '05·中央影台' },
+    { id: 43, x: 9690, y: 720, w: 330, visualType: 0, kind: 'stone', label: '05·下塔底' },
+    { id: 44, x: 10940, y: 400, w: 230, visualType: 0, kind: 'stone', label: '05·双影阶一' },
+    { id: 45, x: 11250, y: 300, w: 240, visualType: 0, kind: 'stone', label: '05·双影阶二' },
+    { id: 46, x: 11680, y: 300, w: 520, visualType: 0, kind: 'stone', checkpointSection: 5, label: '06·四时天井入口' },
+    { id: 47, x: 10400, y: 390, w: 160, visualType: 0, kind: 'stone', label: '05·上塔侧台' },
+    { id: 48, x: 10620, y: 390, w: 160, visualType: 0, kind: 'stone', label: '05·下塔侧台' },
+    // 06 · 四时天井：井底春苞 → 夏热铃/秋铃分岔 → 秋风廊 → 冬冰 → 高处打印终台
+    { id: 49, x: 12150, y: 720, w: 1050, visualType: 0, kind: 'stone', label: '06·四时井底' },
+    { id: 50, x: 12470, y: 500, w: 530, visualType: 0, kind: 'stone', label: '06·四时中层' },
+    { id: 51, x: 13150, y: 300, w: 550, visualType: 0, kind: 'stone', respawnTier: 11, label: '06·外环一' },
+    { id: 52, x: 13980, y: 300, w: 400, visualType: 0, kind: 'stone', label: '06·外环二' },
+    { id: 53, x: 14650, y: 300, w: 650, visualType: 1, kind: 'water', label: '06·封冻水廊' },
+    { id: 54, x: 15340, y: 300, w: 800, visualType: 0, kind: 'stone', checkpointSection: 6, label: '06·打印终台' },
+    { id: 55, x: 14950, y: 180, w: 200, visualType: 0, kind: 'stone', label: '06·终台侧台' },
   ]
   return defs.map((d) => ({ ...d, stateTimer: 0, brokenTimer: 0, sinkOffset: 0 }))
 }
@@ -385,25 +426,49 @@ function makeBuds(): BlossomBud[] {
   return [
     {
       id: 0,
-      x: 1445,
-      y: 660,
+      x: 1730,
+      y: 720,
       bounceVy: 1280,
       slashBounceVy: 1380,
-      updraftLeft: 1375,
-      updraftRight: 1560,
-      updraftTopY: 255,
+      updraftLeft: 1600,
+      updraftRight: 1960,
+      updraftTopY: 300,
       cooldown: 0,
       pulse: 0,
     },
     {
       id: 1,
-      x: 9655,
-      y: 440,
-      bounceVy: 1265,
-      slashBounceVy: 1370,
-      updraftLeft: 9585,
-      updraftRight: 9770,
-      updraftTopY: 130,
+      x: 2190,
+      y: 500,
+      bounceVy: 1280,
+      slashBounceVy: 1380,
+      updraftLeft: 2100,
+      updraftRight: 2320,
+      updraftTopY: 280,
+      cooldown: 0,
+      pulse: 0,
+    },
+    {
+      id: 2,
+      x: 9600,
+      y: 500,
+      bounceVy: 1280,
+      slashBounceVy: 1380,
+      updraftLeft: 9500,
+      updraftRight: 9750,
+      updraftTopY: 280,
+      cooldown: 0,
+      pulse: 0,
+    },
+    {
+      id: 3,
+      x: 12430,
+      y: 720,
+      bounceVy: 1280,
+      slashBounceVy: 1380,
+      updraftLeft: 12300,
+      updraftRight: 12700,
+      updraftTopY: 280,
       cooldown: 0,
       pulse: 0,
     },
@@ -412,47 +477,41 @@ function makeBuds(): BlossomBud[] {
 
 function makeBarriers(): IceBarrier[] {
   return [
-    { id: 0, x: 2430, y: 265, w: 36, h: 230, meltVisual: 0 },
-    { id: 1, x: 9835, y: 120, w: 36, h: 270, meltVisual: 0 },
+    { id: 0, x: 2860, y: 470, w: 36, h: 250, meltVisual: 0 },
   ]
 }
 
 function makeIcicles(): HangingIcicle[] {
   return [
-    { id: 0, x: 4735, y: 215, w: 56, h: 205, meltVisual: 0 },
-    { id: 1, x: 8515, y: 200, w: 56, h: 220, meltVisual: 0 },
+    { id: 0, x: 5770, y: 330, w: 56, h: 330, meltVisual: 0 },
   ]
 }
 
 function makeTailwinds(): TailwindTunnel[] {
   return [
-    { id: 0, x: 2840, y: 205, w: 560, h: 260, boostVx: 650 },
-    { id: 1, x: 6430, y: 200, w: 1030, h: 265, boostVx: 640 },
-    { id: 2, x: 10180, y: 145, w: 720, h: 290, boostVx: 655 },
+    { id: 0, x: 3640, y: 180, w: 380, h: 300, boostVx: 650 },
+    { id: 1, x: 13550, y: 180, w: 550, h: 250, boostVx: 650 },
   ]
 }
 
 function makeBells(): SeasonBell[] {
   const defs: readonly [number, number, BellKind, SeasonId, number, number, number, number, number][] = [
-    // Section 02: Summer Thermal -> Autumn Chime 1 -> Autumn Chime 2 -> Island 2
-    [2610, 455, 'thermal', 'summer', 0, 275, 540, 3020, 395],
-    [3060, 390, 'autumn', 'autumn', 0, 200, 560, 3415, 385],
-    [3445, 380, 'autumn', 'autumn', 0, 205, 560, 3845, 470],
-    // Section 03: Summer Thermal -> Spring Vine-Sprouted Chime -> Upper Terrace Island 3
-    [4870, 430, 'thermal', 'summer', 0, 275, 535, 5205, 345],
-    [5235, 345, 'vine', 'spring', 0, 215, 540, 5605, 355],
-    // Section 04: 4-Bell Alternating Autumn & Swaying Winter Chain -> Island 4
-    [6560, 385, 'autumn', 'autumn', 0, 195, 550, 6860, 385],
-    [6885, 380, 'winter', 'winter', 46, 200, 550, 7190, 380],
-    [7215, 375, 'autumn', 'autumn', 0, 195, 550, 7510, 385],
-    [7535, 380, 'winter', 'winter', 46, 205, 560, 7895, 465],
-    // Section 05: Summer Thermal bridging Guard #1 to Guard #2
-    [8640, 415, 'thermal', 'summer', 0, 285, 540, 9045, 445],
-    // Section 06: Zero-Ground Four-Season Concert Finale
-    [9975, 345, 'thermal', 'summer', 0, 255, 550, 10285, 335],
-    [10310, 335, 'autumn', 'autumn', 0, 195, 555, 10610, 345],
-    [10635, 345, 'autumn', 'autumn', 0, 195, 555, 10940, 365],
-    [10965, 365, 'winter', 'winter', 44, 205, 540, 11260, 450],
+    // 02 · 风廊高路秋铃
+    [2960, 230, 'autumn', 'autumn', 0, 210, 540, 3210, 300],
+    // 02 · 荷池低路夏热铃
+    [3690, 600, 'thermal', 'summer', 0, 270, 540, 4090, 500],
+    [4490, 530, 'thermal', 'summer', 0, 270, 540, 4900, 300],
+    // 03 · 夏热铃与春藤铃（向左回打）
+    [5920, 600, 'thermal', 'summer', 0, 180, 540, 6310, 500],
+    [6400, 360, 'vine', 'spring', 0, 215, 540, 6000, 400],
+    // 04 · 钟井秋铃 / 冬铃
+    [7460, 660, 'autumn', 'autumn', 0, 220, 540, 7460, 520],
+    [7460, 360, 'winter', 'winter', 0, 220, 540, 7460, 300],
+    // 05 · 下塔热铃
+    [9870, 600, 'thermal', 'summer', 0, 270, 540, 10400, 500],
+    // 06 · 外环夏热铃 / 内环秋铃
+    [12900, 500, 'thermal', 'summer', 0, 300, 540, 13220, 300],
+    [12900, 330, 'autumn', 'autumn', 0, 220, 540, 13200, 300],
   ]
   return defs.map(([x, baseY, kind, season, sway, height, speed, targetX, targetY], id) => ({
     id,
@@ -478,14 +537,14 @@ function makeBells(): SeasonBell[] {
 function makeGuards(): SnapshotGuard[] {
   return [
     {
-      id: 'guard-twin-1',
-      slabId: 12,
-      homeX: 8360,
-      minX: 8250,
-      maxX: 8445,
-      y: 475,
-      x: 8360,
-      dir: -1,
+      id: 'guard-tower-a',
+      slabId: 47,
+      homeX: 10480,
+      minX: 10420,
+      maxX: 10540,
+      y: 390,
+      x: 10480,
+      dir: 1,
       broken: false,
       flash: 0,
       phase: 'patrol',
@@ -494,14 +553,14 @@ function makeGuards(): SnapshotGuard[] {
       frozen: false,
     },
     {
-      id: 'guard-twin-2',
-      slabId: 13,
-      homeX: 9130,
-      minX: 9025,
-      maxX: 9225,
-      y: 465,
-      x: 9130,
-      dir: -1,
+      id: 'guard-tower-b',
+      slabId: 48,
+      homeX: 10700,
+      minX: 10640,
+      maxX: 10760,
+      y: 390,
+      x: 10700,
+      dir: 1,
       broken: false,
       flash: 0,
       phase: 'patrol',
@@ -511,17 +570,17 @@ function makeGuards(): SnapshotGuard[] {
     },
     {
       id: 'guard-finale',
-      slabId: 15,
-      homeX: 11345,
-      minX: 11245,
-      maxX: 11465,
-      y: 470,
-      x: 11345,
-      dir: -1,
+      slabId: 55,
+      homeX: 15050,
+      minX: 14980,
+      maxX: 15120,
+      y: 180,
+      x: 15050,
+      dir: 1,
       broken: false,
       flash: 0,
       phase: 'patrol',
-      timer: 2.1,
+      timer: 2.0,
       pulse: 0,
       frozen: false,
     },
@@ -530,12 +589,12 @@ function makeGuards(): SnapshotGuard[] {
 
 function makeLeaves(): SeasonLeaf[] {
   return [
-    { id: 0, season: 'spring', x: 1520, y: 395, taken: false },
-    { id: 1, season: 'summer', x: 2810, y: 150, taken: false },
-    { id: 2, season: 'spring', x: 5400, y: 80, taken: false },
-    { id: 3, season: 'autumn', x: 7375, y: 115, taken: false },
-    { id: 4, season: 'winter', x: 9260, y: 245, taken: false },
-    { id: 5, season: 'winter', x: 11415, y: 195, taken: false },
+    { id: 0, season: 'spring', x: 2050, y: 330, taken: false },
+    { id: 1, season: 'summer', x: 4120, y: 205, taken: false },
+    { id: 2, season: 'autumn', x: 6800, y: 205, taken: false },
+    { id: 3, season: 'winter', x: 7460, y: 160, taken: false },
+    { id: 4, season: 'winter', x: 10480, y: 320, taken: false },
+    { id: 5, season: 'winter', x: 15050, y: 150, taken: false },
   ]
 }
 
@@ -589,13 +648,13 @@ export function computeFlightTime(rise: number, startY: number, targetY: number)
 
 export function checkpointForSection(slabs: readonly SeasonSlab[], sectionId: number): { x: number; ground: SeasonSlab } {
   const map: Record<number, { slabId: number; x: number }> = {
-    0: { slabId: 0, x: 185 },
-    1: { slabId: 3, x: 1680 },
-    2: { slabId: 6, x: 3845 },
-    3: { slabId: 8, x: 5625 },
-    4: { slabId: 11, x: 7895 },
-    5: { slabId: 14, x: 9455 },
-    6: { slabId: 16, x: 11710 },
+    0: { slabId: 0, x: 160 },
+    1: { slabId: 8, x: 2300 },
+    2: { slabId: 15, x: 4860 },
+    3: { slabId: 31, x: 7360 },
+    4: { slabId: 37, x: 9430 },
+    5: { slabId: 46, x: 11800 },
+    6: { slabId: 54, x: 15760 },
   }
   const entry = map[sectionId] ?? map[0]!
   return { x: entry.x, ground: slabs[entry.slabId]! }
@@ -672,6 +731,7 @@ export function createSeasonSimulation(options?: {
     leaves: makeLeaves(),
     section: 0,
     checkpoint: start,
+    checkpointRank: 0,
     runHits: 0,
     bestChain: 0,
     clock: 0,
@@ -1121,6 +1181,15 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
       if (nextSlab.checkpointSection !== undefined && nextSlab.checkpointSection > sim.section) {
         sim.section = nextSlab.checkpointSection
         sim.checkpoint = checkpointForSection(sim.slabs, nextSlab.checkpointSection)
+        sim.checkpointRank = nextSlab.checkpointSection * 2
+      }
+      if (
+        nextSlab.respawnTier !== undefined &&
+        (nextSlab.respawnTier > sim.checkpointRank ||
+          (nextSlab.respawnTier === sim.checkpointRank && nextSlab.x > sim.checkpoint.ground.x))
+      ) {
+        sim.checkpointRank = nextSlab.respawnTier
+        sim.checkpoint = { x: nextSlab.x + nextSlab.w * 0.5, ground: nextSlab }
       }
     } else {
       p.on = null
@@ -1205,6 +1274,15 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
       if (landing.checkpointSection !== undefined && landing.checkpointSection > sim.section) {
         sim.section = landing.checkpointSection
         sim.checkpoint = checkpointForSection(sim.slabs, landing.checkpointSection)
+        sim.checkpointRank = landing.checkpointSection * 2
+      }
+      if (
+        landing.respawnTier !== undefined &&
+        (landing.respawnTier > sim.checkpointRank ||
+          (landing.respawnTier === sim.checkpointRank && landing.x > sim.checkpoint.ground.x))
+      ) {
+        sim.checkpointRank = landing.respawnTier
+        sim.checkpoint = { x: landing.x + landing.w * 0.5, ground: landing }
       }
     }
   }

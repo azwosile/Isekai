@@ -106,6 +106,36 @@ const STONE_GRADES: Record<SeasonId, { low: number; mid: number; high: number; s
   winter: { low: 0x444564, mid: 0x9896af, high: 0xfff7f4, strength: 0.79 },
 }
 
+interface SkylineTower {
+  readonly x: number
+  readonly w: number
+  readonly h: number
+  readonly kind: 0 | 1 | 2 | 3
+}
+
+/** Deterministic cool-skyline layouts, built once at module load (never re-randomised per frame). */
+function makeSkyline(seed: number): SkylineTower[] {
+  let r = seed
+  const next = () => {
+    r = (r * 16807) % 2147483647
+    return r / 2147483647
+  }
+  const towers: SkylineTower[] = []
+  let x = 8
+  while (x < 1080) {
+    const kind = Math.floor(next() * 4) as SkylineTower['kind']
+    const w = (kind === 1 ? 94 : kind === 2 ? 86 : kind === 3 ? 44 : 64) + next() * 36
+    const h = (kind === 1 ? 148 : kind === 2 ? 98 : kind === 3 ? 178 : 118) + next() * 66
+    towers.push({ x, w, h, kind })
+    x += w + 16 + next() * 34
+  }
+  return towers
+}
+
+const SKYLINE_TILE = 1240
+const SKYLINE_FAR = makeSkyline(1907)
+const SKYLINE_NEAR = makeSkyline(4217)
+
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image()
@@ -610,17 +640,22 @@ export class SeasonRenderer2D {
     ctx.restore()
   }
 
-  private stonework(id: number, x: number, y: number, w: number, h: number): void {
+  private stonework(id: number, x: number, y: number, w: number, h: number, frac = 1): void {
     const [a, b, c, d, e] = RUINS_CUTS[id]!
+    const baseAlpha = this.ctx.globalAlpha
+    const f = clamp(frac, 0.08, 1)
+    const srcH = d * 0.75 * f
+    const dstH = h * f
+    const top = y - (e * h) / d
     let total = 0
     for (const s of SEASON_ORDER) {
       const k = this.weights[s]
       if (k < 0.003) continue
       total += k
-      this.ctx.globalAlpha = k / total
-      this.ctx.drawImage(this.stoneAtlases[s], a * 0.75, b * 0.75, c * 0.75, d * 0.75, x, y - (e * h) / d, w, h)
+      this.ctx.globalAlpha = baseAlpha * (k / total)
+      this.ctx.drawImage(this.stoneAtlases[s], a * 0.75, b * 0.75, c * 0.75, srcH, x, top, w, dstH)
     }
-    this.ctx.globalAlpha = 1
+    this.ctx.globalAlpha = baseAlpha
   }
 
   private drawDiegeticBadge(x: number, y: number, key: string, text: string, bg: string, active = false): void {
@@ -654,6 +689,83 @@ export class SeasonRenderer2D {
     ctx.restore()
   }
 
+  /**
+   * Cool far building silhouettes. Screen-space (called before translate(-cam, lift)) with its own
+   * reduced cam/lift parallax so it sits behind every gameplay layer without touching the world transform.
+   */
+  private drawSkylineLayer(
+    towers: readonly SkylineTower[],
+    depth: number,
+    liftFactor: number,
+    baseY: number,
+    rgb: string,
+    alpha: number,
+    scale: number,
+  ): void {
+    const ctx = this.ctx
+    const W = this.width
+    const tile = SKYLINE_TILE * scale
+    const scroll = (((this.cam * depth) % tile) + tile) % tile
+    const ground = baseY + this.lift * liftFactor
+    ctx.save()
+    ctx.fillStyle = `rgba(${rgb}, ${alpha})`
+    for (let ox = -scroll - tile; ox < W + 80; ox += tile) {
+      for (const b of towers) {
+        const w = b.w * scale
+        const h = b.h * scale
+        const x = ox + b.x * scale
+        if (x + w < -30 || x > W + 30) continue
+        const top = ground - h
+        ctx.beginPath()
+        if (b.kind === 0) {
+          // Watchtower: square keep, hipped roof, slim finial.
+          ctx.rect(x + w * 0.24, top + h * 0.32, w * 0.52, h * 0.68)
+          ctx.moveTo(x + w * 0.06, top + h * 0.36)
+          ctx.lineTo(x + w * 0.5, top + h * 0.06)
+          ctx.lineTo(x + w * 0.94, top + h * 0.36)
+          ctx.closePath()
+          ctx.rect(x + w * 0.47, top, w * 0.06, h * 0.08)
+        } else if (b.kind === 1) {
+          // Three-eave pagoda.
+          ctx.rect(x + w * 0.24, top + h * 0.62, w * 0.52, h * 0.38)
+          ctx.moveTo(x + w * 0.04, top + h * 0.6)
+          ctx.lineTo(x + w * 0.5, top + h * 0.44)
+          ctx.lineTo(x + w * 0.96, top + h * 0.6)
+          ctx.closePath()
+          ctx.rect(x + w * 0.3, top + h * 0.36, w * 0.4, h * 0.24)
+          ctx.moveTo(x + w * 0.14, top + h * 0.36)
+          ctx.lineTo(x + w * 0.5, top + h * 0.18)
+          ctx.lineTo(x + w * 0.86, top + h * 0.36)
+          ctx.closePath()
+          ctx.rect(x + w * 0.36, top + h * 0.12, w * 0.28, h * 0.2)
+          ctx.moveTo(x + w * 0.2, top + h * 0.14)
+          ctx.lineTo(x + w * 0.5, top)
+          ctx.lineTo(x + w * 0.8, top + h * 0.14)
+          ctx.closePath()
+        } else if (b.kind === 2) {
+          // Conservatory dome with a little finial.
+          ctx.moveTo(x + w * 0.08, top + h)
+          ctx.lineTo(x + w * 0.08, top + h * 0.62)
+          ctx.quadraticCurveTo(x + w * 0.2, top + h * 0.02, x + w * 0.5, top + h * 0.02)
+          ctx.quadraticCurveTo(x + w * 0.8, top + h * 0.02, x + w * 0.92, top + h * 0.62)
+          ctx.lineTo(x + w * 0.92, top + h)
+          ctx.closePath()
+          ctx.rect(x + w * 0.47, top - h * 0.08, w * 0.06, h * 0.12)
+        } else {
+          // Slender bell spire.
+          ctx.rect(x + w * 0.38, top + h * 0.34, w * 0.24, h * 0.42)
+          ctx.rect(x + w * 0.24, top + h * 0.72, w * 0.52, h * 0.28)
+          ctx.moveTo(x + w * 0.26, top + h * 0.36)
+          ctx.lineTo(x + w * 0.5, top)
+          ctx.lineTo(x + w * 0.74, top + h * 0.36)
+          ctx.closePath()
+        }
+        ctx.fill()
+      }
+    }
+    ctx.restore()
+  }
+
   private drawBackground(): void {
     const ctx = this.ctx
     const W = this.width
@@ -677,6 +789,15 @@ export class SeasonRenderer2D {
     g.addColorStop(1, 'rgba(14, 42, 62, 0.24)')
     ctx.fillStyle = g
     ctx.fillRect(0, 320, W, H - 320)
+
+    // Two cold, low-contrast skylines + a whisper of upper-tier light (all behind gameplay).
+    this.drawSkylineLayer(SKYLINE_FAR, 0.07, 0.1, 700, '66, 106, 120', 0.12, 0.9)
+    this.drawSkylineLayer(SKYLINE_NEAR, 0.15, 0.2, 772, '36, 78, 92', 0.17, 1.06)
+    const sun = ctx.createLinearGradient(0, 180, 0, 640)
+    sun.addColorStop(0, 'rgba(255, 244, 206, 0.06)')
+    sun.addColorStop(1, 'rgba(255, 244, 206, 0)')
+    ctx.fillStyle = sun
+    ctx.fillRect(0, 180, W, 460)
 
     ctx.save()
     for (const [depth, top, alpha, velocity] of [
@@ -786,6 +907,114 @@ export class SeasonRenderer2D {
       ctx.setLineDash([])
       if (abs(sim.player.x - (tw.x + tw.w * 0.35)) < 460) {
         this.drawDiegeticBadge(tw.x + tw.w * 0.35, tw.y + 26, '3', '秋 · 顺风气流', 'rgba(138, 86, 22, 0.82)')
+      }
+    }
+    ctx.restore()
+  }
+
+  /**
+   * Visual body height for a stone slab. The original formula hangs 288px+ of stone under every
+   * visualType-0 ledge, which buries lower tiers in stacked layouts. We crop the drawn slice
+   * instead of squashing the atlas: source height and destination height shrink by the same
+   * fraction, so the top artwork stays pixel-proportional.
+   */
+  private stoneBody(sim: SeasonSimulation, s: SeasonSlab): { full: number; shown: number; frac: number } {
+    const full = s.visualType ? s.w * 0.39 : max(288, s.w * 0.37)
+    let cap = full
+    for (const o of sim.slabs) {
+      if (o === s || o.kind !== 'stone') continue
+      const gap = o.y - s.y
+      if (gap < 62 || gap > full + 60) continue
+      const overlap = min(s.x + s.w, o.x + o.w) - max(s.x, o.x)
+      if (overlap < 24) continue
+      cap = min(cap, gap - 30)
+    }
+    // High-tier ledges always read as hanging galleries instead of walls, even without a slab below.
+    if (s.y <= 540) cap = min(cap, 176)
+    cap = max(64, cap)
+    const frac = clamp(cap / full, 0.2, 1)
+    return { full, shown: full * frac, frac }
+  }
+
+  /** Back-to-front by world y (lowest first) so upper tiers overlap lower ones correctly. Never mutates sim.slabs. */
+  private drawSlabs(sim: SeasonSimulation): void {
+    const order = sim.slabs.map((_, i) => i).sort((a, b) => {
+      const sa = sim.slabs[a]!
+      const sb = sim.slabs[b]!
+      return (sb.y + sb.sinkOffset) - (sa.y + sa.sinkOffset) || a - b
+    })
+    for (const i of order) this.drawSlab(sim, sim.slabs[i]!)
+  }
+
+  /**
+   * Quiet under-platform support cues, drawn before every slab/hazard so they can never cover a
+   * route: tapering hanging struts for stone ledges, a stem for lotus pads, short threads for
+   * fragile leaf ledges. Low alpha and no warm/hazard colours keep them purely decorative.
+   */
+  private drawSlabSupports(sim: SeasonSimulation): void {
+    const ctx = this.ctx
+    const viewTop = -this.lift
+    const viewBottom = this.height - this.lift
+    ctx.save()
+    for (const s of sim.slabs) {
+      if (!this.visible(s.x, s.w)) continue
+      if (s.y + s.sinkOffset > viewBottom + 20 || s.y + 40 < viewTop) continue
+      if (s.kind === 'stone') {
+        const body = this.stoneBody(sim, s)
+        const bottom = s.y + body.shown
+        const startY = bottom - 8
+        if (startY > viewBottom + 20) continue
+        const fade = ctx.createLinearGradient(0, startY, 0, startY + 150)
+        fade.addColorStop(0, 'rgba(16, 40, 54, 0.30)')
+        fade.addColorStop(1, 'rgba(16, 40, 54, 0)')
+        ctx.fillStyle = fade
+        for (const [f, scaleW] of [
+          [0.17, 1],
+          [0.83, 0.82],
+        ] as const) {
+          const cx = s.x + s.w * f
+          const hw = clamp(s.w * 0.024, 5, 15) * scaleW
+          ctx.beginPath()
+          ctx.moveTo(cx - hw, startY)
+          ctx.quadraticCurveTo(cx - hw * 0.55, startY + 62, cx - 2.2, startY + 150)
+          ctx.lineTo(cx + 2.2, startY + 150)
+          ctx.quadraticCurveTo(cx + hw * 0.55, startY + 62, cx + hw, startY)
+          ctx.closePath()
+          ctx.fill()
+        }
+        // Soft contact shade only (a hard rectangle read as a stray panel under trimmed ledges).
+        this.glow(s.x + s.w * 0.5, bottom + 4, clamp(s.w * 0.42, 36, 160), '#0b202c', 0.16)
+      } else if (s.kind === 'lotus') {
+        const baseY = s.y + s.sinkOffset + 9
+        const cx = s.x + s.w * 0.5
+        ctx.save()
+        ctx.strokeStyle = 'rgba(28, 78, 72, 0.30)'
+        ctx.lineWidth = 2.6
+        ctx.lineCap = 'round'
+        ctx.beginPath()
+        ctx.moveTo(cx, baseY)
+        ctx.quadraticCurveTo(cx + 12 + sin(this.clock * 1.2 + s.id) * 8, baseY + 38, cx + sin(this.clock * 1.05 + s.id) * 18, baseY + 74)
+        ctx.stroke()
+        ctx.strokeStyle = 'rgba(32, 92, 82, 0.22)'
+        ctx.lineWidth = 1.8
+        ctx.beginPath()
+        ctx.moveTo(cx + s.w * 0.24, baseY + 4)
+        ctx.quadraticCurveTo(cx + s.w * 0.18 + sin(this.clock * 1.4 + s.id) * 6, baseY + 34, cx + s.w * 0.1, baseY + 58)
+        ctx.stroke()
+        ctx.restore()
+      } else if (s.kind === 'crumbling' || s.kind === 'autumn-leaf') {
+        ctx.save()
+        ctx.strokeStyle = 'rgba(112, 78, 32, 0.30)'
+        ctx.lineWidth = 1.6
+        ctx.lineCap = 'round'
+        for (const f of [0.22, 0.52, 0.8]) {
+          const cx = s.x + s.w * f
+          ctx.beginPath()
+          ctx.moveTo(cx, s.y + 22)
+          ctx.quadraticCurveTo(cx + 4, s.y + 32, cx + sin(this.clock * 1.8 + s.id + f * 9) * 4, s.y + 48 + f * 13)
+          ctx.stroke()
+        }
+        ctx.restore()
       }
     }
     ctx.restore()
@@ -923,7 +1152,7 @@ export class SeasonRenderer2D {
         ctx.ellipse(s.x + s.w * 0.5, s.y + 6, s.w * 0.48, 11, 0, 0, TAU)
         ctx.stroke()
         ctx.setLineDash([])
-        if (s.id === 4 && abs(sim.player.x - (s.x + s.w * 0.5)) < 460) {
+        if (s.id === 18 && abs(sim.player.x - (s.x + s.w * 0.5)) < 460) {
           this.drawDiegeticBadge(s.x + s.w * 0.5, s.y - 32, '2', '夏 · 荷叶浮台', 'rgba(26, 118, 106, 0.88)')
         }
       }
@@ -966,7 +1195,7 @@ export class SeasonRenderer2D {
         ctx.roundRect(s.x + 2, s.y, s.w - 4, 24, 8)
         ctx.stroke()
         ctx.setLineDash([])
-        if (s.id === 9 && abs(sim.player.x - (s.x + s.w * 0.5)) < 480) {
+        if (s.id === 33 && abs(sim.player.x - (s.x + s.w * 0.5)) < 480) {
           this.drawDiegeticBadge(s.x + s.w * 0.5, s.y - 30, '3', '秋 · 落叶脆板', 'rgba(138, 82, 22, 0.88)')
         }
       }
@@ -1025,13 +1254,22 @@ export class SeasonRenderer2D {
       return
     }
 
-    // Standard permanent gouache stonework island
-    const h = s.visualType ? s.w * 0.39 : max(288, s.w * 0.37)
-    this.stonework(s.visualType, s.x - 3, s.y, s.w + 6, h)
+    // Standard permanent gouache stonework island — trimmed to visual body height (see stoneBody).
+    const body = this.stoneBody(sim, s)
+    this.stonework(s.visualType, s.x - 3, s.y, s.w + 6, body.full, body.frac)
     ctx.fillStyle = '#1529387a'
     ctx.fillRect(s.x + 2, s.y + 0.5, s.w - 4, 2.2)
-    ctx.fillStyle = '#fff5dad6'
+    // Tier light: higher galleries get a sunlit warm rim, lower tiers sink into cooler AO.
+    const tier = clamp((s.y - 280) / 440, 0, 1)
+    ctx.save()
+    const ao = ctx.createLinearGradient(0, s.y + 2, 0, s.y + 34)
+    ao.addColorStop(0, `rgba(10, 28, 42, ${(0.1 + 0.1 * tier).toFixed(3)})`)
+    ao.addColorStop(1, 'rgba(10, 28, 42, 0)')
+    ctx.fillStyle = ao
+    ctx.fillRect(s.x + 3, s.y + 3, s.w - 6, 30)
+    ctx.fillStyle = `rgba(255, 246, 220, ${(0.86 - 0.28 * tier).toFixed(3)})`
     ctx.fillRect(s.x + 2, s.y, s.w - 4, 1.8)
+    ctx.restore()
     if (this.weights.winter > 0.05) {
       ctx.save()
       ctx.globalAlpha = this.weights.winter * 0.9
@@ -1390,8 +1628,9 @@ export class SeasonRenderer2D {
     ctx.restore()
 
     if (abs(sim.player.x - g.x) < 460) {
+      const arrow = g.y < sim.player.y - 28 ? '↑ ' : g.y > sim.player.y + 28 ? '↓ ' : ''
       if (frozen) {
-        this.drawDiegeticBadge(g.x, g.y - 142, 'J', '斩碎冰影超弹+刷新冲刺', 'rgba(26, 108, 148, 0.92)', true)
+        this.drawDiegeticBadge(g.x, g.y - 142, 'J', `${arrow}斩碎冰影超弹+刷新冲刺`, 'rgba(26, 108, 148, 0.92)', true)
       } else {
         this.drawDiegeticBadge(g.x, g.y - 142, '4', '冬 · 寒霜冻结守卫', 'rgba(64, 52, 86, 0.88)')
       }
@@ -1536,19 +1775,99 @@ export class SeasonRenderer2D {
     ctx.restore()
   }
 
+  /** Quiet dashed trajectory from the player's chest to the currently highlighted bounce target. */
+  private drawAimArc(x1: number, y1: number, x2: number, y2: number, color: string): void {
+    const dx = x2 - x1
+    const dy = y2 - y1
+    if (dx * dx + dy * dy < 64 * 64) return
+    const ctx = this.ctx
+    const cx = (x1 + x2) * 0.5
+    const cy = min(y1, y2) - clamp(abs(dy) * 0.32, 16, 96)
+    ctx.save()
+    ctx.globalAlpha = 0.34
+    ctx.strokeStyle = color
+    ctx.lineWidth = 1.8
+    ctx.setLineDash([5, 9])
+    ctx.lineDashOffset = -this.clock * 34
+    ctx.beginPath()
+    ctx.moveTo(x1, y1)
+    ctx.quadraticCurveTo(cx, cy, x2, y2)
+    ctx.stroke()
+    ctx.setLineDash([])
+    const a = Math.atan2(y2 - cy, x2 - cx)
+    const tipX = x2 - Math.cos(a) * 12
+    const tipY = y2 - Math.sin(a) * 12
+    ctx.globalAlpha = 0.46
+    ctx.beginPath()
+    ctx.moveTo(tipX - Math.cos(a - 0.55) * 9, tipY - Math.sin(a - 0.55) * 9)
+    ctx.lineTo(tipX, tipY)
+    ctx.lineTo(tipX - Math.cos(a + 0.55) * 9, tipY - Math.sin(a + 0.55) * 9)
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  /**
+   * Bounce-target cues: same priority/labels as before, plus kind colour, a breathing outer ring,
+   * ↑/↓ direction prefix, badge flip near the bottom edge and a faint aim arc. Never changes which
+   * bells are active — inactive bells keep their own season-switch badges in drawBell().
+   */
+  private drawTargetCues(sim: SeasonSimulation, down: boolean): void {
+    const ctx = this.ctx
+    const p = sim.player
+    const targetB = findTargetBell(sim, 0, down)
+    if (targetB) {
+      const color =
+        targetB.kind === 'thermal' ? '#ffd166' : targetB.kind === 'vine' ? '#ffc0d8' : targetB.kind === 'winter' ? '#b6e6ff' : '#9cf8eb'
+      const vertical = targetB.y < p.y - 28 ? '↑ ' : targetB.y > p.y + 28 ? '↓ ' : ''
+      ctx.save()
+      ctx.globalAlpha = 0.72 + 0.24 * sin(this.clock * 12)
+      this.ellipse(targetB.x, targetB.y, 44, 44, color, 2.4)
+      ctx.globalAlpha = 0.4 + 0.22 * sin(this.clock * 8)
+      ctx.setLineDash([8, 9])
+      ctx.lineDashOffset = -this.clock * 26
+      this.ellipse(targetB.x, targetB.y, 55 + 2.5 * sin(this.clock * 6), 55 + 2.5 * sin(this.clock * 6), color, 1.5)
+      ctx.restore()
+      this.drawAimArc(p.x, p.y - 46, targetB.x, targetB.y, color)
+      const label = targetB.kind === 'thermal' ? '热铃高跃' : targetB.kind === 'vine' ? '藤铃攀跃' : '击铃借力'
+      const below = targetB.y + this.lift + 88 <= this.height - 52
+      this.drawDiegeticBadge(targetB.x, targetB.y + (below ? 62 : -70), 'J', vertical + label, 'rgba(18, 86, 98, 0.92)', true)
+      return
+    }
+    const targetBud = down ? findTargetBud(sim) : null
+    if (targetBud) {
+      ctx.save()
+      ctx.globalAlpha = 0.74 + 0.22 * sin(this.clock * 12)
+      this.ellipse(targetBud.x, targetBud.y - 16, 38, 38, '#ffd0e2', 2.2)
+      ctx.restore()
+      this.drawAimArc(p.x, p.y - 46, targetBud.x, targetBud.y - 16, '#ffd0e2')
+      this.drawDiegeticBadge(targetBud.x, targetBud.y - 68, '↓+J', '春绽强弹', 'rgba(176, 56, 102, 0.94)', true)
+      return
+    }
+    const targetG = findTargetGuard(sim)
+    if (targetG && targetG.frozen) {
+      ctx.save()
+      ctx.globalAlpha = 0.75 + 0.2 * sin(this.clock * 12)
+      this.ellipse(targetG.x, targetG.y - 56, 52, 62, '#c8f5ff', 2.4)
+      ctx.restore()
+      this.drawAimArc(p.x, p.y - 46, targetG.x, targetG.y - 56, '#c8f5ff')
+    }
+  }
+
   private drawForeground(): void {
     const ctx = this.ctx
     ctx.save()
     const d = this.cam * 1.14
     ctx.translate(-d, this.lift * 1.08)
+    // Keep the foreground rocks below the L≈720 walk band and let them fade on the low camera.
+    ctx.globalAlpha = 0.55 + 0.45 * clamp(this.lift / 160, 0, 1)
     for (const [x, y, w, flip] of [
-      [-320, 745, 860, 0],
-      [1120, 822, 850, 1],
-      [2540, 812, 920, 0],
-      [4120, 790, 880, 1],
-      [5840, 808, 920, 0],
-      [7820, 800, 900, 1],
-      [9820, 810, 920, 0],
+      [-320, 809, 860, 0],
+      [1120, 886, 850, 1],
+      [2540, 876, 920, 0],
+      [4120, 854, 880, 1],
+      [5840, 872, 920, 0],
+      [7820, 864, 900, 1],
+      [9820, 874, 920, 0],
     ] as const) {
       if (x + w < d || x > d + this.width) continue
       ctx.save()
@@ -1574,8 +1893,9 @@ export class SeasonRenderer2D {
       ctx.translate(this.shake * sin(this.clock * 255), this.shake * 0.8 * cos(this.clock * 234))
     }
 
+    this.drawSlabSupports(sim)
     for (const tw of sim.tailwinds) this.drawTailwind(sim, tw)
-    for (const s of sim.slabs) this.drawSlab(sim, s)
+    this.drawSlabs(sim)
     for (const bud of sim.buds) this.drawBlossomBud(sim, bud)
     for (const bar of sim.barriers) this.drawIceBarrier(sim, bar)
     for (const ic of sim.icicles) this.drawHangingIcicle(sim, ic)
@@ -1585,26 +1905,7 @@ export class SeasonRenderer2D {
     sim.guards.forEach((g) => this.drawGuard(sim, g))
 
     const p = sim.player
-    const targetB = findTargetBell(sim, 0, down)
-    if (targetB) {
-      ctx.save()
-      ctx.globalAlpha = 0.72 + 0.24 * sin(this.clock * 12)
-      this.ellipse(targetB.x, targetB.y, 44, 44, '#fff7cc', 2.4)
-      const label = targetB.kind === 'thermal' ? '热铃高跃' : targetB.kind === 'vine' ? '藤铃攀跃' : '击铃借力'
-      this.drawDiegeticBadge(targetB.x, targetB.y + 62, 'J', label, 'rgba(18, 86, 98, 0.92)', true)
-      ctx.restore()
-    } else if (down && findTargetBud(sim)) {
-      const bud = findTargetBud(sim)!
-      this.drawDiegeticBadge(bud.x, bud.y - 68, '↓+J', '春绽强弹', 'rgba(176, 56, 102, 0.94)', true)
-    } else {
-      const targetG = findTargetGuard(sim)
-      if (targetG && targetG.frozen) {
-        ctx.save()
-        ctx.globalAlpha = 0.75 + 0.2 * sin(this.clock * 12)
-        this.ellipse(targetG.x, targetG.y - 56, 52, 62, '#c8f5ff', 2.4)
-        ctx.restore()
-      }
-    }
+    this.drawTargetCues(sim, down)
 
     const floor = sim.slabs
       .filter((s) => isSlabSolid(s, sim.season) && groundedAt(p.x, s) && s.y + s.sinkOffset >= p.y - 2)

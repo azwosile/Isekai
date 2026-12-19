@@ -3,150 +3,142 @@ import assert from 'node:assert/strict'
 import {
   COURSE_STEP,
   COURSE_TERMINAL,
-  createSeasonSimulation,
-  stepSeasonSimulation,
-  switchSeason,
-  cycleSeason,
-  unlockAC,
+  COURSE_WORLD_END,
+  checkpointForSection,
   countCollectedLeaves,
+  createSeasonSimulation,
+  cycleSeason,
   findTargetBell,
   findTargetGuard,
   isSlabSolid,
+  respawnAtCheckpoint,
+  stepSeasonSimulation,
+  switchSeason,
+  unlockAC,
   type SeasonId,
   type SeasonInput,
   type SeasonSimulation,
 } from './season-course.ts'
 
 function runSteps(sim: SeasonSimulation, ticks: number, makeInput: (tick: number) => SeasonInput): void {
-  for (let i = 0; i < ticks; i++) {
-    stepSeasonSimulation(sim, makeInput(i), COURSE_STEP)
-  }
+  for (let i = 0; i < ticks; i++) stepSeasonSimulation(sim, makeInput(i), COURSE_STEP)
+}
+
+const NO_INPUT: SeasonInput = { axis: 0, down: false, holdJump: false }
+
+/** Put a synthetic player pose into a rule-test fixture. Route tests never use this. */
+function pose(sim: SeasonSimulation, x: number, y: number, on: SeasonSimulation['player']['on'] = null): void {
+  sim.player.x = x
+  sim.player.y = y
+  sim.player.on = on
+  sim.player.vx = 0
+  sim.player.vy = 0
+  sim.player.invuln = 0
 }
 
 test('STRICTLY NO DOUBLE-JUMP: mid-air second Jump MUST NOT jump; airDash refreshes only on ground/hit', () => {
   const sim = createSeasonSimulation({ acUnlocked: true, initialSeason: 'autumn' })
   assert.equal('airJump' in sim.player, false, 'airJump property must not exist on SeasonPlayer')
 
-  // First jump from solid ground works cleanly
   stepSeasonSimulation(sim, { axis: 0, down: false, holdJump: true, pressJump: true }, COURSE_STEP)
   assert.equal(sim.player.on, null)
   assert.ok(sim.player.vy < -900, 'Single ground jump must launch upward')
 
-  // Wait past short-hop apex until clearly falling in mid-air
   for (let i = 0; i < 45 && sim.player.vy <= 120; i++) {
     stepSeasonSimulation(sim, { axis: 0, down: false, holdJump: false }, COURSE_STEP)
   }
-  assert.equal(sim.player.on, null, 'Player must still be airborne')
-  assert.ok(sim.player.vy > 100, 'Player must be falling in mid-air')
+  assert.equal(sim.player.on, null, 'Player must still be airborne at the apex test point')
+  assert.ok(sim.player.vy > 100, 'Player must be falling before the mid-air jump attempt')
   const vyBefore = sim.player.vy
-
-  // Press Jump again in mid-air -> MUST NOT trigger double-jump!
   stepSeasonSimulation(sim, { axis: 0, down: false, holdJump: true, pressJump: true }, COURSE_STEP)
-  assert.ok(sim.player.vy >= vyBefore, `Mid-air second jump MUST NOT launch upward! before=${vyBefore}, after=${sim.player.vy}`)
+  assert.ok(sim.player.vy >= vyBefore, 'Mid-air second jump MUST NOT launch upward')
 
-  // Air-Dash works once high in mid-air, then cannot dash again until landing or hitting pogo target
-  sim.player.y = 220
-  sim.player.vy = 0
-  sim.player.on = null
+  // Place the fixture high enough that the falling dash test cannot land on the start ledge.
+  pose(sim, 160, -100)
   stepSeasonSimulation(sim, { axis: 1, down: false, holdJump: false, pressDash: true }, COURSE_STEP)
   assert.equal(sim.player.airDash, 0, 'Air-dash consumed in mid-air')
   runSteps(sim, 36, () => ({ axis: 0, down: false, holdJump: false }))
-  assert.equal(sim.player.on, null, 'Player must still be airborne during second dash attempt')
+  assert.equal(sim.player.on, null, 'Fixture must still be airborne for the second dash attempt')
   stepSeasonSimulation(sim, { axis: 1, down: false, holdJump: false, pressDash: true }, COURSE_STEP)
   assert.equal(sim.player.dash, 0, 'Cannot dash a second time before touching ground or hitting pogo target')
 })
 
-test('Dual-polarity hazards: Snow-Capped Thorns (Winter safe) vs Hanging Icicles (Summer melted)', () => {
-  const sim = createSeasonSimulation({ acUnlocked: true, initialSeason: 'autumn' })
+test('Dual-polarity hazards: winter thorns are safe ice, autumn thorns are lethal; icicles melt only in summer', () => {
+  const thornsSim = createSeasonSimulation({ acUnlocked: true, initialSeason: 'autumn' })
+  const thorns = thornsSim.slabs.find((s) => s.kind === 'thorns')!
+  pose(thornsSim, thorns.x + 40, thorns.y)
+  stepSeasonSimulation(thornsSim, NO_INPUT, COURSE_STEP)
+  assert.equal(thornsSim.thornResets, 1, 'Active thorns outside winter must trigger clean respawn')
 
-  // Move to Island 2 checkpoint right before Snow-Capped Thorns (Slab 7: x 4150..4640, y 480)
-  sim.section = 2
-  sim.checkpoint = { x: 3845, ground: sim.slabs[6]! }
-  sim.player.x = 4260
-  sim.player.y = 480
-  sim.player.on = null
-  // Autumn thorns -> lethal reset!
-  stepSeasonSimulation(sim, { axis: 0, down: false, holdJump: false }, COURSE_STEP)
-  assert.equal(sim.thornResets, 1, 'Active thorns in autumn must trigger clean respawn')
+  switchSeason(thornsSim, 'winter')
+  pose(thornsSim, thorns.x + 40, thorns.y, thorns)
+  runSteps(thornsSim, 45, () => ({ axis: 1, down: false, holdJump: false }))
+  assert.equal(thornsSim.thornResets, 1, 'Winter snow-capped thorns must be safe')
+  assert.equal(thornsSim.player.onIce, true, 'Winter thorns expose the ice surface')
+  stepSeasonSimulation(thornsSim, { axis: 1, down: false, holdJump: true, pressJump: true }, COURSE_STEP)
+  assert.equal(thornsSim.iceSlideJumps, 1, 'Jumping out of an ice slide must count as an ice-slide jump')
+  assert.ok(thornsSim.player.vx >= 590, `Ice-slide jump must add horizontal speed, got ${thornsSim.player.vx}`)
 
-  // Switch to Winter -> Snow-Capped Thorns become a safe icy runway + ice-slide jump boost!
-  switchSeason(sim, 'winter')
-  sim.player.x = 4200
-  sim.player.y = 480
-  sim.player.on = sim.slabs[7]!
-  runSteps(sim, 45, () => ({ axis: 1, down: false, holdJump: false }))
-  assert.equal(sim.thornResets, 1, 'Winter snow-capped thorns must be 100% safe')
-  assert.equal(sim.player.onIce, true, 'Winter snow-capped thorns act as smooth ice surface')
-  stepSeasonSimulation(sim, { axis: 1, down: false, holdJump: true, pressJump: true }, COURSE_STEP)
-  assert.equal(sim.iceSlideJumps, 1, 'Jumping out of ice slide must grant momentum boost')
-  assert.ok(sim.player.vx >= 590, `Ice-slide jump boost expected >= 590, got ${sim.player.vx}`)
+  const iceSim = createSeasonSimulation({ acUnlocked: true, initialSeason: 'autumn' })
+  const icicle = iceSim.icicles[0]!
+  pose(iceSim, icicle.x + icicle.w / 2, icicle.y + icicle.h - 20)
+  stepSeasonSimulation(iceSim, NO_INPUT, COURSE_STEP)
+  assert.equal(iceSim.icicleResets, 1, 'Hanging icicle outside summer must trigger clean respawn')
 
-  // Hanging Icicle #0 (x: 4735..4791, y: 215..420): lethal in Winter, harmless in Summer!
-  sim.player.x = 4760
-  sim.player.y = 360
-  sim.player.on = null
-  sim.player.invuln = 0
-  stepSeasonSimulation(sim, { axis: 1, down: false, holdJump: false }, COURSE_STEP)
-  assert.equal(sim.icicleResets, 1, 'Hanging icicle in winter must trigger clean respawn')
-
-  switchSeason(sim, 'summer')
-  sim.player.x = 4760
-  sim.player.y = 360
-  sim.player.on = null
-  sim.player.invuln = 0
-  runSteps(sim, 12, () => ({ axis: 1, down: false, holdJump: false }))
-  assert.equal(sim.icicleResets, 1, 'Melted hanging icicle in summer must be 100% harmless')
+  switchSeason(iceSim, 'summer')
+  pose(iceSim, icicle.x + icicle.w / 2, icicle.y + icicle.h - 20)
+  runSteps(iceSim, 12, () => NO_INPUT)
+  assert.equal(iceSim.icicleResets, 1, 'Summer must melt the hanging icicle completely')
 })
 
-test('New seasonal mechanics: Sinking Lotus (0.45s), Crumbling Leaf (0.55s), Vine Chime, Bud down-slash, Tailwind & Aerial Combo', () => {
-  const sim = createSeasonSimulation({ acUnlocked: true, initialSeason: 'summer' })
-
-  // 1. Sinking Lotus Pad #4 (0.45s buoyant footing in Summer, non-solid outside Summer)
-  const lotus = sim.slabs[4]!
+test('Seasonal mechanics: sinking lotus, crumbling leaf, vine chime, bud down-slash, and autumn tailwind', () => {
+  const lotusSim = createSeasonSimulation({ acUnlocked: true, initialSeason: 'summer' })
+  const lotus = lotusSim.slabs.find((s) => s.kind === 'lotus')!
   assert.equal(isSlabSolid(lotus, 'summer'), true)
   assert.equal(isSlabSolid(lotus, 'autumn'), false)
-  sim.player.x = lotus.x + 80
-  sim.player.y = lotus.y
-  sim.player.on = lotus
-  runSteps(sim, 62, () => ({ axis: 0, down: false, holdJump: false }))
-  assert.ok(lotus.brokenTimer > 0, 'Lotus pad must sink after 0.45s')
-  assert.equal(sim.lotusTouches, 1)
+  pose(lotusSim, lotus.x + lotus.w / 2, lotus.y, lotus)
+  runSteps(lotusSim, 62, () => NO_INPUT)
+  assert.ok(lotus.brokenTimer > 0, 'Lotus pad must sink after its 0.45s lifetime')
+  assert.equal(lotusSim.lotusTouches, 1)
 
-  // 2. Crumbling Leaf Ledge #9 (0.55s crumble in Autumn)
-  switchSeason(sim, 'autumn')
-  const crumb = sim.slabs[9]!
-  assert.equal(isSlabSolid(crumb, 'autumn'), true)
-  assert.equal(isSlabSolid(crumb, 'spring'), false)
-  sim.player.x = crumb.x + 80
-  sim.player.y = crumb.y
-  sim.player.on = crumb
-  runSteps(sim, 72, () => ({ axis: 0, down: false, holdJump: false }))
-  assert.ok(crumb.brokenTimer > 0, 'Crumbling leaf ledge must break after 0.55s')
-  assert.equal(sim.crumbleTouches, 1)
+  const crumbleSim = createSeasonSimulation({ acUnlocked: true, initialSeason: 'autumn' })
+  const crumble = crumbleSim.slabs.find((s) => s.kind === 'crumbling')!
+  assert.equal(isSlabSolid(crumble, 'autumn'), true)
+  assert.equal(isSlabSolid(crumble, 'spring'), false)
+  pose(crumbleSim, crumble.x + crumble.w / 2, crumble.y, crumble)
+  runSteps(crumbleSim, 72, () => NO_INPUT)
+  assert.ok(crumble.brokenTimer > 0, 'Crumbling leaf must break after its 0.55s lifetime')
+  assert.equal(crumbleSim.crumbleTouches, 1)
 
-  // 3. Spring Vine-Sprouted Chime #4 retracts outside Spring and unfurls in Spring
-  const vineBell = sim.bells[4]!
-  runSteps(sim, 40, () => ({ axis: 0, down: false, holdJump: false }))
-  assert.ok(vineBell.y < vineBell.baseY - 120, 'Vine chime must retract upward outside spring')
-  switchSeason(sim, 'spring')
-  assert.equal(vineBell.y, vineBell.baseY, 'Vine chime must unfurl into reach in spring')
+  const vineSim = createSeasonSimulation({ acUnlocked: true, initialSeason: 'autumn' })
+  const vine = vineSim.bells.find((b) => b.kind === 'vine')!
+  runSteps(vineSim, 40, () => NO_INPUT)
+  assert.ok(vine.y < vine.baseY - 120, 'Vine chime must retract outside spring')
+  switchSeason(vineSim, 'spring')
+  assert.equal(vine.y, vine.baseY, 'Vine chime must snap down to its base position in spring')
 
-  // 4. Blossom Bud down-slash super bounce (↓+J 春绽强弹) + Aerial Combo increment
-  sim.player.x = 1445
-  sim.player.y = 580
-  sim.player.on = null
-  sim.player.vy = 80
-  sim.player.slashCD = 0
-  sim.freeze = 0
-  stepSeasonSimulation(sim, { axis: 0, down: true, holdJump: false, pressAttack: true }, COURSE_STEP)
-  assert.equal(sim.budSlashBoosts, 1, 'Down-slashing bloomed Blossom Bud must trigger 春绽强弹')
-  assert.ok(sim.player.vy <= -1350, `Expected extra-high bud slash launch <= -1350, got ${sim.player.vy}`)
-  assert.ok(sim.aerialCombo >= 1, 'Aerial combo must increment on mid-air bud hit')
+  const budSim = createSeasonSimulation({ acUnlocked: true, initialSeason: 'spring' })
+  const bud = budSim.buds[0]!
+  const beforeBounces = budSim.budBounces
+  pose(budSim, bud.x, bud.y - 90)
+  budSim.player.vy = 80
+  stepSeasonSimulation(budSim, { axis: 0, down: true, holdJump: false, pressAttack: true }, COURSE_STEP)
+  assert.equal(budSim.budSlashBoosts, 1, 'Down-slashing a bloomed spring bud must trigger the strong bounce')
+  assert.ok(budSim.player.vy <= -1350, `Strong bud bounce should be at most -1350 vy, got ${budSim.player.vy}`)
+  assert.ok(budSim.budBounces >= beforeBounces + 1)
+  assert.ok(budSim.aerialCombo >= 1)
 
-  // Mid-air season switch increments aerialCombo too!
-  const comboBefore = sim.aerialCombo
-  switchSeason(sim, 'autumn')
-  assert.equal(sim.aerialCombo, comboBefore + 1, 'Mid-air season switch must increment aerialCombo')
+  const wind = createSeasonSimulation({ acUnlocked: true, initialSeason: 'autumn' }).tailwinds[0]!
+  const windSim = createSeasonSimulation({ acUnlocked: true, initialSeason: 'autumn' })
+  pose(windSim, wind.x + 30, wind.y + 80)
+  runSteps(windSim, 12, () => ({ axis: 0, down: false, holdJump: true }))
+  assert.equal(windSim.player.inTailwind, true, 'Autumn player inside the tunnel must be carried by the tailwind')
+  assert.ok(windSim.player.vx > 0, 'Tailwind should carry even with no horizontal input')
+
+  const summerWindSim = createSeasonSimulation({ acUnlocked: true, initialSeason: 'summer' })
+  pose(summerWindSim, wind.x + 30, wind.y + 80)
+  stepSeasonSimulation(summerWindSim, { axis: 0, down: false, holdJump: true }, COURSE_STEP)
+  assert.equal(summerWindSim.player.inTailwind, false, 'Tailwind is autumn-only')
 })
 
 test('Locked before AC snap, unlocks cleanly on AC snap', () => {
@@ -159,192 +151,474 @@ test('Locked before AC snap, unlocks cleanly on AC snap', () => {
   assert.equal(sim.season, 'spring')
 })
 
+test('Level data invariants: checkpoints, anchors, guards, leaves and high terminal', () => {
+  const sim = createSeasonSimulation({ acUnlocked: true })
+  assert.equal(sim.slabs.length, 56)
+  assert.equal(new Set(sim.slabs.map((s) => s.id)).size, sim.slabs.length)
+  assert.equal(sim.leaves.length, 6)
+  assert.deepEqual(sim.leaves.map((l) => l.id).sort((a, b) => a - b), [0, 1, 2, 3, 4, 5])
+  assert.equal(sim.guards.length, 3)
+  assert.equal(new Set(sim.guards.map((g) => g.id)).size, 3)
+
+  for (let section = 0; section <= 6; section++) {
+    const cp = checkpointForSection(sim.slabs, section)
+    assert.equal(cp.ground.kind, 'stone', `section ${section} checkpoint must be all-season safe`)
+    assert.equal(cp.ground.checkpointSection, section)
+    assert.ok(cp.x >= cp.ground.x && cp.x <= cp.ground.x + cp.ground.w, `section ${section} checkpoint.x must land on its slab`)
+  }
+
+  for (const guard of sim.guards) {
+    const slab = sim.slabs[guard.slabId]
+    assert.ok(slab, `${guard.id} references an existing slab`)
+    assert.equal(guard.y, slab.y)
+    assert.ok(guard.minX >= slab.x && guard.maxX <= slab.x + slab.w, `${guard.id} patrol stays on its slab`)
+    assert.ok(guard.homeX >= guard.minX && guard.homeX <= guard.maxX)
+    assert.equal(isSlabSolid(slab, 'winter'), true)
+  }
+
+  const anchorTiers = [...new Set(sim.slabs.flatMap((s) => (s.respawnTier === undefined ? [] : [s.respawnTier])))].sort((a, b) => a - b)
+  assert.deepEqual(anchorTiers, [1, 3, 5, 7, 9, 11], 'each chapter must expose one shared/paired mid-chapter safe landing')
+  for (const slab of sim.slabs) {
+    if (slab.respawnTier === undefined) continue
+    assert.equal(slab.kind, 'stone', 'respawn anchors must be safe in every season')
+    assert.equal(slab.checkpointSection, undefined, 'respawn anchors must not advance chapter section')
+  }
+
+  const terminalGround = sim.slabs.find(
+    (s) => s.kind === 'stone' && COURSE_TERMINAL.x >= s.x && COURSE_TERMINAL.x <= s.x + s.w && Math.abs(s.y - COURSE_TERMINAL.y) < 10,
+  )
+  assert.ok(terminalGround, 'terminal must stand on a stone platform at COURSE_TERMINAL')
+  assert.equal(terminalGround.checkpointSection, 6)
+  assert.equal(checkpointForSection(sim.slabs, 6).ground, terminalGround)
+  assert.ok(sim.slabs.every((s) => s.x + s.w <= COURSE_WORLD_END), 'all slabs must be inside the world end')
+  assert.ok(COURSE_WORLD_END >= 12240 * 1.3, 'new world must provide at least 1.3x the old horizontal room budget')
+  assert.ok(COURSE_TERMINAL.y <= 320, 'printer terminal should sit on the high final platform')
+})
+
+type RouteOutcome = {
+  sim: SeasonSimulation
+  ticks: number
+  error: string | null
+  ranks: number[]
+  visited: string[]
+}
+
+type RouteVariant = 'main' | 'ch2Low' | 'ch4Direct' | 'ch5Low' | 'ch6Inner'
+
+/**
+ * Full-collection main route: leafless the player takes the rewarding/loop branch of every fork,
+ * defeats all optional guards, and reaches the high printer. All movement goes through SeasonInput.
+ */
+function runMainRoute(style: 0 | 1, variant: RouteVariant = 'main'): RouteOutcome {
+  const sim = createSeasonSimulation({ style, acUnlocked: true, initialSeason: 'winter' })
+  let ch1Ice = false
+  let ch1Leaf = false
+  let ch3JumpedThorns = false
+  let ch3SwitchedSummer = false
+  let ch3VineHit = false
+  let ch3LandedHigh = false
+  let ch4Phase = 'initial'
+  let ch5Phase = 'entry'
+  let ch6Phase = 'entry'
+  let error: string | null = null
+  let ticks = 0
+  const seenRanks = new Set<number>([sim.checkpointRank])
+  const visited = new Set<string>()
+  const ch4Thresholds: Partial<Record<number, number>> = { 33: 8070, 34: 8390, 35: 8710, 36: 9030 }
+
+  for (let tick = 0; tick < 9000; tick++) {
+    const p = sim.player
+    const on = p.on
+    let axis: -1 | 0 | 1 = 1
+    let pressJump = false
+    let pressAttack = false
+    let setSeason: SeasonId | null = null
+    const holdJump = true
+    const section = sim.section
+    if (on?.label) visited.add(on.label)
+
+    if (section === 0) {
+      if (on && on.id === 5 && Math.abs(p.x - 1250) <= 16 && !ch1Ice) {
+        pressJump = true
+        ch1Ice = true
+      }
+      if (on && on.id === 6 && p.x > 1660 && sim.season !== 'spring') setSeason = 'spring'
+      if (on && on.id === 7 && p.x >= 2010 && !ch1Leaf) {
+        pressJump = true
+        ch1Leaf = true
+      }
+    } else if (section === 1) {
+      if (variant === 'ch2Low') {
+        if (sim.season !== 'summer') setSeason = 'summer'
+        // Precision has a longer, lower launch; jump earlier on the low bank.
+        if (on && on.id === 16 && p.x >= on.x + on.w - (style === 1 ? 95 : 35)) pressJump = true
+        if (on && on.kind === 'lotus' && p.x >= on.x + on.w - 25) pressJump = true
+        if (on && on.id === 22 && p.x >= on.x + on.w - 35) pressJump = true
+        if (findTargetBell(sim, 1, false) && p.slashCD <= 0) pressAttack = true
+      } else {
+        if (sim.season !== 'autumn') setSeason = 'autumn'
+        if (on && on.id === 8 && p.x >= 2520) pressJump = true
+        if (on && on.id === 11 && p.x >= on.x + on.w - 35) pressJump = true
+        if (on && on.id === 12 && p.x >= on.x + on.w - 55) pressJump = true
+        if (on && on.id === 13 && p.x >= 4075) pressJump = true
+        if (on && on.id === 14 && p.x >= on.x + on.w - 35) pressJump = true
+        if (findTargetBell(sim, 1, false) && p.slashCD <= 0) pressAttack = true
+      }
+    } else if (section === 2) {
+      if (p.x < 5450 && sim.season !== 'winter') setSeason = 'winter'
+      if (on && on.id === 24 && p.x >= on.x + on.w - 60 && !ch3JumpedThorns) {
+        pressJump = true
+        ch3JumpedThorns = true
+      }
+      if (ch3JumpedThorns && !on && p.x > sim.slabs[24]!.x + sim.slabs[24]!.w - 10 && !ch3SwitchedSummer) {
+        ch3SwitchedSummer = true
+        setSeason = 'summer'
+      }
+      if (on && on.id === 25) {
+        if (sim.season !== 'summer') setSeason = 'summer'
+        if (findTargetBell(sim, 1, false) && p.slashCD <= 0) pressAttack = true
+      }
+      if (on && on.id === 26) {
+        if (sim.season !== 'spring') setSeason = 'spring'
+        if (p.x >= sim.bells[4]!.x + 42) {
+          axis = -1
+          if (findTargetBell(sim, -1, false) && p.slashCD <= 0) {
+            pressAttack = true
+            ch3VineHit = true
+          }
+        }
+      }
+      if (ch3VineHit && !ch3LandedHigh) {
+        axis = -1
+        if (on && on.id === 27) ch3LandedHigh = true
+      }
+      if (ch3LandedHigh) {
+        axis = 1
+        if (on && [27, 28, 29, 30].includes(on.id) && p.x >= on.x + on.w - 35) pressJump = true
+      }
+    } else if (section === 3) {
+      if (variant === 'ch4Direct') {
+        if (sim.season !== 'autumn') setSeason = 'autumn'
+        if (ch4Phase === 'initial') {
+          if (on && on.id === 31 && p.x >= 7660) {
+            pressJump = true
+            ch4Phase = 'directAir'
+          }
+        } else {
+          if (ch4Phase === 'directAir' && !on && p.x > 7690) ch4Phase = 'descent'
+          const threshold = on ? ch4Thresholds[on.id] : undefined
+          if (threshold !== undefined && p.x >= threshold) pressJump = true
+        }
+      } else {
+        if (ch4Phase === 'initial' && sim.season !== 'autumn') setSeason = 'autumn'
+        if (ch4Phase === 'initial') {
+          if (on && on.id === 31 && p.x >= 7660) ch4Phase = 'falling'
+        } else if (ch4Phase === 'falling') {
+          if (on && on.id === 38) ch4Phase = 'floor'
+        } else if (ch4Phase === 'floor') {
+          if (p.x > 7475) axis = -1
+          else if (p.x < 7445) axis = 1
+          else axis = 0
+          if (on && on.id === 38 && Math.abs(p.x - 7460) <= 35 && sim.season === 'autumn' && p.slashCD <= 0) {
+            if (findTargetBell(sim, 0, false)) {
+              pressAttack = true
+              ch4Phase = 'bounce1'
+            }
+          }
+        } else if (ch4Phase === 'bounce1') {
+          axis = 0
+          if (on && on.id === 39) ch4Phase = 'perch'
+        } else if (ch4Phase === 'perch') {
+          axis = 0
+          if (sim.season !== 'winter') setSeason = 'winter'
+          else if (findTargetBell(sim, 0, false) && p.slashCD <= 0) {
+            pressAttack = true
+            ch4Phase = 'bounce2'
+          }
+        } else if (ch4Phase === 'bounce2') {
+          axis = 0
+          if (on && on.id === 31) ch4Phase = 'returned'
+        } else if (ch4Phase === 'returned') {
+          if (sim.season !== 'autumn') setSeason = 'autumn'
+          if (on && on.id === 31 && p.x >= 7660) pressJump = true
+          if (!on && p.x > 7690) ch4Phase = 'descent'
+        } else if (ch4Phase === 'descent') {
+          const threshold = on ? ch4Thresholds[on.id] : undefined
+          if (threshold !== undefined && p.x >= threshold) pressJump = true
+        }
+      }
+    } else if (section === 4) {
+      if (variant === 'ch5Low') {
+        if (sim.season !== 'summer') setSeason = 'summer'
+        if (on && on.id === 43 && findTargetBell(sim, 1, false) && p.slashCD <= 0) pressAttack = true
+        if (on && [42, 44, 45].includes(on.id) && p.x >= on.x + on.w - 35) pressJump = true
+      } else if (ch5Phase === 'entry') {
+        if (sim.season !== 'spring') setSeason = 'spring'
+        if (on && on.id === 40) ch5Phase = 'tower'
+      } else if (ch5Phase === 'tower') {
+        if (on && on.id === 40 && p.x >= on.x + on.w - 35) pressJump = true
+        if (on && on.id === 41) ch5Phase = 'bridge'
+      } else if (ch5Phase === 'bridge') {
+        if (on && on.id === 42) ch5Phase = 'central'
+      } else if (ch5Phase === 'central') {
+        if (sim.season !== 'winter') setSeason = 'winter'
+        else {
+          const g = findTargetGuard(sim)
+          if (g && g.id === 'guard-tower-a' && p.slashCD <= 0) {
+            axis = 0
+            pressAttack = true
+            ch5Phase = 'afterA'
+          }
+        }
+      } else if (ch5Phase === 'afterA') {
+        if (sim.season !== 'winter') setSeason = 'winter'
+        if (on && sim.guards[0]!.broken) ch5Phase = 'seekB'
+      } else if (ch5Phase === 'seekB') {
+        if (sim.season !== 'winter') setSeason = 'winter'
+        if (on && p.slashCD <= 0) {
+          const g = findTargetGuard(sim)
+          if (g && g.id === 'guard-tower-b') {
+            pressAttack = true
+            ch5Phase = 'afterB'
+          }
+        }
+      } else if (ch5Phase === 'afterB') {
+        if (on && sim.guards[1]!.broken) ch5Phase = 'post'
+      } else if (ch5Phase === 'post') {
+        if (on && [42, 44, 45].includes(on.id) && p.x >= on.x + on.w - 35) pressJump = true
+      }
+    } else if (section === 5) {
+      if (ch6Phase === 'entry') {
+        if (sim.season !== 'spring') setSeason = 'spring'
+        if (on && on.id === 50) ch6Phase = 'mid'
+      } else if (ch6Phase === 'mid') {
+        const bellSeason: SeasonId = variant === 'ch6Inner' ? 'autumn' : 'summer'
+        if (sim.season !== bellSeason) setSeason = bellSeason
+        if (findTargetBell(sim, 1, false) && p.slashCD <= 0) pressAttack = true
+        if (on && on.id === 51) ch6Phase = 'outer1'
+      } else if (ch6Phase === 'outer1') {
+        if (sim.season !== 'autumn') setSeason = 'autumn'
+        if (on && on.id === 51 && p.x >= 13665) pressJump = true
+        if (on && on.id === 52) ch6Phase = 'outer2'
+      } else if (ch6Phase === 'outer2') {
+        if (sim.season !== 'winter') setSeason = 'winter'
+        if (on && on.id === 52 && p.x >= on.x + on.w - 35) pressJump = true
+        if (on && on.id === 53) ch6Phase = 'ice'
+      } else if (ch6Phase === 'ice') {
+        if (variant === 'ch6Inner') {
+          if (on && on.id === 54) ch6Phase = 'terminal'
+          else if (on && on.id === 53 && p.x >= on.x + on.w - 35) pressJump = true
+        } else if (on && on.id === 54) ch6Phase = 'terminal'
+        else if (on && on.id === 53) {
+          if (!sim.leaves[5]!.taken) {
+            if (p.x < 15020) axis = 1
+            else if (p.x <= 15070) {
+              axis = 0
+              pressJump = true
+              ch6Phase = 'leafAir'
+            } else axis = -1
+          } else if (sim.guards[2]!.broken) {
+            if (p.x >= on.x + on.w - 35) pressJump = true
+          } else if (findTargetGuard(sim) && p.slashCD <= 0) {
+            pressAttack = true
+            ch6Phase = 'guardFallback'
+          }
+        }
+      } else if (ch6Phase === 'leafAir') {
+        axis = 0
+        if (on && on.id === 55) ch6Phase = 'onPerch'
+        else if (on && on.id === 53) ch6Phase = 'ice'
+      } else if (ch6Phase === 'onPerch') {
+        axis = 0
+        if (sim.guards[2]!.broken) ch6Phase = 'returnFromPerch'
+        else if (findTargetGuard(sim) && p.slashCD <= 0) {
+          axis = -1
+          pressAttack = true
+          ch6Phase = 'perchKnock'
+        }
+      } else if (ch6Phase === 'perchKnock') {
+        axis = -1
+        if (on && on.id === 53) ch6Phase = 'iceAfter'
+      } else if (ch6Phase === 'returnFromPerch') {
+        axis = 1
+        if (on && on.id === 53) ch6Phase = 'iceAfter'
+      } else if (ch6Phase === 'iceAfter') {
+        if (on && on.id === 54) ch6Phase = 'terminal'
+        else if (on && on.id === 53 && p.x >= on.x + on.w - 35) pressJump = true
+      }
+    }
+
+    const eventsBefore = sim.events.length
+    stepSeasonSimulation(sim, { axis, down: false, holdJump, pressJump, pressAttack, setSeason }, COURSE_STEP)
+    ticks = tick + 1
+    seenRanks.add(sim.checkpointRank)
+    const freshEvents = sim.events.slice(eventsBefore)
+    const respawn = freshEvents.find((e) => e.type === 'respawn')
+    if (respawn) {
+      error = `unexpected respawn at tick ${tick}: ${respawn.type} ${JSON.stringify(respawn)} state=${JSON.stringify({
+        x: Math.round(p.x), y: Math.round(p.y), on: on?.label, section: sim.section, season: sim.season, phase: [ch4Phase, ch5Phase, ch6Phase],
+      })}`
+      break
+    }
+    if (sim.nearTerminal && sim.player.on) break
+  }
+  if (!error && !(sim.nearTerminal && sim.player.on)) error = `route timed out at tick ${ticks}: ${JSON.stringify({ x: sim.player.x, y: sim.player.y, on: sim.player.on?.label, section: sim.section })}`
+  return { sim, ticks, error, ranks: [...seenRanks].sort((a, b) => a - b), visited: [...visited] }
+}
+
 for (const style of [0, 1] as const) {
   const label = style === 0 ? '疾行' : '精控'
+  const baselineTicks = style === 0 ? 2676 : 2788
 
-  test(`Full 6-section clearable course (${label}) — NO double-jump, 6/6 leaves, 0 resets`, () => {
-    const sim = createSeasonSimulation({ style, acUnlocked: true, initialSeason: 'winter' })
+  test(`Full 6-section expanded course (${label}) — 6/6 leaves, 3/3 guards, no resets, >=1.3x baseline`, () => {
+    const route = runMainRoute(style)
+    assert.equal(route.error, null, route.error ?? 'main route failed')
+    const { sim, ticks } = route
+    assert.equal(sim.section, 6)
+    assert.equal(sim.player.on?.id, 54, 'must finish standing on the high printer platform')
+    assert.equal(sim.nearTerminal, true)
+    assert.equal(countCollectedLeaves(sim), 6)
+    assert.deepEqual(sim.leaves.map((l) => l.taken), [true, true, true, true, true, true])
+    assert.equal(sim.shatteredGuards, 3)
+    assert.deepEqual(sim.guards.map((g) => g.broken), [true, true, true])
+    assert.equal(sim.fallResets, 0)
+    assert.equal(sim.waterResets, 0)
+    assert.equal(sim.guardResets, 0)
+    assert.equal(sim.thornResets, 0)
+    assert.equal(sim.icicleResets, 0)
+    assert.deepEqual(route.ranks, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 'main route must land every chapter entry and mid-chapter safe anchor')
 
-    // --- SECTION 01/06: Winter ice-slide boost -> Spring Blossom Bud + Updraft -> Island 1 ---
-    let s1 = false
-    for (let t = 0; t < 750; t++) {
-      const p = sim.player
-      let setSeason: SeasonId | null = null
-      let pressJump = false
-      // Ice-slide jump across gap between frozen stream (end 1005) & spring meadow (start 1135)
-      if (p.on && p.on.id === 1 && p.x >= 960) pressJump = true
-      if (p.x >= 1280 && sim.season !== 'spring') setSeason = 'spring'
-      stepSeasonSimulation(sim, { axis: 1, down: false, holdJump: true, pressJump, setSeason }, COURSE_STEP)
-      if (sim.section >= 1 && p.on && p.x >= 1660) {
-        s1 = true
-        break
-      }
-    }
-    assert.ok(s1, `[${label}] Sec 01 failed: x=${sim.player.x.toFixed(1)}, y=${sim.player.y.toFixed(1)}, sec=${sim.section}`)
-    assert.ok(sim.iceSlideJumps >= 1, `[${label}] Expected Winter ice-slide jump in Sec 01`)
-    assert.equal(sim.leaves[0]!.taken, true, `[${label}] Expected Leaf #1 collected`)
+    assert.ok(sim.budBounces >= 3, 'main route should use spring bud relays in 01, 05 and 06')
+    assert.ok(sim.iceSlideJumps >= 2, 'main route should use winter ice slides in 01 and 03')
+    assert.ok(sim.crumbleTouches >= 4, 'main route should traverse the 04 crumble descent')
+    assert.ok(ticks >= Math.ceil(baselineTicks * 1.3), `${label} main route ${ticks} ticks must be at least 1.3x original ${baselineTicks} ticks`)
 
-    // --- SECTION 02/06: Summer Sinking Lotus Pads -> Melt Ice + Thermal Bell -> Autumn Tailwind + 2 Shio Bells -> Island 2 ---
-    let s2 = false
-    for (let t = 0; t < 950; t++) {
-      const p = sim.player
-      let setSeason: SeasonId | null = null
-      let pressJump = false
-      let pressDash = false
-      let pressAttack = false
-      if (p.x < 2740 && sim.season !== 'summer') setSeason = 'summer'
-      else if (p.x >= 2740 && sim.season !== 'autumn') setSeason = 'autumn'
-
-      if (p.on && p.on.id === 3 && p.x >= 1865) pressJump = true
-      if (p.on && p.on.id === 4 && p.x >= 2110) pressJump = true
-      if (p.on && p.on.id === 5 && p.x >= 2365) pressJump = true
-      // Optional crisp dash right through melted ice barrier into Thermal Bell reach
-      if (!p.on && p.x >= 2410 && p.x <= 2500 && p.airDash > 0 && !p.bounce) pressDash = true
-      if (findTargetBell(sim, 1, false) && !p.slashCD) pressAttack = true
-
-      stepSeasonSimulation(
-        sim,
-        { axis: 1, down: false, holdJump: p.x > 2400, pressJump, pressDash, pressAttack, setSeason },
-        COURSE_STEP,
-      )
-      if (sim.section >= 2 && p.on && p.x >= 3820) {
-        s2 = true
-        break
-      }
-    }
-    assert.ok(s2, `[${label}] Sec 02 failed: x=${sim.player.x.toFixed(1)}, y=${sim.player.y.toFixed(1)}, sec=${sim.section}`)
-    assert.ok(sim.lotusTouches >= 2, `[${label}] Expected both Sinking Lotus Pads traversed`)
-    assert.equal(sim.leaves[1]!.taken, true, `[${label}] Expected Leaf #2 collected`)
-
-    // --- SECTION 03/06: Winter Snow-Capped Thorns -> Summer Melt Icicles + Thermal Bell -> Spring Vine Chime -> Island 3 ---
-    let s3 = false
-    for (let t = 0; t < 850; t++) {
-      const p = sim.player
-      let setSeason: SeasonId | null = null
-      let pressJump = false
-      let pressAttack = false
-      if (p.x < 4655 && sim.season !== 'winter') setSeason = 'winter'
-      else if (p.x >= 4655 && p.x < 5020 && sim.season !== 'summer') setSeason = 'summer'
-      else if (p.x >= 5020 && sim.season !== 'spring') setSeason = 'spring'
-
-      // Ice-slide jump off right edge of snow-capped thorns!
-      if (p.on && p.on.id === 7 && p.x >= 4595) pressJump = true
-      if (findTargetBell(sim, 1, false) && !p.slashCD) pressAttack = true
-
-      stepSeasonSimulation(
-        sim,
-        { axis: 1, down: false, holdJump: true, pressJump, pressAttack, setSeason },
-        COURSE_STEP,
-      )
-      if (sim.section >= 3 && p.on && p.x >= 5600) {
-        s3 = true
-        break
-      }
-    }
-    assert.ok(s3, `[${label}] Sec 03 failed: x=${sim.player.x.toFixed(1)}, y=${sim.player.y.toFixed(1)}, sec=${sim.section}, icicle=${sim.icicleResets}, thorn=${sim.thornResets}`)
-    assert.equal(sim.leaves[2]!.taken, true, `[${label}] Expected Leaf #3 collected`)
-
-    // --- SECTION 04/06: Autumn Crumbling Ledges -> 4-Bell Alternating Autumn/Winter Chain + Tailwind -> Island 4 ---
-    let s4 = false
-    for (let t = 0; t < 1050; t++) {
-      const p = sim.player
-      let setSeason: SeasonId | null = null
-      let pressJump = false
-      let pressAttack = false
-      if (p.x < 6690 && sim.season !== 'autumn') setSeason = 'autumn'
-      else if (p.x >= 6690 && p.x < 7015 && sim.season !== 'winter') setSeason = 'winter'
-      else if (p.x >= 7015 && p.x < 7350 && sim.season !== 'autumn') setSeason = 'autumn'
-      else if (p.x >= 7350 && sim.season !== 'winter') setSeason = 'winter'
-
-      if (p.on && p.on.id === 8 && p.x >= 5900) pressJump = true
-      if (p.on && p.on.id === 9 && p.x >= 6135) pressJump = true
-      if (p.on && p.on.id === 10 && p.x >= 6365) pressJump = true
-      if (findTargetBell(sim, 1, false) && !p.slashCD) pressAttack = true
-
-      stepSeasonSimulation(
-        sim,
-        { axis: 1, down: false, holdJump: false, pressJump, pressAttack, setSeason },
-        COURSE_STEP,
-      )
-      if (sim.section >= 4 && p.on && p.x >= 7870) {
-        s4 = true
-        break
-      }
-    }
-    assert.ok(s4, `[${label}] Sec 04 failed: x=${sim.player.x.toFixed(1)}, y=${sim.player.y.toFixed(1)}, sec=${sim.section}`)
-    assert.ok(sim.crumbleTouches >= 2, `[${label}] Expected both Crumbling Leaf Ledges traversed`)
-    assert.equal(sim.leaves[3]!.taken, true, `[${label}] Expected Leaf #4 collected`)
-
-    // --- SECTION 05/06: Winter Freeze Guard #1 + Shatter-Pogo + Air-Dash -> Summer Melt Icicle + Thermal -> Winter Freeze Guard #2 + Shatter-Pogo -> Island 5 ---
-    let s5 = false
-    for (let t = 0; t < 950; t++) {
-      const p = sim.player
-      let setSeason: SeasonId | null = null
-      let pressAttack = false
-      let pressDash = false
-      let down = false
-      if (p.x < 8445 && sim.season !== 'winter') setSeason = 'winter'
-      else if (p.x >= 8445 && p.x < 8830 && sim.season !== 'summer') setSeason = 'summer'
-      else if (p.x >= 8830 && sim.season !== 'winter') setSeason = 'winter'
-
-      const tb = findTargetBell(sim, 1, false)
-      const tg = findTargetGuard(sim)
-      if (tb && !p.slashCD) pressAttack = true
-      else if (tg && sim.season === 'winter' && !p.slashCD) {
-        pressAttack = true
-        down = !p.on
-      } else if (!p.on && p.x >= 8455 && p.x <= 8500 && p.airDash > 0 && sim.season === 'summer' && !sim.bells[9]!.lit) {
-        pressDash = true
-      }
-
-      stepSeasonSimulation(
-        sim,
-        { axis: 1, down, holdJump: true, pressDash, pressAttack, setSeason },
-        COURSE_STEP,
-      )
-      if (sim.section >= 5 && p.on && p.x >= 9430) {
-        s5 = true
-        break
-      }
-    }
-    assert.ok(s5, `[${label}] Sec 05 failed: x=${sim.player.x.toFixed(1)}, y=${sim.player.y.toFixed(1)}, sec=${sim.section}, shattered=${sim.shatteredGuards}`)
-    assert.equal(sim.shatteredGuards, 2, `[${label}] Expected Guards #1 and #2 shattered`)
-    assert.equal(sim.leaves[4]!.taken, true, `[${label}] Expected Leaf #5 collected`)
-
-    // --- SECTION 06/06: Zero-Ground Four-Season Concert Finale (Spring -> Summer -> Autumn -> Winter -> Guard #3 -> Frozen Pier -> Mini 3D Printer!) ---
-    let s6 = false
-    for (let t = 0; t < 1200; t++) {
-      const p = sim.player
-      let setSeason: SeasonId | null = null
-      let pressAttack = false
-      if (p.x < 9720 && sim.season !== 'spring') setSeason = 'spring'
-      else if (p.x >= 9720 && p.x < 10095 && sim.season !== 'summer') setSeason = 'summer'
-      else if (p.x >= 10095 && p.x < 10760 && sim.season !== 'autumn') setSeason = 'autumn'
-      else if (p.x >= 10760 && sim.season !== 'winter') setSeason = 'winter'
-
-      const tb = findTargetBell(sim, 1, false)
-      const tg = findTargetGuard(sim)
-      if ((tb || (tg && sim.season === 'winter')) && !p.slashCD) pressAttack = true
-
-      const axis: -1 | 0 | 1 = p.x < COURSE_TERMINAL.x - 10 ? 1 : 0
-      stepSeasonSimulation(
-        sim,
-        { axis, down: false, holdJump: true, pressAttack, setSeason },
-        COURSE_STEP,
-      )
-      if (sim.nearTerminal && p.on) {
-        s6 = true
-        break
-      }
-    }
-    assert.ok(s6, `[${label}] Sec 06 Finale failed: x=${sim.player.x.toFixed(1)}, y=${sim.player.y.toFixed(1)}, sec=${sim.section}, near=${sim.nearTerminal}`)
-    assert.equal(sim.shatteredGuards, 3, `[${label}] Expected all 3 Snapshot Guards shattered`)
-    assert.equal(countCollectedLeaves(sim), 6, `[${label}] Expected 6/6 seasonal leaves collected, got ${countCollectedLeaves(sim)}`)
-    assert.equal(sim.fallResets, 0, `[${label}] Expected 0 fall resets`)
-    assert.equal(sim.waterResets, 0, `[${label}] Expected 0 water resets`)
-    assert.equal(sim.guardResets, 0, `[${label}] Expected 0 guard resets`)
-    assert.equal(sim.thornResets, 0, `[${label}] Expected 0 thorn resets`)
-    assert.equal(sim.icicleResets, 0, `[${label}] Expected 0 icicle resets`)
-    assert.ok(sim.bestAerialCombo >= 6, `[${label}] Expected rich aerial combo >= 6, got ${sim.bestAerialCombo}`)
+    // Extra diagnostic in the assertion message only on failure; keeps normal test output quiet.
+    assert.ok(sim.clock >= 30, `new main route should be a longer real course, got ${sim.clock.toFixed(2)}s`)
   })
+}
+
+test('Mid-chapter safe landing becomes the respawn point without advancing the section', () => {
+  const sim = createSeasonSimulation({ acUnlocked: true })
+  const start = checkpointForSection(sim.slabs, 0)
+  const anchor = sim.slabs.find((slab) => slab.respawnTier === 1)!
+  assert.ok(anchor, 'chapter 1 must have a mid-chapter safe landing')
+  assert.equal(anchor.id, 7)
+
+  respawnAtCheckpoint(sim, 'manual')
+  assert.equal(sim.section, 0)
+  assert.equal(sim.checkpoint.ground.id, start.ground.id)
+  assert.equal(sim.player.x, start.x)
+
+  // Drop from above the anchor through real falling physics; landing must update the checkpoint.
+  pose(sim, anchor.x + anchor.w / 2, anchor.y - 40)
+  for (let i = 0; i < 120 && sim.player.on !== anchor; i++) stepSeasonSimulation(sim, NO_INPUT, COURSE_STEP)
+  assert.equal(sim.player.on, anchor)
+  assert.equal(sim.section, 0, 'mid-chapter anchors must not advance section')
+  assert.equal(sim.checkpointRank, 1)
+  assert.equal(sim.checkpoint.ground, anchor)
+  assert.equal(sim.checkpoint.x, anchor.x + anchor.w / 2)
+
+  respawnAtCheckpoint(sim, 'fall')
+  assert.equal(sim.player.x, anchor.x + anchor.w / 2)
+  assert.equal(sim.player.y, anchor.y)
+  assert.equal(sim.player.on, anchor)
+  assert.equal(sim.section, 0)
+  assert.equal(sim.checkpointRank, 1)
+
+  // A fresh run that has never reached an anchor must respawn at its chapter entry, not at a midpoint.
+  const fresh = createSeasonSimulation({ acUnlocked: true })
+  respawnAtCheckpoint(fresh, 'manual')
+  assert.equal(fresh.section, 0)
+  assert.equal(fresh.checkpoint.ground.id, start.ground.id)
+  assert.equal(fresh.player.x, start.x)
+  assert.equal(fresh.checkpointRank, 0)
+})
+
+test('A later same-tier safe landing advances the respawn point (chapter 4 well -> stub)', () => {
+  const sim = createSeasonSimulation({ acUnlocked: true })
+  const cp3 = checkpointForSection(sim.slabs, 3)
+  sim.section = 3
+  sim.checkpoint = cp3
+  sim.checkpointRank = 6
+
+  const well = sim.slabs.find((s) => s.id === 39)!
+  pose(sim, well.x + well.w / 2, well.y - 40)
+  for (let i = 0; i < 120 && sim.player.on !== well; i++) stepSeasonSimulation(sim, NO_INPUT, COURSE_STEP)
+  assert.equal(sim.player.on, well)
+  assert.equal(sim.checkpoint.ground, well)
+  assert.equal(sim.checkpointRank, 7)
+  assert.equal(sim.section, 3)
+
+  // The main route returns from the well and lands on the later stub without a new tier value.
+  const stub = sim.slabs.find((s) => s.id === 32)!
+  pose(sim, stub.x + stub.w / 2, stub.y - 40)
+  for (let i = 0; i < 120 && sim.player.on !== stub; i++) stepSeasonSimulation(sim, NO_INPUT, COURSE_STEP)
+  assert.equal(sim.player.on, stub)
+  assert.equal(sim.checkpoint.ground, stub, 'a later anchor of the same tier must replace the earlier one')
+  assert.equal(sim.checkpoint.x, stub.x + stub.w / 2)
+  assert.equal(sim.checkpointRank, 7)
+  assert.equal(sim.section, 3)
+
+  respawnAtCheckpoint(sim, 'fall')
+  assert.equal(sim.player.x, stub.x + stub.w / 2)
+  assert.equal(sim.player.y, stub.y)
+  assert.equal(sim.player.on, stub)
+  assert.equal(sim.section, 3)
+})
+
+const alternativeCases = [
+  {
+    variant: 'ch2Low',
+    leaves: [true, false, true, true, true, true],
+    guards: [true, true, true],
+    includes: ['02·荷池低岸', '02·荷池中层一'],
+    excludes: ['02·风廊一'],
+  },
+  {
+    variant: 'ch4Direct',
+    leaves: [true, true, true, true, true, true],
+    guards: [true, true, true],
+    includes: ['04·脆叶直降台', '04·脆叶一'],
+    excludes: ['04·钟井底', '04·井腰半阶'],
+  },
+  {
+    variant: 'ch5Low',
+    leaves: [true, true, true, true, false, true],
+    guards: [false, false, true],
+    includes: ['05·下塔底', '05·中央影台'],
+    excludes: ['05·上塔顶'],
+  },
+  {
+    variant: 'ch6Inner',
+    leaves: [true, true, true, true, true, false],
+    guards: [true, true, false],
+    includes: ['06·四时中层', '06·外环一'],
+    excludes: ['06·终台侧台'],
+  },
+] as const
+
+for (const style of [0, 1] as const) {
+  const label = style === 0 ? '疾行' : '精控'
+  for (const alt of alternativeCases) {
+    test(`Alternate route ${alt.variant} (${label}) reaches the high terminal without resets`, () => {
+      const route = runMainRoute(style, alt.variant)
+      assert.equal(route.error, null, route.error ?? `${alt.variant} failed`)
+      const { sim } = route
+      assert.equal(sim.section, 6)
+      assert.equal(sim.nearTerminal, true)
+      assert.equal(sim.player.on?.id, 54)
+      assert.deepEqual(sim.leaves.map((l) => l.taken), alt.leaves)
+      assert.deepEqual(sim.guards.map((g) => g.broken), alt.guards)
+      assert.equal(sim.fallResets, 0)
+      assert.equal(sim.waterResets, 0)
+      assert.equal(sim.guardResets, 0)
+      assert.equal(sim.thornResets, 0)
+      assert.equal(sim.icicleResets, 0)
+      assert.deepEqual(route.ranks, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 'both routes of a fork must hit their mid-chapter safe tiers')
+      for (const marker of alt.includes) assert.ok(route.visited.includes(marker), `${alt.variant} should visit ${marker}`)
+      for (const marker of alt.excludes) assert.ok(!route.visited.includes(marker), `${alt.variant} should skip ${marker}`)
+      if (alt.variant === 'ch2Low') assert.ok(sim.lotusTouches >= 1, 'ch2 low route must use sinking lotus pads')
+    })
+  }
 }

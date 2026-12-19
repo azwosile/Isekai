@@ -81,7 +81,7 @@ test('2D course progress and season persist across mini-printer 3D roundtrips an
       assert.equal(fx.shouldPlay, true)
       return true
     },
-    { position: [11920, 470], facing: 1, safeSpawnPoint: [11710, 470] },
+    { position: [15850, 300], facing: 1, safeSpawnPoint: [15760, 300] },
   )
   assert.equal(ok1, true)
   assert.equal(firstPrintPace, 'first')

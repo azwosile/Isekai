@@ -303,6 +303,7 @@ export function createSeasonStageController(
   function teleportToTerminal(): void {
     sim.section = 6
     sim.checkpoint = checkpointForSection(sim.slabs, 6)
+    sim.checkpointRank = 12
     sim.player.x = COURSE_TERMINAL.x - 24
     sim.player.y = COURSE_TERMINAL.y
     sim.player.vx = 0
@@ -525,6 +526,7 @@ export function createSeasonStageController(
       if (saved) {
         sim.section = snap.section
         sim.checkpoint = checkpointForSection(sim.slabs, snap.section)
+        sim.checkpointRank = snap.section * 2
         sim.player.x = saved.position[0]
         sim.player.y = saved.position[1]
         sim.player.face = saved.facing || 1
