@@ -1,0 +1,146 @@
+html.duel #hud, html.duel #btnShowHud, html.duel #promptPill { display:none !important }
+html.duel #world3d { touch-action:none }
+#frameHud {
+  position:fixed; inset:0; z-index:6; pointer-events:none; user-select:none;
+  --ice:#86ffe7; --accent:var(--ice);
+  color:#fffcf5; font:500 clamp(14px,1.35vw,20px)/1.4 "Microsoft YaHei","PingFang SC",sans-serif;
+  background:linear-gradient(180deg,#0a0b2191,transparent 18%,transparent 80%,#060d2480);
+}
+#frameHud[hidden] { display:none }
+#frameHud[data-phase=track]{ --accent:#f0d6a3 }
+#frameHud:is([data-phase=lock],[data-phase=caught],[data-phase=lost]){ --accent:#fff }
+#frameHud .exposure { position:absolute; top:clamp(13px,3.6vh,40px); left:4vw; min-width:clamp(154px,18vw,250px); text-shadow:0 2px 8px #111426 }
+#frameHud .slate { font-size:.68em; letter-spacing:.2em; color:var(--accent); font-weight:800 }
+#frameHud .slate:before { content:'';display:inline-block; width:.56em; height:.56em; margin:0 .62em .1em 0; background:currentColor; transform:rotate(45deg); box-shadow:0 0 10px }
+#frameHud strong { display:block; padding:.16em 0 .4em; font-size:1.35em; letter-spacing:.045em }
+#frameHud .meter { background:#18203691; height:3px; border-radius:4px; overflow:hidden }
+#frameHud .meter i { display:block; height:100%; background:var(--accent); transform-origin:left }
+#frameHud:is([data-phase=intro],[data-phase=develop],[data-phase=fall],[data-phase=end]) .meter {display:none}
+#frameHud .message {
+  position:absolute; bottom:5.5vh; left:50%; transform:translateX(-50%);
+  padding:.6em 1.35em; border:1px solid #e2f9ff3b; border-radius:99px;
+  white-space:nowrap; color:white; background:#101426df; font-size:.91em; letter-spacing:.04em;
+  box-shadow:0 3px 18px #0b0b222e; text-align:center;
+}
+#frameHud .message:empty {display:none}
+#frameHud[data-phase=lock] .message {background:#f8fcffed;color:#172039;border-color:white;font-weight:700;box-shadow:0 0 16px #d5faff65}
+#frameHud .focus {display:none; position:absolute; top:50%;left:50%; transform:translate(-50%,-50%); width:24vmin; height:20vmin;color:#fff8e9; filter:drop-shadow(0 2px 4px #08052478)}
+#frameHud[data-phase=focus] .focus {display:block}
+#frameHud.framed .focus {color:var(--ice)}
+#frameHud .focus i {position:absolute;width:20%;height:25%;border:3px solid}
+#frameHud .focus i:nth-child(1) {top:0;left:0;border-right:none;border-bottom:none}
+#frameHud .focus i:nth-child(2) {top:0;right:0;border-left:none;border-bottom:none}
+#frameHud .focus i:nth-child(3) {bottom:0;right:0;border-left:none;border-top:none}
+#frameHud .focus i:nth-child(4) {bottom:0;left:0;border-right:none;border-top:none}
+#frameHud .focus b {position:absolute;top:50%;left:50%;width:6px;height:6px;border:1px solid;border-radius:50%;transform:translate(-50%,-50%)}
+#frameHud[data-phase=focus] { background:radial-gradient(ellipse at center,transparent 39%,#09082286 98%); }
+#frameHud[data-phase=focus]::before {
+  content:''; position:absolute; left:50%; top:50%; width:94vmin; height:94vmin; transform:translate(-50%,-50%);
+  box-shadow:0 0 0 100vmax #06092078; border:1px solid #fcf9eb57
+}
+#frameHud .blink {position:absolute;inset:0;background:#fffaf4;opacity:0}
+#frameHud button {pointer-events:auto;cursor:pointer;touch-action:none;display:none;font:inherit;color:#fffbef;border:1px solid #f7f4e49e;border-radius:40px;background:#0c183dba}
+#frameHud .snap {position:absolute;right:5%;top:50%;transform:translateY(-50%);height:clamp(56px,8vh,92px);aspect-ratio:1;padding:5px;box-shadow:0 6px 18px #0a0c262e;border:2px solid white}
+#frameHud .snap:after {content:'';display:block;width:100%;height:100%;background:#fff9ee;border-radius:50%}
+#frameHud.framed .snap:after {background:var(--ice)}
+#frameHud[data-phase=focus] .snap,#frameHud[data-phase=end] .again {display:block}
+#frameHud .again {position:absolute;bottom:5.5vh;right:5%;padding:.56em 1.12em;font-size:.86em}
+#frameHud .controls {position:absolute;bottom:4%;left:3%;right:3%;display:flex;justify-content:space-between}
+#frameHud .controls button {width:62px;height:62px}
+#frameHud button:active {background:#489286}
+@media (pointer:coarse){
+  #frameHud:is([data-phase=track],[data-phase=lock]) .controls button {display:block}
+  #frameHud .message {white-space:normal;width:max-content;max-width:54vw;bottom:4.5vh}
+}
+@media (max-width:650px){
+  #frameHud .message {white-space:normal;max-width:62vw;width:max-content}
+  #frameHud[data-phase=end] .again {bottom:15vh}
+  #frameHud .snap {top:73%}
+  #frameHud .exposure{left:4vw}
+}
+
+/* A sharp live view with a separate SVG lens and timing sector. */
+#frameHud .dial, #frameHud .focusMarks { display:none }
+#frameHud[data-step=tune] .dial {
+  position:absolute; display:block; inset:50% auto auto 50%; transform:translate(-50%,-50%);
+  width:64vmin; height:64vmin; fill:none; overflow:visible; filter:drop-shadow(0 2px 3px #100d2470)
+}
+#frameHud[data-step=tune] .focus { opacity:.58; color:#fff1ce }
+#frameHud[data-step=tune] .focus i { border-width:2px }
+#frameHud[data-step=tune] .focus b { display:none }
+#frameHud .zone { filter:drop-shadow(0 0 2px #31cbbba8) }
+#frameHud.inZone .zone { stroke:#a2ffeb; stroke-width:11 }
+#frameHud[data-feedback=good] .zone { stroke:#fff }
+#frameHud[data-feedback=miss] .zone { stroke:#f9c481 }
+#frameHud[data-step=tune] .focusMarks,#frameHud[data-step=ready] .focusMarks {
+  display:flex; position:absolute; gap:1.25em; top:83%; left:50%; transform:translate(-50%,-50%);
+  align-items:center; padding:.50em 1.15em; border-radius:99px; background:#0a132dbd;
+  border:1px solid #ffffff33
+}
+#frameHud .focusMarks i {
+  width:.67em; height:.67em; border:1.5px solid #fff2ce; transform:rotate(45deg);
+  background:#151c38; transition:background-color .16s,box-shadow .16s
+}
+#frameHud .focusMarks i.done { background:var(--ice); box-shadow:0 0 9px #87ffeac9; border-color:#e1fffa }
+#frameHud[data-step=seek] .snap { display:none }
+#frameHud[data-step=tune] .snap:after { background:transparent; border:2px dashed #ffde9c; box-sizing:border-box }
+#frameHud[data-step=tune] .snap:before {
+  content:'调焦'; position:absolute; inset:0; display:grid; place-items:center; font-size:14px; font-weight:700
+}
+#frameHud[data-step=tune].inZone .snap { background:#104c53; border-color:var(--ice) }
+#frameHud[data-feedback=good] .message, #frameHud[data-step=ready] .message { color:var(--ice) }
+#frameHud[data-feedback=miss] .message { color:#ffdc9b }
+#frameHud[data-step=ready] .focus { color:var(--ice) }
+@media (max-height:500px) {
+  #frameHud[data-step] .message { bottom:2vh; padding:.35em .8em }
+  #frameHud[data-step] .focusMarks { top:82%; font-size:11px }
+}
+@media (orientation:portrait) {
+  #frameHud[data-step=tune] .focusMarks, #frameHud[data-step=ready] .focusMarks {top:calc(50% + 33vmin)}
+  #frameHud[data-step] .message { max-width:85vw }
+  #frameHud[data-step] .snap { top:78%; right:6vw }
+}
+
+/* The proof and its caption are a real crop of the first exposure. */
+#frameHud .proof {
+  position:absolute; right:4.7vw; top:max(11vh,66px);
+  width:clamp(95px,16.8vmin,200px); padding:.37em .37em .28em;
+  transform:rotate(5deg); background:#fff3da; color:#422e43;
+  box-shadow:0 5px 28px #110f298f,0 0 0 1px #fff9f1;
+  text-align:center; line-height:1.2; border-radius:2px;
+}
+#frameHud .proof[hidden] {display:none}
+#frameHud .proof canvas {display:block;width:100%;height:auto}
+#frameHud .proof span {display:block; font:700 clamp(10px,1.5vmin,17px)/1.36 "Songti SC",serif; letter-spacing:.1em; margin-top:.36em}
+#frameHud[data-phase=proof] .proof {animation:developProof 1.85s cubic-bezier(.2,.68,.26,1) both}
+@keyframes developProof {
+  0% { opacity:0;transform:translate(-17vw,19vh) rotate(-9deg) scale(.52) }
+  30%,60% { opacity:1;transform:translate(-13vw,16vh) rotate(-5deg) scale(1.58) }
+  100% { opacity:1;transform:rotate(5deg) }
+}
+#frameHud .faults {display:none;color:#fff0d5;font-size:.76em;letter-spacing:.08em;margin-top:.72em}
+#frameHud[data-phase=focus] .faults,#frameHud[data-phase=lost] .faults {display:block}
+#frameHud .faults.danger {color:#ffbdab;text-shadow:0 0 9px #dd2742}
+#frameHud:is([data-phase=proof],[data-phase=reload],[data-phase=lost],[data-step=ready],[data-step=seek]) .meter {display:none}
+#frameHud[data-phase=lost] {--accent:#ffc4b2; background:radial-gradient(ellipse at center,#14142621,#1b0d27c4)}
+#frameHud:is([data-phase=lost],[data-phase=caught]) .message {color:#ffe3d0;border-color:#df9d8577}
+#frameHud[data-step=tune] .needle { filter:drop-shadow(0 0 .8px #100f24) }
+#frameHud .meter {background:#080e2777}
+#frameHud .meter i {box-shadow:0 0 8px #80ded6a3}
+#frameHud .exposure {background:radial-gradient(ellipse at top left,#060b23ad,transparent 74%);margin:-3vw -4vw;padding:3vw 4vw;box-sizing:content-box}
+#frameHud .meter {width:clamp(146px,17vw,268px)}
+@media (max-height:520px) {
+  #frameHud .proof {top:16%;width:78px;font-size:12px}
+  #frameHud .exposure {font-size:12px}
+  #frameHud .snap {height:47px}
+  #frameHud .faults {font-size:.88em}
+}
+@media (max-width:650px) {
+  #frameHud .proof {width:74px;right:5vw;top:max(56px,9vh);font-size:12px}
+  #frameHud .proof span {font-size:9px;letter-spacing:0}
+  #frameHud .exposure {font-size:12px}
+  #frameHud[data-step] .message {font-size:12px}
+}
+@media (prefers-reduced-motion:reduce) {
+  #frameHud[data-phase=proof] .proof {animation:none}
+}
