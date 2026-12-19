@@ -1,3 +1,4 @@
+import type { SeasonRenderer2D } from '../../../experiments/season-ac-demo/renderer2d.ts'
 import type { Chapter1HandoffPayload } from '../../shared/chapter-handoff.ts'
 
 export interface PlayerPreferences {
@@ -10,6 +11,7 @@ export interface PlayerPreferences {
 // Web Audio and render loops separate and pass actual run data in memory.
 export interface ChapterLink {
   payload: Chapter1HandoffPayload
+  art: SeasonRenderer2D['art']
   preview: boolean
   qa: boolean
   preferences: () => PlayerPreferences
@@ -70,7 +72,7 @@ export function createNextChapter(
     activate()
   }
 
-  function prepare(payload: Chapter1HandoffPayload, preview: boolean) {
+  function prepare(payload: Chapter1HandoffPayload, preview: boolean, art: ChapterLink['art']) {
     clear()
     const next: ChapterFrame = document.createElement('iframe')
     next.id = 'chapterTwo'
@@ -84,7 +86,7 @@ export function createNextChapter(
       button.textContent = '重试进入第二关　↵'
     }
     next.chapterLink = {
-      payload, preview, preferences, failed,
+      payload, preview, art, preferences, failed,
       qa: new URLSearchParams(location.search).has('qa'),
       ready(start, release) {
         if (frame !== next) { release(); return }
@@ -99,10 +101,15 @@ export function createNextChapter(
         onExit(settings)
       },
     }
-    if (window.__windPage) next.srcdoc = window.__windPage
-    else next.src = './level2.html'
-    timer = window.setTimeout(() => failed(new Error('加载超时')), 60000)
-    document.body.append(next)
+    // Paint the final title frame (or the immediate loading feedback on early
+    // entry) before parsing the bundled page. Replay may cancel this request.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (frame !== next) return
+      if (window.__windPage) next.srcdoc = window.__windPage
+      else next.src = './level2.html'
+      timer = window.setTimeout(() => failed(new Error('加载超时')), 60000)
+      document.body.append(next)
+    }))
   }
   return { get active() { return active }, get prepared() { return !!frame }, prepare, enter, clear }
 }

@@ -378,6 +378,8 @@ export class SeasonRenderer2D {
   flashColor = '#fff9d7'
   clock = 0
 
+  private readonly paths = new Map<string, Path2D>()
+  private skyCache?: { ctx: CanvasRenderingContext2D; season: SeasonId; cam: number; width: number; scale: number }
   private skies!: Record<SeasonId, HTMLCanvasElement | HTMLImageElement>
   private stoneAtlases!: Record<SeasonId, HTMLCanvasElement>
   private miniSprite!: HTMLCanvasElement
@@ -429,6 +431,21 @@ export class SeasonRenderer2D {
     this.wash = makeWashStrip()
   }
 
+  // Share only baked images between the two same-origin chapter canvases.
+  // Camera, particles, paths, caches and simulation remain local to each view.
+  get art() {
+    const { skies, stoneAtlases, miniSprite, stoneImg, wash } = this
+    return { skies, stoneAtlases, miniSprite, stoneImg, wash } as const
+  }
+
+  useArt(art: SeasonRenderer2D['art']): void {
+    this.skies = art.skies
+    this.stoneAtlases = art.stoneAtlases
+    this.miniSprite = art.miniSprite
+    this.stoneImg = art.stoneImg
+    this.wash = art.wash
+  }
+
   resetEffects(): void {
     this.clock = this.flash = this.look = this.shake = this.lift = 0
     this.dust.length = this.flashes.length = this.ghosts.length = 0
@@ -439,14 +456,15 @@ export class SeasonRenderer2D {
     for (const s of SEASON_ORDER) this.weights[s] = s === season ? 1 : 0
   }
 
-  resize(rectW?: number, rectH?: number, maxDpr = 2): void {
-    const rect = this.canvas.getBoundingClientRect()
-    const rw = rectW ?? (rect.width || window.innerWidth)
-    const rh = rectH ?? (rect.height || window.innerHeight)
+  resize(rectW?: number, rectH?: number, maxDpr = 2, maxWidth = 2560): void {
+    const rw = rectW ?? (this.canvas.clientWidth || window.innerWidth)
+    const rh = rectH ?? (this.canvas.clientHeight || window.innerHeight)
     this.width = clamp((this.height * rw) / Math.max(1, rh), 1240, 2060)
-    this.scale = min(window.devicePixelRatio || 1, maxDpr, 2560 / Math.max(1, rw)) * (rh / this.height)
-    this.canvas.width = Math.max(1, Math.round(this.width * this.scale))
-    this.canvas.height = Math.max(1, Math.round(this.height * this.scale))
+    this.scale = min(window.devicePixelRatio || 1, maxDpr, maxWidth / Math.max(1, rw)) * (rh / this.height)
+    const width = Math.max(1, Math.round(this.width * this.scale))
+    const height = Math.max(1, Math.round(this.height * this.scale))
+    if (this.canvas.width !== width) this.canvas.width = width
+    if (this.canvas.height !== height) this.canvas.height = height
   }
 
   consumeEvents(sim: SeasonSimulation): SimEvent[] {
@@ -642,7 +660,12 @@ export class SeasonRenderer2D {
   }
 
   private shape(data: string, fill: string, line = '', width = 1): void {
-    const path = new Path2D(data)
+    let path = this.paths.get(data)
+    if (!path) {
+      path = new Path2D(data)
+      // Animated paths can contain a different coordinate every frame.
+      if (this.paths.size < 128) this.paths.set(data, path)
+    }
     if (fill) {
       this.ctx.fillStyle = fill
       this.ctx.fill(path)
@@ -744,6 +767,7 @@ export class SeasonRenderer2D {
    * reduced horizontal cam parallax so it sits behind every gameplay layer without touching the world transform.
    */
   private drawSkylineLayer(
+    ctx: CanvasRenderingContext2D,
     towers: readonly SkylineTower[],
     depth: number,
     baseY: number,
@@ -751,7 +775,6 @@ export class SeasonRenderer2D {
     alpha: number,
     scale: number,
   ): void {
-    const ctx = this.ctx
     const W = this.width
     const tile = SKYLINE_TILE * scale
     const scroll = (((this.cam * depth) % tile) + tile) % tile
@@ -885,8 +908,7 @@ export class SeasonRenderer2D {
     ctx.restore()
   }
 
-  private drawBackground(room: CourseRoom | null): void {
-    const ctx = this.ctx
+  private drawSky(ctx: CanvasRenderingContext2D, room: CourseRoom | null): void {
     const W = this.width
     const H = this.height
     const bw = max(W + 120, (H * 1672) / 941)
@@ -911,13 +933,41 @@ export class SeasonRenderer2D {
 
     // Two cold, low-contrast skylines + a whisper of upper-tier light (room mode only).
     if (room) {
-      this.drawSkylineLayer(SKYLINE_FAR, 0.07, 700, '66, 106, 120', 0.12, 0.9)
-      this.drawSkylineLayer(SKYLINE_NEAR, 0.15, 772, '36, 78, 92', 0.17, 1.06)
+      this.drawSkylineLayer(ctx, SKYLINE_FAR, 0.07, 700, '66, 106, 120', 0.12, 0.9)
+      this.drawSkylineLayer(ctx, SKYLINE_NEAR, 0.15, 772, '36, 78, 92', 0.17, 1.06)
       const sun = ctx.createLinearGradient(0, 180, 0, 640)
       sun.addColorStop(0, 'rgba(255, 244, 206, 0.06)')
       sun.addColorStop(1, 'rgba(255, 244, 206, 0)')
       ctx.fillStyle = sun
       ctx.fillRect(0, 180, W, 460)
+    }
+
+  }
+
+  private drawBackground(room: CourseRoom | null): void {
+    const ctx = this.ctx
+    const W = this.width
+    const season = this.targetSeason
+    // Only the sky, tint and skyline stand still in a locked room. Keep the
+    // drifting washes, particles and all season cross-fades fully animated.
+    if (room && this.weights[season] === 1) {
+      let cache = this.skyCache
+      if (!cache || cache.season !== season || cache.cam !== this.cam ||
+          cache.width !== W || cache.scale !== this.scale) {
+        const layer = cache?.ctx ?? document.createElement('canvas').getContext('2d', { alpha: false })!
+        if (layer.canvas.width !== this.canvas.width) layer.canvas.width = this.canvas.width
+        if (layer.canvas.height !== this.canvas.height) layer.canvas.height = this.canvas.height
+        layer.setTransform(this.scale, 0, 0, this.scale, 0, 0)
+        layer.imageSmoothingQuality = 'medium'
+        this.drawSky(layer, room)
+        cache = this.skyCache = { ctx: layer, season, cam: this.cam, width: W, scale: this.scale }
+      }
+      ctx.save()
+      ctx.resetTransform()
+      ctx.drawImage(cache.ctx.canvas, 0, 0)
+      ctx.restore()
+    } else {
+      this.drawSky(ctx, room)
     }
 
     ctx.save()

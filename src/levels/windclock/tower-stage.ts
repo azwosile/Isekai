@@ -30,7 +30,7 @@ export class TowerStage {
   previews = 0
   frames = 0
 
-  constructor(canvas: HTMLCanvasElement, progress: WindProgress, sound: SoundKit, url: string, prismUrl?: string) {
+  constructor(canvas: HTMLCanvasElement, progress: WindProgress, sound: SoundKit, art: string | SeasonRenderer2D['art'], prismUrl?: string) {
     this.renderer = new SeasonRenderer2D(canvas)
     this.progress = progress
     this.sound = sound
@@ -46,10 +46,10 @@ export class TowerStage {
       : Promise.resolve(null)
 
     this.ready = Promise.all([
-      fetch(url).then(async (res) => {
+      typeof art === 'string' ? fetch(art).then(async (res) => {
         if (!res.ok) throw new Error('四季图集载入失败')
         await this.renderer.init(await res.json() as Assets2D)
-      }),
+      }) : this.renderer.useArt(art),
       loadPrism,
     ]).then(([, img]) => {
       if (this.disposed) return

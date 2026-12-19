@@ -1,6 +1,7 @@
 import { lines, type Line } from './lines.ts'
 
-type Cue = { id: Line; valid: () => boolean }
+type Aside = Extract<Line, `ax${string}` | `bx${string}`>
+type Cue = { id: Line; valid: () => boolean; aside: boolean }
 
 // All waits use active game time. A reminder may become obsolete while another
 // line is playing. Recheck it before starting the clip, never interrupt a line
@@ -14,6 +15,7 @@ export class Narrator {
   private current: Line | null = null
   private clock = 0
   private next = 0
+  private speakingAside = false
   private fallback = 0
   private paused = false
   private generation = 0
@@ -37,7 +39,25 @@ export class Narrator {
 
   say(id: Line, valid = () => true) {
     if (this.current === id || this.done.has(id) || this.pending.some(c => c.id === id)) return
-    this.pending.push({ id, valid })
+    // A tutorial queued on the same frame takes precedence over banter.
+    const index = this.pending.findIndex(c => c.aside)
+    this.pending.splice(index < 0 ? this.pending.length : index, 0, { id, valid, aside: false })
+  }
+
+  aside(id: Aside, valid: () => boolean) {
+    // Keep valid reactions in the queue through the gap, even if another
+    // reaction is ahead of them. A cancelled cue can be requested again.
+    if (this.current === id || this.done.has(id) || this.pending.some(c => c.id === id)) return
+    this.pending.push({ id, valid, aside: true })
+  }
+
+  // A player-initiated scene change must never wait for optional dialogue.
+  cancelAside() {
+    if (this.pending.length) this.pending = this.pending.filter(c => !c.aside)
+    if (this.speakingAside) {
+      this.clearCurrent()
+      this.next = 0
+    }
   }
 
   private play() {
@@ -68,13 +88,14 @@ export class Narrator {
         if (this.fallback > 0) return
       } else if (!this.player.ended && !this.player.error) return
       this.done.set(this.current, this.clock)
-      this.next = this.clock + 1
+      this.next = this.clock + 2
       this.clearCurrent()
     }
     if (this.clock < this.next) return
     const cue = this.pending.shift()
     if (!cue) return
     this.current = cue.id
+    this.speakingAside = cue.aside
     this.label.dataset.line = cue.id
     this.label.textContent = lines[cue.id]
     const src = this.clips[`./voice/${cue.id}.mp3`]
@@ -90,6 +111,7 @@ export class Narrator {
     this.generation++
     this.player.pause()
     this.current = null
+    this.speakingAside = false
     this.fallback = 0
     this.label.textContent = ''
     delete this.label.dataset.line

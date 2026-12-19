@@ -11,8 +11,8 @@ import { deskGuide, type Guide } from './guide.ts'
 const opening: Guide = {
   key: 'intro',
   part: 1,
-  title: '找回房角大打印机缺失的蓝图',
-  tip: '大型打印机缺一块轮廓蓝图——它正高高挂在北墙软木板顶上。',
+  title: '取回墙上的轮廓蓝图',
+  tip: '先按 2 切换夏风，让桌上的相纸铺成桥。',
   pin: { x: ARCHIVE.shelf.x, y: 2.16, z: ARCHIVE.shelf.z },
   label: '轮廓蓝图',
 }

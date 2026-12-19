@@ -16,7 +16,7 @@ export async function createFirstPrint(bridge: CutsceneBridge) {
   const { stage, audio } = bridge
   const { studio, game, mini } = stage
   const { view, canvas } = game
-  const { ctx, scale } = view
+  const { ctx } = view
   const atlas = new Image()
   atlas.src = resolveOpeningAsset('world2d/mini-dark-sylvia.png')
   await atlas.decode()
@@ -28,8 +28,6 @@ export async function createFirstPrint(bridge: CutsceneBridge) {
   const fault = document.getElementById('fault')!
   const line = document.getElementById('quip')!
   const plate = document.createElement('canvas')
-  plate.width = canvas.width
-  plate.height = canvas.height
   const capture = plate.getContext('2d')!
   let last = -1
   function reset() {
@@ -40,6 +38,7 @@ export async function createFirstPrint(bridge: CutsceneBridge) {
   }
   reset()
   function rift(t: number) {
+    const { scale } = view
     drawRift(ctx,atlas,t,(COURSE_TERMINAL.x-view.cam)*scale, COURSE_TERMINAL.y*scale,scale)
   }
   function hold(t: number,dt: number) {
@@ -55,6 +54,8 @@ export async function createFirstPrint(bridge: CutsceneBridge) {
   function begin() {
     reset()
     hold(RIFT_TIME,0)
+    plate.width = canvas.width
+    plate.height = canvas.height
     capture.drawImage(canvas,0,0)
     bridge.preparePrintReturn()
     audio.note(340,.132,.052,0,310,'triangle')
@@ -72,7 +73,7 @@ export async function createFirstPrint(bridge: CutsceneBridge) {
     const scan=S(.64,1.42,t)
     const h=y-136+scan*146
     ctx.save()
-    ctx.setTransform(scale,0,0,scale,0,0)
+    ctx.setTransform(view.scale,0,0,view.scale,0,0)
     if(scan < 1){
       ctx.save()
       ctx.beginPath()
@@ -125,7 +126,8 @@ export async function createFirstPrint(bridge: CutsceneBridge) {
       audio.note(1568,.79,.029,.11)
     }
     if(last<WIND && t>=WIND) audio.wind()
-    if(t<=2.18 || last<=2.18) exposure(t)
+    const updatingPhoto = t<=2.18 || last<=2.18
+    if(updatingPhoto) exposure(t)
     const presence = S(.02,.14,t)*(1-S(1.28,1.65,t))
     fault.style.opacity = String(presence)
     fault.style.translate = (t<.22 ? 2*Math.sin(137*t) : 0)+'px '+((1-presence)*6)+'px'
@@ -135,7 +137,7 @@ export async function createFirstPrint(bridge: CutsceneBridge) {
     page.position.y=2.078+Math.sin(t*2.45)*.013
     page.rotation.y=0.09*Math.sin(t*1.93)
     breeze.update(t-WIND)
-    stage.print(Math.max(0,t-SCAN),true)
+    stage.print(Math.max(0,t-SCAN),true,updatingPhoto)
     last=t
   }
   return { begin, frame, hold, reset }

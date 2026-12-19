@@ -399,6 +399,10 @@ export class BellTower {
   get guardDown() { return this.guardSpirit.state === 'defeated' }
   get sketchBlocking() { return !this.progress.sketchErased }
   get sketch2Blocking() { return !this.progress.sketch2Erased }
+  get lowerArcsConnected() {
+    const left = this.bells[0]!.x, right = this.bells[1]!.x
+    return left - 412 <= IRON_ARC_REACH && Math.abs(right - left) <= IRON_ARC_REACH && 1398 - right <= IRON_ARC_REACH
+  }
   get ironLit() { return this.hits.has(10) && this.hits.has(11) }
   get upperIronLit() { return this.hits.has(16) && this.hits.has(17) }
   get nearGate() {

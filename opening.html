@@ -7,6 +7,7 @@
   </head>
   <body>
     <main id="app" data-phase="title">
+      <output id="renderStats" hidden aria-live="off"></output>
       <div id="narration" aria-live="polite"></div>
       <!-- Render Surfaces -->
       <canvas id="gl" aria-label="白潮公寓 3D 舞台"></canvas>
@@ -27,7 +28,7 @@
       <!-- Global Top-Right Compact Utility Controls -->
       <nav id="utilityBar" class="utility-bar" aria-label="全局控制">
         <button id="paletteBtn" class="util-btn" type="button" title="切换白潮光线 [C]" hidden>光线：月蓝</button>
-        <button id="qualityBtn" class="util-btn" type="button" title="切换渲染画质">画质：高</button>
+        <button id="qualityBtn" class="util-btn" type="button" title="L 切换画质 · P 查看帧率">画质：高</button>
         <button id="audioBtn" class="util-btn" type="button" title="声音开关 [M]">声音：开</button>
         <button id="helpBtn" class="util-btn" type="button" title="操作说明 [?]">操作</button>
       </nav>
@@ -45,7 +46,7 @@
             <button id="prologueBtn" type="button"><span>从序章开始</span><small>午夜公寓</small></button>
           </div>
           <div class="title-secondary-row">
-            <button id="titleQualityBtn" class="ghost-btn" type="button">画质：高</button>
+            <button id="titleQualityBtn" class="ghost-btn" title="L 切换画质 · P 查看帧率" type="button">画质：高</button>
             <button id="titleAudioBtn" class="ghost-btn" type="button">声音：开</button>
             <button id="titleHelpBtn" class="ghost-btn" type="button">操作提示</button>
           </div>
@@ -71,8 +72,8 @@
             <span id="zoneTag" class="zone-pill">卧室</span>
             <span id="distanceTag" class="dist-pill">8.6 m</span>
           </div>
-          <div id="objectiveTitle" class="objective-title">离开卧室，前往客厅相片桌西侧工作垫</div>
-          <div id="objectiveDetail" class="objective-detail">顺着地面微光穿过南侧门洞，前往客厅相片桌</div>
+          <div id="objectiveTitle" class="objective-title">先去客厅找拍立得</div>
+          <div id="objectiveDetail" class="objective-detail">用 WASD 沿地面光点走，穿过卧室门。</div>
         </div>
 
         <div id="flavourToast" class="flavour-toast" hidden></div>
@@ -122,6 +123,7 @@
               <span class="level-stat">金叶 <b id="levelLeaves">0 / 6</b></span>
               <span class="level-stat">风铃 <b id="levelChimes">0</b></span>
             </div>
+            <div id="levelObjective" class="level-objective" aria-live="polite"></div>
             <div class="level-progress-track">
               <div id="levelProgressBar" class="level-progress-fill" style="width: 0%"></div>
             </div>
@@ -195,6 +197,7 @@
               <ul>
                 <li><b>W A S D / 方向键</b>：自由行走（支持卧室与客厅全屋连通）</li>
                 <li><b>Shift</b>：奔跑；<b>F</b>：挥手；<b>C</b>：切换四套白潮光线</li>
+                <li><b>L</b> 切换画质，<b>P</b> 查看帧率和实际渲染分辨率</li>
                 <li><b>鼠标左键拖拽 / 滚轮 / Q</b>：旋转与缩放视角</li>
                 <li><b>E</b>：走近客厅西侧发光拍立得后举机自拍</li>
               </ul>

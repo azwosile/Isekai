@@ -1,26 +1,56 @@
 import type { Narrator } from '../../shared/audio/narrator.ts'
 import type { DeskWorld } from './desk.ts'
-import type { BellTower } from './tower.ts'
+import { SKETCH_WALL, type BellTower } from './tower.ts'
+import { ARCHIVE, TABLETOP_BOUNDS } from '../../world3d/tabletop-anchors.ts'
 
 export function windNarration(voice: Narrator, d: DeskWorld, paper: () => boolean) {
   const p = d.progress
   let deskTime = 0, seenTime = 0, failures = 0
-  let jumped = false, lastJumps = d.jumps, crossed = false, entered = false
-  let rubbed = false
+  let jumped = false, lastJumps = d.jumps, crossed = false
+  let erased = 0
+  let visitedBank = false, halfway = false, bridgeReady = false
+  let removals = 0, recoveries = d.recoveries, magnetMoved = -1, aligned = false
+  const intact = new Set<number>()
+  let waitingAtCamera = 0
+  let previousX: number | undefined
   const onDesk = () => !paper() && !p.projected
   const needMagnet = () => p.level === 0 && !p.aligned
   const climbing = () => onDesk() && p.terminalPrinted && p.watch && !p.collected && d.atCabinet
   const low = () => d.platform === 'pad' || d.platform === 'cabinet'
 
-  function desk(dt: number) {
+  function bridge(ready: boolean) {
+    if (visitedBank || p.mounted || voice.finished('bx08') || voice.finished('bx09')) return
+    if (d.atCabinet && d.onGround) visitedBank = true
+    if (d.inRecovery || d.recoveries !== recoveries || !ready) halfway = false
+    recoveries = d.recoveries
+    const home = () => onDesk() && !visitedBank && !p.mounted && !d.inRecovery &&
+      d.onGround && !d.atCabinet && d.pos.z >= TABLETOP_BOUNDS.minZ
+    if (ready && d.onGround && d.crossing && d.pos.z <= (TABLETOP_BOUNDS.minZ + ARCHIVE.cabinet.maxZ) / 2) {
+      halfway = true
+    }
+    if (home()) {
+      if (halfway) {
+        voice.aside('bx08', () => home() && bridgeReady && (voice.finished('b02') || voice.active === 'b02') && !voice.finished('bx09'))
+      } else if (bridgeReady && p.wind !== 'summer' && ++removals >= 2) {
+        voice.aside('bx09', () => home() && p.wind !== 'summer' && !voice.finished('bx08'))
+      }
+      halfway = false
+    }
+    bridgeReady = ready
+  }
+
+  function desk(dt: number, tower?: BellTower) {
+    previousX = undefined
     deskTime += dt
     seenTime = 0
     // Spring steps also have phase "bridge". Check all six final summer poses.
-    if (!crossed && d.field.papers.every(sheet => sheet === d.field.lift || sheet === d.field.wall ||
+    const ready = p.wind === 'summer' && d.field.papers.every(sheet => sheet === d.field.lift || sheet === d.field.wall ||
         (sheet.solid && Math.abs(sheet.now.z - sheet.config.summer.z) < 0.01 &&
-        Math.abs(sheet.now.x - sheet.config.summer.x) < 0.01))) {
+        Math.abs(sheet.now.x - sheet.config.summer.x) < 0.01))
+    bridge(ready)
+    if (ready && !p.mounted) {
       crossed = true
-      voice.say('b02', () => onDesk() && !p.mounted)
+      voice.say('b02', () => onDesk() && !p.mounted && bridgeReady)
     }
     if (deskTime >= 5 && !crossed && !p.mounted) {
       voice.say('b01', () => onDesk() && !crossed && !p.mounted && p.wind !== 'summer')
@@ -31,10 +61,9 @@ export function windNarration(voice: Narrator, d: DeskWorld, paper: () => boolea
     if (p.visitedTower && needMagnet() && d.atRail) {
       voice.say('b05', () => onDesk() && needMagnet() && d.atRail)
     }
-    if (!rubbed && p.eraseRatios.some(v => v > 0)) {
-      rubbed = true
-      voice.say('b07', onDesk)
-    }
+    const amount = p.eraseRatios[0] + p.eraseRatios[1]
+    if (amount > erased) voice.say('b07', onDesk)
+    erased = amount
     // Only count actual jumps that land back below the lifted path. Walking
     // off an edge, jumping across the bridge or reaching the lift doesn't count.
     if (!climbing() || d.onLift || d.platform === 'ruler' || d.platform === 'clip' || d.platform === 'shelf') {
@@ -49,14 +78,35 @@ export function windNarration(voice: Narrator, d: DeskWorld, paper: () => boolea
       if (failures >= 2) voice.say('b09', () => climbing() && failures >= 2 && !d.onLift)
     }
     lastJumps = d.jumps
+    if (p.visitedTower && p.triedUnalignedIron && p.level === 0) {
+      // Passing through B during a quick drag does not count. Wait for
+      // all three arcs to turn cyan in the animated desk preview.
+      if (p.aligned) {
+        magnetMoved = -1
+        aligned = !!tower?.lowerArcsConnected
+      } else if (aligned) {
+        aligned = false
+        magnetMoved = 0
+      } else if (magnetMoved >= 0) magnetMoved += dt
+      if (magnetMoved >= 2) {
+        magnetMoved = -1
+        voice.aside('bx10', () => onDesk() && needMagnet())
+      }
+    }
+    if (climbing() && d.onLift && d.field.lift.reversing) {
+      voice.aside('bx13', () => climbing() && d.onLift && (d.field.lift.reversing || d.field.lift.phase === 'hold'))
+    }
     if (p.collected) voice.say('b10', onDesk)
+    const atCamera = () => onDesk() && d.nearby() === 'project'
+    waitingAtCamera = voice.finished('b10') && atCamera() ? waitingAtCamera + dt : 0
+    if (waitingAtCamera >= 3) voice.aside('bx14', atCamera)
   }
 
   function tower(dt: number, t: BellTower, view: { cam: number; lift: number; width: number; height: number }) {
-    if (!entered) {
-      entered = true
-      voice.say('b04', paper)
-    }
+    waitingAtCamera = 0
+    magnetMoved = -1
+    aligned = false
+    voice.say('b04', paper)
     if (p.triedUnalignedIron && needMagnet()) voice.say('b04a', () => paper() && needMagnet())
     if (p.sawSketchWall && !p.sketchErased) {
       const blocked = () => paper() && !p.sketchErased
@@ -68,6 +118,25 @@ export function windNarration(voice: Narrator, d: DeskWorld, paper: () => boolea
       Math.abs(enemy.x - t.sim.player.x) < 480 && Math.abs(enemy.y - t.sim.player.y) < 280 &&
       enemy.x >= view.cam && enemy.x <= view.cam + view.width &&
       enemy.y + view.lift > 0 && enemy.y + view.lift < view.height
+    const fighting = () => nearby() || t.spirits.some(s =>
+      s.state !== 'defeated' && (s.state !== 'patrol' ||
+        (Math.abs(s.x - t.sim.player.x) < 480 && Math.abs(s.y - t.sim.player.y) < 280)))
+    const player = t.sim.player
+    const exitX = SKETCH_WALL.x + SKETCH_WALL.w
+    if (p.sketchErased && previousX !== undefined && previousX < exitX &&
+        player.x >= exitX && player.y > SKETCH_WALL.y && player.y <= SKETCH_WALL.y + SKETCH_WALL.h + 4) {
+      if (!fighting()) voice.aside('bx11', () => paper() && !fighting() && player.x >= exitX && t.sim.section === 1)
+    }
+    previousX = player.x
+    // A restoration missed in combat may be retried on the next actual
+    // repair. Never play a delayed reaction just because combat ended.
+    for (const bell of t.glass) {
+      if (bell.broken || !bell.restored) intact.delete(bell.id)
+      else if (p.watch && !intact.has(bell.id)) {
+        intact.add(bell.id)
+        if (!fighting()) voice.aside('bx12', () => paper() && !bell.broken && !fighting())
+      }
+    }
     seenTime = nearby() ? seenTime + dt : 0
     if (seenTime >= 2) voice.say('b08', nearby)
     // The glass shatters on the same terrace as the drifter. Don't give the

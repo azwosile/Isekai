@@ -527,6 +527,25 @@ body {
   color: #fff;
 }
 
+/* Avoid resampling the animated scene behind every small HUD panel. */
+#app:not([data-quality='2']) :is(.level-progress-card,.season-switcher,.level-guide,.util-btn,.phase-tag) {
+  backdrop-filter: none;
+  background: var(--glass-strong);
+}
+
+#renderStats {
+  position: absolute;
+  z-index: 26;
+  bottom: 12px;
+  right: 16px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  color: var(--cyan);
+  background: var(--glass-strong);
+  font: 12px/1.5 var(--font-mono);
+  pointer-events: none;
+}
+
 /* Level 1 2D HUD */
 .level-hud {
   position: absolute;
@@ -575,6 +594,14 @@ body {
 
 .level-stat b {
   color: #fff;
+}
+
+.level-objective {
+  margin: 0 0 7px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--gold);
+  text-wrap: pretty;
 }
 
 .level-progress-track {
@@ -825,6 +852,8 @@ body {
   padding:.5em 2.5em; color:#ffe1a6; line-height:1.34;
 }
 .wind-title #continueBtn:is(:hover,:focus-visible) {background:#ffe3ac;color:#172b45;text-shadow:none}
+.wind-title #continueBtn:disabled {cursor:progress;animation:wind-wait 1s ease-in-out infinite alternate}
+@keyframes wind-wait {to {opacity:.58}}
 .wind-title #againBtn {border:0}
 .wind-title .wind-copy {top:43%}
 @media(max-height:540px),(max-width:840px) {

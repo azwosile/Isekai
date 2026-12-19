@@ -19,6 +19,7 @@ import {
 import type { SoundKit } from '../shared/audio/sound-kit.ts'
 import { SEASON_META, type SeasonId } from '../world2d/season-course.ts'
 import { ARCHIVE, TABLETOP_ANCHORS, TABLETOP_BOUNDS } from './tabletop-anchors.ts'
+import { advanceStride, createDeskLegs } from '../levels/windclock/gait.ts'
 import type { DeskScene } from '../levels/windclock/desk-scene.ts'
 import {
   WallSelfieDirector,
@@ -52,6 +53,7 @@ import {
   createEp6RoamingActor,
   type Ep6RoamingActor,
 } from './ep6-actor.ts'
+import { roomPixelRatio } from '../shared/demo-resolution.ts'
 import {
   PRESERVE_AO_NORMAL_BLEND,
   QUALITY_LABELS,
@@ -630,8 +632,8 @@ export function mountWhiteTideStage(
   const gpuInfo: GpuHardwareInfo = detectHardwareGpu(renderer)
   const scene = new T.Scene()
   const cam = new T.PerspectiveCamera(42, 16 / 9, 0.02, 220)
-  const aoPass: GpuAoPass = createGpuAoPass(renderer, cam)
-  const adaptiveGov: AdaptiveScaleGovernor = createAdaptiveScaleGovernor(true)
+  const aoPass: GpuAoPass = createGpuAoPass(renderer, cam, undefined, !!chapter)
+  const adaptiveGov: AdaptiveScaleGovernor = createAdaptiveScaleGovernor(true, chapter ? 18 : undefined)
   const drawingBufSize = new T.Vector2(1, 1)
 
   let quality: GpuQualityTier = gpuInfo.recommendedQuality
@@ -669,6 +671,7 @@ export function mountWhiteTideStage(
   let activeAnimQ: AnimName = 'Idle'
   let previewAnimQ: AnimName | null = null
   const qMotionState = createQMotionMachineState()
+  let deskLegs: ReturnType<typeof createDeskLegs>
   let qStridePhase = 0
   let qGaitBlend = 0
   let qGaitBob = 0
@@ -891,7 +894,9 @@ export function mountWhiteTideStage(
     const scale = adaptiveGov.scale
     const pixelBudget = QUALITY_PIXEL_BUDGETS[quality] * scale * scale
     const maxDpr = QUALITY_MAX_DPR[quality] * scale
-    const dpr = max(0.55, min(window.devicePixelRatio || 1, maxDpr, Math.sqrt(pixelBudget / (w * h))))
+    const dpr = chapter
+      ? roomPixelRatio(w, h, window.devicePixelRatio || 1, quality, scale)
+      : max(0.55, min(window.devicePixelRatio || 1, maxDpr, Math.sqrt(pixelBudget / (w * h))))
     renderer.setPixelRatio(dpr)
     renderer.setSize(w, h, false)
     aoPass.configure(quality)
@@ -909,6 +914,7 @@ export function mountWhiteTideStage(
   }
 
   function restorePrePostBlendQ(): void {
+    deskLegs?.restore()
     for (let i = 0; i < sBones.length; i++) {
       if (sDirty[i]) {
         sBones[i]!.quaternion.copy(sMixerQuat[i]!)
@@ -928,7 +934,8 @@ export function mountWhiteTideStage(
     if (activeActionQ === next && !immediate) return
     next.reset().setEffectiveTimeScale(forceLoop ? 1 : spec.timeScale).setEffectiveWeight(1).play()
     if (activeActionQ && activeActionQ !== next && !immediate) {
-      activeActionQ.crossFadeTo(next, spec.fadeSeconds, false)
+      const stepping = chapter && (name === 'Walk' || name === 'Run')
+      activeActionQ.crossFadeTo(next, stepping ? 0.075 : spec.fadeSeconds, false)
     } else if (activeActionQ && activeActionQ !== next) {
       activeActionQ.stop()
     }
@@ -1875,6 +1882,7 @@ export function mountWhiteTideStage(
     if (carriedRemoteCharm) carriedRemoteCharm.visible = false
     previewAnimQ = null
     resetQMotionMachineState(qMotionState)
+    qStridePhase = qGaitBlend = qGaitPitch = qGaitRoll = qGaitBob = 0
     restorePrePostBlendQ()
     setAnimQ('Idle', true)
     setSylviaQMaterialMode('absorb')
@@ -2134,6 +2142,7 @@ export function mountWhiteTideStage(
       if (chapter.erasing) {
         chapter.stepEraserKeys(right, -forward, dt)
         chapter.desk.update(dt, 0, 0, false, false)
+        qGaitBlend = qGaitPitch = qGaitRoll = qGaitBob = 0
         setAnimQ('Idle')
         return
       }
@@ -2146,15 +2155,30 @@ export function mountWhiteTideStage(
       onGround = d.onGround
       if (len > 0) {
         yawDelta = wrapAngle(atan2(mx, mz) - yaw)
-        yaw = wrapAngle(yaw + yawDelta * (1 - Math.exp(-dt * 16)))
+        yaw = wrapAngle(yaw + yawDelta * (1 - Math.exp(-dt * 24)))
       }
       interactTimer = max(0, interactTimer - dt)
-      const chSpeed = hypot(vel.x, vel.z)
-      setAnimQ(stepQSylviaMotionState(qMotionState, {
-        dt, hasMoveInput: len > 0, shiftHeld, horizSpeed: chSpeed, yawDelta,
-        airborneJump: !onGround, interactActive: interactTimer > 0 && len === 0,
-      }))
-      updateQLocomotionPolish(dt, chSpeed, shiftHeld, len > 0, onGround)
+      // Turn the root while stepping. A stationary turn clip slides because
+      // the desk physics starts moving immediately, even during a pivot.
+      const anim = stepQSylviaMotionState(qMotionState, {
+        dt, hasMoveInput: len > 0 && d.groundSpeed > 0.025, shiftHeld,
+        horizSpeed: d.groundSpeed, yawDelta: 0, airborneJump: !onGround,
+        interactActive: interactTimer > 0 && len === 0,
+      })
+      const run = anim === 'Run'
+      setAnimQ(anim === 'Start' ? 'Walk' : anim)
+      const stepping = onGround && (activeAnimQ === 'Walk' || run)
+      if (stepping && activeActionQ) {
+        qStridePhase = advanceStride(qStridePhase, d.groundDistance, run)
+        activeActionQ.setEffectiveTimeScale(0)
+        activeActionQ.time = ((qStridePhase + 0.5) % 1) * activeActionQ.getClip().duration
+      }
+      const weight = stepping ? min(1, d.groundSpeed / 0.34) : 0
+      qGaitBlend = onGround ? lerp(qGaitBlend, weight, 1 - Math.exp(-dt * 25)) : 0
+      const beat = cos(2 * PI * qStridePhase)
+      qGaitBob = ((run ? 0.001 : -0.0005) - (run ? 0.003 : 0.002) * cos(4 * PI * qStridePhase)) * qGaitBlend
+      qGaitPitch = (run ? 0.097 : 0.042) * qGaitBlend
+      qGaitRoll = -beat * (run ? 0.044 : 0.032) * qGaitBlend
       return
     }
 
@@ -2894,7 +2918,7 @@ export function mountWhiteTideStage(
       triangles: renderer.info.render.triangles,
       dpr: Number(renderer.getPixelRatio().toFixed(2)),
       resolutionScale: adaptiveGov.scale,
-      adaptiveScaleEnabled: adaptiveGov.enabled,
+      adaptiveScaleEnabled: adaptiveGov.enabled && (!chapter || quality !== 2),
       physicalSize: [drawingBufSize.x, drawingBufSize.y],
       shadowPasses: light?.shadowPasses ?? 0,
       actorShadowPasses: light?.actorShadowPasses ?? 0,
@@ -3314,6 +3338,7 @@ export function mountWhiteTideStage(
     sylviaQ = model
     rebuildShadowSkipList()
 
+    if (chapter) deskLegs = createDeskLegs(model)
     mixerQ = new T.AnimationMixer(model)
     const clipByName = new Map(gltf.animations.map((c) => [c.name, c]))
     qClipCount = gltf.animations.length
@@ -3357,10 +3382,13 @@ export function mountWhiteTideStage(
     snapQCameraImmediate()
 
     const compileScene = async (): Promise<void> => {
-      if (typeof renderer.compileAsync === 'function') {
+      // Three keys shaders by output color space. Warm the actual draw target.
+      const previous = renderer.getRenderTarget()
+      renderer.setRenderTarget(aoPass.rt)
+      try {
         await renderer.compileAsync(scene, cam).catch(() => renderer.compile(scene, cam))
-      } else {
-        renderer.compile(scene, cam)
+      } finally {
+        renderer.setRenderTarget(previous)
       }
     }
     // Pre-compile printable, absorbable (chapter) and idle Q-Sylvia materials at boot to prevent first-use hitch
@@ -3415,6 +3443,7 @@ export function mountWhiteTideStage(
     interactTimer = 0
     previewAnimQ = null
     resetQMotionMachineState(qMotionState)
+    qStridePhase = qGaitBlend = qGaitPitch = qGaitRoll = qGaitBob = 0
     restorePrePostBlendQ()
     for (let i = 0; i < angX.length; i++) {
       angX[i] = 0
@@ -3833,6 +3862,9 @@ export function mountWhiteTideStage(
         restorePrePostBlendQ()
         wallSelfie?.restorePreBlend()
         if (mixerQ) mixerQ.update(step)
+        if (!inCutscene && deskLegs && qGaitBlend > 0.005 && !previewAnimQ) {
+          deskLegs.pose(qStridePhase, activeAnimQ === 'Run', qGaitBlend, qGaitPitch, qGaitBob)
+        }
         if (chapter && bossAmbush && bossAmbushActive) {
           bossAmbush.step(
             step,
@@ -3894,7 +3926,7 @@ export function mountWhiteTideStage(
 
       // Smooth adaptive resolution scaling governor (only during steady-state gameplay)
       if (!printFxActive && !snapActive && !selfieActive && diveState === '3d') {
-        if (adaptiveGov.sample(dt, quality)) {
+        if ((!chapter || quality !== 2) && adaptiveGov.sample(dt, quality)) {
           applyRendererSizing()
         }
       }

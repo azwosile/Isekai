@@ -1,7 +1,10 @@
 import './opening.css'
+import { createAdaptiveScaleGovernor } from '../../world3d/gpu-ao.ts'
+import { filmWidths, paperViewport, roomPixelRatio } from '../../shared/demo-resolution.ts'
 import '../../shared/audio/narrator.css'
 import { Narrator } from '../../shared/audio/narrator.ts'
 import { openingNarration } from './narration.ts'
+import { courseObjective } from './course-guide.ts'
 import { createNextChapter } from './next-chapter.ts'
 import * as T from 'three'
 import { common as roomSunCommon } from '../../../experiments/modern-room/roomSun.ts'
@@ -56,7 +59,7 @@ import { createGuideVfx } from './guide-vfx.ts'
 import { createCutsceneBridge } from './cutscene-bridge.ts'
 
 const PALETTE_NAMES = ['青瓷', '琥珀', '月蓝', '蔷薇'] as const
-const QUALITY_NAMES = ['简', '中', '高'] as const
+const QUALITY_NAMES = ['流畅', '平衡', '极清'] as const
 const SEASON_COLORS = ['#ffc4cc', '#80dfed', '#ffc460', '#bcdeff'] as const
 
 function byId<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -141,6 +144,7 @@ async function main(): Promise<void> {
   const levelHud = byId('levelHud')
   const levelSection = byId('levelSection')
   const levelSeasonTitle = byId('levelSeasonTitle')
+  const levelObjective = byId('levelObjective')
   const levelLeaves = byId('levelLeaves')
   const levelChimes = byId('levelChimes')
   const levelProgressBar = byId('levelProgressBar')
@@ -257,6 +261,7 @@ async function main(): Promise<void> {
     story = openingNarration(voice, () => state.phase)
   }
   let paletteIndex = 2 // Default: 月蓝 midnight rain palette
+  const roomScale = createAdaptiveScaleGovernor(true, 18)
   let quality: 0 | 1 | 2 = stage.gpu.recommendedQuality
   let muted = false
   let autoDemo = false
@@ -273,8 +278,13 @@ async function main(): Promise<void> {
     target: readonly [number, number, number]
     fov: number
   } | null = null
+  const renderStats = byId('renderStats')
+  let statsStart = 0, statsFrames = 0
   let lastRaf = 0
-  let lastStepAt = 0
+  // Match the longest entrance animation (.dial). The two WebGL contexts
+  // share a JS thread, so let the last frame settle before building the desk.
+  const windTitleDuration = 3
+  let titleFrameDirty = false
 
   const heldKeys = new Set<string>()
   const queuedKeys = new Set<string>()
@@ -302,6 +312,8 @@ async function main(): Promise<void> {
 
   function applyQuality(next: 0 | 1 | 2): void {
     quality = next
+    app.dataset.quality = String(quality)
+    roomScale.reset()
     studio.setQuality(next)
     ep6Actor.setQuality(next)
     const label = `画质：${QUALITY_NAMES[next]}`
@@ -323,6 +335,12 @@ async function main(): Promise<void> {
   }
 
   function resizeSurfaces(): void {
+    const density = window.devicePixelRatio || 1
+    if (state.phase === 'level1') {
+      const { width, height, dpr } = paperViewport(innerWidth, innerHeight, density, quality)
+      stage.game.view.resize(width, height, dpr, 3840)
+      return
+    }
     const isPassageAspect =
       state.phase === 'cutscene' ||
       state.phase === 'seam' ||
@@ -330,18 +348,16 @@ async function main(): Promise<void> {
       state.phase === 'print-return' ||
       state.phase === 'complete'
 
+    if (state.phase === 'complete') titleFrameDirty = true
     if (isPassageAspect) {
-      stage.resize()
+      stage.setBudget(filmWidths[quality])
       return
     }
-    const maxDpr = quality === 2 ? 1.5 : quality === 1 ? 1.25 : 1.0
-    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr)
-    const w = Math.max(640, Math.round(window.innerWidth * dpr))
-    const h = Math.max(360, Math.round(window.innerHeight * dpr))
+    const dpr = roomPixelRatio(innerWidth, innerHeight, density, quality, roomScale.scale, true)
+    const w = Math.max(1, Math.round(innerWidth * dpr))
+    const h = Math.max(1, Math.round(innerHeight * dpr))
     if (glCanvas.width !== w || glCanvas.height !== h) {
       renderer.setSize(w, h, false)
-      filmCanvas.width = w
-      filmCanvas.height = h
     }
     roamCam.aspect = w / h
     roamCam.updateProjectionMatrix()
@@ -362,7 +378,7 @@ async function main(): Promise<void> {
 
   const nextChapter = createNextChapter(
     () => ({ muted, palette: paletteIndex, quality }),
-    () => { voice.skip(); audio.stop(); clearInputs() },
+    () => { voice.skip(); audio.stop(); clearInputs(); statsStart = statsFrames = 0 },
     settings => {
       resetAllToTitle()
       applyMuted(settings.muted)
@@ -385,7 +401,7 @@ async function main(): Promise<void> {
       chimes: stats.chimes,
       lastSeason: stats.season,
       carryRemote: true,
-    }, preview)
+    }, preview, stage.game.view.art)
   }
 
   function continueGame() {
@@ -397,11 +413,12 @@ async function main(): Promise<void> {
 
   function syncPhaseUI(): void {
     const p = state.phase
+    if (p !== 'roam' && p !== 'level1') voice.cancelAside()
     app.dataset.phase = p
 
     const in2D = p === 'level1'
     glCanvas.hidden = in2D
-    filmCanvas.hidden = in2D
+    filmCanvas.hidden = in2D || p === 'title' || p === 'wakeup' || p === 'roam' || p === 'approach'
     levelCanvas.hidden = !in2D
 
     const showTitle = p === 'title' || (p === 'wakeup' && titleFadeTimer > 0)
@@ -417,7 +434,6 @@ async function main(): Promise<void> {
     levelHud.hidden = p !== 'level1'
     printBanner.hidden = p !== 'print-return'
     completeOverlay.hidden = p !== 'complete'
-    if (p === 'complete' && !nextChapter.prepared) prepareNextChapter()
 
     if (p === 'roam') {
       updateRoamHud()
@@ -428,17 +444,21 @@ async function main(): Promise<void> {
     resizeSurfaces()
   }
 
+  function setLabel(node: HTMLElement, text: string) {
+    if (node.textContent !== text) node.textContent = text
+  }
+
   function updateRoamHud(dt = 0): void {
     const pose = roamController.getPose()
     const obj = getObjectiveState(state.phase, pose.x, pose.z)
-    zoneTag.textContent = obj.zoneLabel
-    distanceTag.textContent = `${obj.distanceMeters.toFixed(1)} m`
-    objectiveTitle.textContent = obj.title
-    objectiveDetail.textContent = obj.detail
+    setLabel(zoneTag, obj.zoneLabel)
+    setLabel(distanceTag, `${obj.distanceMeters.toFixed(1)} m`)
+    setLabel(objectiveTitle, obj.title)
+    setLabel(objectiveDetail, obj.detail)
     interactPrompt.hidden = !obj.canTriggerSelfie
 
     if (obj.flavourHint) {
-      flavourToast.textContent = obj.flavourHint
+      setLabel(flavourToast, obj.flavourHint)
       flavourToast.hidden = false
     } else {
       flavourToast.hidden = true
@@ -449,7 +469,7 @@ async function main(): Promise<void> {
     tmpProj.project(roamCam)
     const behind = tmpProj.z > 1
     const offscreen = behind || Math.abs(tmpProj.x) > 0.94 || Math.abs(tmpProj.y) > 0.9
-    story.roam(dt, pose.x, pose.z, !offscreen || obj.canTriggerSelfie)
+    story.roam(dt, pose.x, pose.z, !offscreen || obj.canTriggerSelfie, ep6Actor.isWaving())
     if (offscreen && !obj.canTriggerSelfie) {
       let nx = tmpProj.x
       let ny = tmpProj.y
@@ -474,7 +494,7 @@ async function main(): Promise<void> {
       offscreenPointer.style.top = `${py.toFixed(1)}px`
       const arrow = offscreenPointer.querySelector('.pointer-arrow') as HTMLElement | null
       if (arrow) arrow.style.transform = `rotate(${angle.toFixed(3)}rad)`
-      offscreenLabel.textContent = `拍立得 ${obj.distanceMeters.toFixed(0)}m`
+      setLabel(offscreenLabel, `拍立得 ${obj.distanceMeters.toFixed(0)}m`)
       offscreenPointer.hidden = false
     } else {
       offscreenPointer.hidden = true
@@ -483,16 +503,18 @@ async function main(): Promise<void> {
 
   function updateLevel1Hud(): void {
     const stats = bridge.getLevel1Stats()
-    levelSection.textContent = stats.sectionCode
-    levelSeasonTitle.textContent = stats.sectionName
-    levelLeaves.textContent = `${stats.leaves} / 6`
-    levelChimes.textContent = String(stats.chimes)
+    setLabel(levelSection, stats.sectionCode)
+    setLabel(levelSeasonTitle, stats.sectionName)
+    setLabel(levelObjective, preview ? '观看最后一跳，落地后按 E 打印' :
+      autoDemo ? '自动演示中，按 A 或 D 接手' : courseObjective(stage.game.sim, stats.roomRequirementsMet))
+    setLabel(levelLeaves, `${stats.leaves} / 6`)
+    setLabel(levelChimes, String(stats.chimes))
     levelProgressBar.style.width = `${(stats.progress * 100).toFixed(1)}%`
     seasonButtons.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.season === stats.season)
     })
     autoDemoBtn.hidden = preview
-    autoDemoBtn.textContent = autoDemo ? '自动演示：开' : '自动演示：关'
+    setLabel(autoDemoBtn, autoDemo ? '自动演示：开' : '自动演示：关')
 
     let guideHtml = stats.roomHint
     if (!autoDemo && stats.roomIndex === 0 && stats.playerX - COURSE_ROOM_ORIGIN_X < 320) {
@@ -726,7 +748,7 @@ async function main(): Promise<void> {
       case 'complete':
         bridge.teleportLevel1ToTerminal()
         enterPrintReturnPhase(8.4)
-        state = jumpToPhase(state, 'complete', 8.4)
+        state = jumpToPhase(state, 'complete', 0)
         syncPhaseUI()
         firstPrint.frame(8.4)
         return
@@ -765,8 +787,6 @@ async function main(): Promise<void> {
       ep6Actor.root.visible = true
       roamController.stepRoam({ forward: 0, right: 0, run: false, orbitYawDelta: 0 }, clock, dt, roamCam)
       guideVfx.update(clock, true, true, BEDROOM_RUG_SPAWN.x, BEDROOM_RUG_SPAWN.z, false)
-      bridge.refreshTabletopPreview(clock)
-      filmCtx.clearRect(0, 0, filmCanvas.width, filmCanvas.height)
       studio.draw(roamCam, clock, null, ep6Actor.root, ep6Actor.root.position)
       return
     }
@@ -799,16 +819,22 @@ async function main(): Promise<void> {
     }
 
     guideVfx.update(clock, true, false, BEDROOM_RUG_SPAWN.x, BEDROOM_RUG_SPAWN.z, false)
-    filmCtx.clearRect(0, 0, filmCanvas.width, filmCanvas.height)
     studio.draw(roamCam, clock, null, ep6Actor.root, ep6Actor.root.position)
+  }
+
+  const viewProjection = new T.Matrix4()
+  const frustum = new T.Frustum()
+  const photoBounds = new T.Sphere(new T.Vector3(0.18, 0.86, 7.46), 0.55)
+  function isTableInView(): boolean {
+    viewProjection.multiplyMatrices(roamCam.projectionMatrix, roamCam.matrixWorldInverse)
+    return frustum.setFromProjectionMatrix(viewProjection).intersectsSphere(photoBounds)
   }
 
   function renderRoamScene(): void {
     const pose = roamController.getPose()
     const canSelfie = canInteractWithSelfie(state.phase, pose.x, pose.z)
     guideVfx.update(clock, true, state.phase === 'roam', pose.x, pose.z, canSelfie)
-    bridge.refreshTabletopPreview(clock)
-    filmCtx.clearRect(0, 0, filmCanvas.width, filmCanvas.height)
+    if (pose.z > 3.35 && isTableInView()) bridge.refreshTabletopPreview(clock)
     studio.draw(roamCam, clock, null, ep6Actor.root, ep6Actor.root.position)
   }
 
@@ -1025,8 +1051,19 @@ async function main(): Promise<void> {
         break
       }
       case 'complete': {
-        state = { ...state, printTime: state.printTime + dt, phaseTime: state.phaseTime + dt }
-        firstPrint.frame(state.printTime)
+        const elapsed = state.phaseTime
+        if (elapsed < windTitleDuration) {
+          // Integrate a linear slowdown to zero, preserving the final full-resolution frame.
+          const step = Math.min(dt, windTitleDuration - elapsed)
+          const speed = 1 - (elapsed + step / 2) / windTitleDuration
+          state = { ...state, printTime: state.printTime + step * speed, phaseTime: elapsed + step }
+          titleFrameDirty = true
+          if (state.phaseTime >= windTitleDuration && !nextChapter.prepared) prepareNextChapter()
+        }
+        if (titleFrameDirty) {
+          firstPrint.frame(state.printTime)
+          titleFrameDirty = false
+        }
         break
       }
     }
@@ -1034,18 +1071,30 @@ async function main(): Promise<void> {
 
   function animate(now: number): void {
     if (nextChapter.active) return
-    const dt = lastRaf ? Math.min(0.05, Math.max(0, (now - lastRaf) * 0.001)) : 0
-    // Cap idle framerate slightly on static complete overlay while keeping Title & gameplay buttery 60fps
-    if (state.phase === 'complete' && now - lastStepAt < 40) {
-      requestAnimationFrame(animate)
-      return
-    }
+    // Clamp physics only. Dropped frames must not stretch the gap between clips.
+    const elapsedSeconds = lastRaf ? Math.max(0, (now - lastRaf) * 0.001) : 0
+    const dt = Math.min(0.05, elapsedSeconds)
     lastRaf = now
-    lastStepAt = now
     voice.pause(helpOpen || document.hidden)
     if (!document.hidden) {
+      if (!helpOpen && quality !== 2 && (state.phase === 'roam' || state.phase === 'title') && roomScale.sample(dt, quality)) {
+        resizeSurfaces()
+      }
       stepFrame(dt)
-      voice.tick(dt)
+      voice.tick(elapsedSeconds)
+      if (!renderStats.hidden && !helpOpen) {
+        if (!statsStart) statsStart = now
+        else statsFrames++
+        const elapsed = now - statsStart
+        if (elapsed >= 500) {
+          const surface = state.phase === 'level1' ? levelCanvas : glCanvas
+          const fps = Math.round(1000 * statsFrames / elapsed)
+          const rate = state.phase === 'complete' && state.phaseTime >= windTitleDuration ? '定格' : `${fps} FPS`
+          setLabel(renderStats, `${rate} · ${surface.width} × ${surface.height} · ${QUALITY_NAMES[quality]}`)
+          statsStart = now
+          statsFrames = 0
+        }
+      } else statsStart = statsFrames = 0
     }
     requestAnimationFrame(animate)
   }
@@ -1069,6 +1118,16 @@ async function main(): Promise<void> {
 
     if (e.code === 'KeyM') {
       applyMuted(!muted)
+      return
+    }
+    if (e.code === 'KeyL') {
+      cycleQuality()
+      return
+    }
+    if (e.code === 'KeyP') {
+      renderStats.hidden = !renderStats.hidden
+      renderStats.textContent = ''
+      statsStart = statsFrames = 0
       return
     }
     if (e.code === 'KeyO') {
@@ -1164,7 +1223,11 @@ async function main(): Promise<void> {
     heldKeys.delete(e.code)
   })
 
-  document.addEventListener('visibilitychange', () => voice.pause(helpOpen || document.hidden))
+  document.addEventListener('visibilitychange', () => {
+    lastRaf = 0
+    statsStart = statsFrames = 0
+    voice.pause(helpOpen || document.hidden)
+  })
   window.addEventListener('blur', clearInputs)
   window.addEventListener('resize', resizeSurfaces)
 
@@ -1239,6 +1302,7 @@ async function main(): Promise<void> {
     if (state.phase !== 'level1' || preview || riftTime >= 0) return
     autoDemoBtn.blur()
     autoDemo = !autoDemo
+    if (autoDemo) voice.cancelAside()
     clearInputs()
     if (autoDemo) bridge.retryLevel1Checkpoint()
     updateLevel1Hud()
@@ -1249,7 +1313,7 @@ async function main(): Promise<void> {
   byId('replayAllBtn').addEventListener('click', () => resetAllToTitle())
   byId('replayLevelBtn').addEventListener('click', () => playCourse())
 
-  const cycleQuality = () => applyQuality(((quality + 2) % 3) as 0 | 1 | 2)
+  const cycleQuality = () => applyQuality(((quality + 1) % 3) as 0 | 1 | 2)
   qualityBtn.addEventListener('click', cycleQuality)
   titleQualityBtn.addEventListener('click', cycleQuality)
   const toggleMute = () => applyMuted(!muted)

@@ -215,7 +215,7 @@ export interface AdaptiveScaleGovernor {
  * Smooth, hysteretic dynamic resolution governor that protects frame pacing on integrated GPUs
  * without causing oscillating resize churn.
  */
-export function createAdaptiveScaleGovernor(initialEnabled = true): AdaptiveScaleGovernor {
+export function createAdaptiveScaleGovernor(initialEnabled = true, recoverBelowMs = 15.5): AdaptiveScaleGovernor {
   let enabled = initialEnabled
   let scale = 1.0
   let emaMs = 16.6
@@ -272,7 +272,7 @@ export function createAdaptiveScaleGovernor(initialEnabled = true): AdaptiveScal
         cooldown = 1.1
         return true
       }
-    } else if (emaMs < 15.5 && scale < 0.995) {
+    } else if (emaMs < recoverBelowMs && scale < 0.995) {
       fastAccum += dtSec
       slowAccum = 0
       if (fastAccum >= 2.0) {
@@ -364,13 +364,14 @@ export interface GpuAoPass {
  * Hardware-accelerated contact AO + Soft Anime screen-space outline + MSAA render-target pipeline
  * matching WhiteTide display sRGB.
  * Tier 0: direct framebuffer (0 extra passes).
- * Tier 1: 2x MSAA + half-res R8 8-tap contact AO + 5-tap cross-bilateral upsample & soft anime outline.
+ * Tier 1: 2x MSAA (or in-pass edge AA in the two-chapter demo) + half-res R8 8-tap contact AO + 5-tap cross-bilateral upsample & soft anime outline.
  * Tier 2: 4x MSAA + half-res R8 16-tap contact AO + 5-tap cross-bilateral upsample & soft anime outline.
  */
 export function createGpuAoPass(
   renderer: T.WebGLRenderer,
   cam: T.PerspectiveCamera,
   initialOutline?: Partial<SoftAnimeOutlineConfig> | boolean,
+  balancedEdgeAA = false,
 ): GpuAoPass {
   const size = new T.Vector2(1, 1)
   const tmpSize = new T.Vector2(1, 1)
@@ -403,6 +404,7 @@ export function createGpuAoPass(
 
   const blurUniforms = {
     rgbTex: { value: rt.texture },
+    uEdgeAA: { value: false },
     d: aoUniforms.d,
     mask: { value: mask.texture },
     size: aoUniforms.size,
@@ -449,7 +451,25 @@ export function createGpuAoPass(
     vertexShader: vert,
     fragmentShader: /* glsl */ `
       uniform sampler2D rgbTex, d, mask;
+      uniform bool uEdgeAA;
       uniform vec2 size, maskSize;
+
+      // Reuse the outline pass. Blend along high-contrast diagonal edges only.
+      // Flat areas, axis-aligned lines and fine texture stay at native resolution.
+      vec3 smoothEdge(vec2 uv, vec3 center) {
+        vec2 px = 1.0 / size;
+        vec3 left = texture2D(rgbTex, uv - vec2(px.x, 0.0)).rgb;
+        vec3 right = texture2D(rgbTex, uv + vec2(px.x, 0.0)).rgb;
+        vec3 up = texture2D(rgbTex, uv + vec2(0.0, px.y)).rgb;
+        vec3 down = texture2D(rgbTex, uv - vec2(0.0, px.y)).rgb;
+        const vec3 luma = vec3(0.299, 0.587, 0.114);
+        vec2 gradient = vec2(dot(right-left, luma), dot(up-down, luma));
+        float edge = smoothstep(0.035, 0.16, min(abs(gradient.x), abs(gradient.y)));
+        if (edge == 0.0) return center;
+        vec2 along = normalize(vec2(-gradient.y, gradient.x)) * px * 0.8;
+        vec3 avg = (texture2D(rgbTex, uv-along).rgb + texture2D(rgbTex, uv+along).rgb) * 0.5;
+        return mix(center, avg, edge * 0.66);
+      }
       uniform mat4 invP;
       uniform float uOutlineOpacity, uOutlineWidth, uSilStrength, uCreaseStrength, uCharBoost, uNight;
 
@@ -483,7 +503,7 @@ export function createGpuAoPass(
       void main() {
         vec2 uv = gl_FragCoord.xy / size;
         vec4 tex = texture2D(rgbTex, uv);
-        vec3 c = tex.rgb;
+        vec3 c = uEdgeAA ? smoothEdge(uv, tex.rgb) : tex.rgb;
         float aoMask = tex.a;
         float depth = linearZ(uv);
 
@@ -660,7 +680,8 @@ export function createGpuAoPass(
       mask.setSize(1, 1)
       return
     }
-    const desiredSamples = quality === 1 ? Math.min(2, maxSamples) : maxSamples
+    blurUniforms.uEdgeAA.value = quality === 1 && balancedEdgeAA
+    const desiredSamples = quality === 1 ? (balancedEdgeAA ? 0 : Math.min(2, maxSamples)) : maxSamples
     currentSamples = desiredSamples
     if (rt.samples !== desiredSamples) {
       const oldRt = rt

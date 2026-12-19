@@ -183,13 +183,17 @@ export class HUD {
     }
   }
 
-  showPerf(info: WhiteTideRuntimeInfo, paper: boolean) {
+  showPerf(info: WhiteTideRuntimeInfo, paper: boolean, fps?: number) {
     this.stats.hidden = !this.perf || this.printing
     if (this.stats.hidden) return
     const g = info.gpu
+    const canvas = this.stage.renderer.canvas
+    const aa = g.quality === 1 ? '边缘抗锯齿' : g.quality === 2 ? 'MSAA ' + g.msaaSamples + '×' : '直接渲染'
+    const rate = fps ?? (paper ? 0 : g.fps)
+    const timing = rate ? rate + ' FPS　' + (1000 / rate).toFixed(1) + ' ms' : '采样中'
     label(this.stats, paper
-      ? `CANVAS 2D  /  120 Hz 固定步长\n3D 已暂停　·　绘制计数 ${this.scene.rendered}\n回声钟塔　·　画面 ${this.stage.frames}`
-      : `${g.fps} FPS　${g.frameMs} ms　·　${g.rendererShort}\n${g.physicalSize.join(' × ')}　${Math.round(g.resolutionScale * 100)}%　AO ${g.aoTaps}　MSAA ${g.msaaSamples}×\nDraw ${g.drawCalls}　△ ${Math.round(g.triangles / 1000)}k　阴影 ${g.shadowPasses}/${g.actorShadowPasses}\n${info.avatarMode === 'ep6-full' ? 'EP6 · ' + info.ep6Tier : 'Q · ' + info.activeAnim + ' · ' + info.boneCount + ' 骨'}　·　${info.paletteName}`)
+      ? `${timing}　·　回声钟塔\n${canvas.width} × ${canvas.height}　·　120 Hz 物理步长\n3D 已暂停　·　画面 ${this.stage.frames}`
+      : `${timing}　·　${g.rendererShort}\n${g.physicalSize.join(' × ')}　${Math.round(g.resolutionScale * 100)}%　AO ${g.aoTaps}　${aa}\nDraw ${g.drawCalls}　△ ${Math.round(g.triangles / 1000)}k　阴影 ${g.shadowPasses}/${g.actorShadowPasses}\n${info.avatarMode === 'ep6-full' ? 'EP6 · ' + info.ep6Tier : 'Q · ' + info.activeAnim + ' · ' + info.boneCount + ' 骨'}　·　${info.paletteName}`)
   }
 
   private prompt(paper: boolean, full: boolean) {

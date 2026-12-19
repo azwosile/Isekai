@@ -39,7 +39,7 @@ const tower = new TowerStage(
   canvas2,
   progress,
   sound,
-  resolveAsset(import.meta.env.BASE_URL + 'assets/world2d/assets2d.json'),
+  chapterLink?.art ?? resolveAsset(import.meta.env.BASE_URL + 'assets/world2d/assets2d.json'),
   resolveAsset(import.meta.env.BASE_URL + 'assets/enemies/prism-petal-spirit-atlas.png'),
 )
 const lifetime = new AbortController()
@@ -63,7 +63,7 @@ let started = false
 let played = 0
 let completedAt = 0
 let returnFade = 0
-let lastStats = 0
+let lastStats = 0, perfFrames = 0
 let endingShown = false
 let loadingActor = false
 const locked = () => !started || (!!completedAt && !endingShown) || menu.open || loadingActor || !!scene.echo || !!store.read.getState().pending ||
@@ -444,10 +444,11 @@ if (touch) {
 
 function tick(now: number) {
   if (!started || document.hidden || menu.open) return
-  const dt = last ? Math.max(0, Math.min(0.05, (now - last) / 1000)) : 0
+  const elapsedSeconds = last ? Math.max(0, (now - last) / 1000) : 0
+  const dt = Math.min(0.05, elapsedSeconds)
   last = now
-  voice.tick(dt)
   if (completedAt && !endingShown) {
+    voice.tick(elapsedSeconds)
     if (!voice.busy) openPage('ending')
     else raf = requestAnimationFrame(tick)
     return
@@ -461,15 +462,27 @@ function tick(now: number) {
     stage.update({ dt, pointer })
     if (!locked() && !full()) {
       if (paper()) story.tower(dt, tower.tower, tower.renderer)
-      else story.desk(dt)
+      else story.desk(dt, tower.tower)
     }
   }
+  if (scene.echo || world.isTransitionBusy() || store.read.getState().pending) voice.cancelAside()
+  voice.tick(elapsedSeconds)
   hud.update(now, paper(), full(), world.isTransitionBusy())
   if (returnFade > 0) {
     returnFade = Math.max(0, returnFade - dt)
     el('#veil').style.opacity = String(returnFade * 3.75)
   }
-  if (hud.perf && now - lastStats > 350) { lastStats = now; hud.showPerf(world.getRuntimeInfo(), paper()) }
+  if (hud.perf) {
+    if (!lastStats || !dt) {
+      lastStats = now
+      perfFrames = 0
+    } else perfFrames++
+    if (now - lastStats >= 500) {
+      hud.showPerf(world.getRuntimeInfo(), paper(), Math.round(1000 * perfFrames / (now - lastStats)))
+      lastStats = now
+      perfFrames = 0
+    }
+  } else lastStats = 0
   raf = requestAnimationFrame(tick)
 }
 

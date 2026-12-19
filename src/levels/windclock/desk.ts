@@ -33,6 +33,10 @@ export class DeskWorld {
   readonly field = new PaperField()
   readonly pos: Point = { ...ARCHIVE.spawn }
   readonly vel: Point = { x: 0, y: 0, z: 0 }
+  // Distance travelled on foot in the last update. Exclude moving supports,
+  // ledge assistance and the recovery tween. Retain speed between physics ticks.
+  groundDistance = 0
+  groundSpeed = 0
   private remainder = 0
   private grace = COYOTE
   private buffer = 0
@@ -94,6 +98,7 @@ export class DeskWorld {
     this.pos.y = atWall ? ARCHIVE.pad.y : T.surfaceY
     this.pos.z = atWall ? ARCHIVE.pad.z : side === 'start' ? ARCHIVE.spawn.z : 6.74
     this.vel.x = this.vel.y = this.vel.z = 0
+    this.groundSpeed = this.groundDistance = 0
     this.recovering = this.buffer = this.queued = 0
     this.queuedPaper = null
     this.grace = COYOTE
@@ -256,6 +261,7 @@ export class DeskWorld {
     const dt = DESK_STEP
     this.clock += dt
     this.field.step(dt, this.progress)
+    this.groundSpeed = 0
     if (!active) return
     const p = this.pos, v = this.vel
     if (this.recovering > 0) {
@@ -291,9 +297,14 @@ export class DeskWorld {
     const k = 1 - Math.exp(-dt * (dx || dz ? 19 : 26))
     v.x += (dx * speed - v.x) * k
     v.z += (dz * speed - v.z) * k
+    const oldX = p.x, oldZ = p.z
     p.x += v.x * dt
     p.z += v.z * dt
     this.constrain()
+    if (this.support) {
+      this.groundSpeed = min(hypot(v.x, v.z), hypot(p.x - oldX, p.z - oldZ) / dt)
+      this.groundDistance += this.groundSpeed * dt
+    }
     const oldY = p.y
     const contact = this.floor(oldY + (this.support ? 0.044 : 0.006), LANDING_MARGIN)
     if (this.support && (oldY - contact > 0.045 || !this.found)) this.support = null
@@ -331,6 +342,7 @@ export class DeskWorld {
   }
 
   update(dt: number, dx: number, dz: number, running: boolean, active = true) {
+    this.groundDistance = 0
     this.remainder += min(0.1, dt)
     while (this.remainder + 1e-10 >= DESK_STEP) {
       this.remainder -= DESK_STEP

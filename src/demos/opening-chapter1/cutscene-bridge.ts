@@ -151,7 +151,12 @@ export async function createCutsceneBridge(
   const stage = await initStage(glCanvas, filmCanvas, levelCanvas, onProgress, {
     resolveAsset: resolveOpeningAsset,
     skipPrime: true,
+    balancedEdgeAA: true,
+    maxFilmDpr: 2,
   })
+  const { apt, light } = stage.studio
+  // In the bedroom the living-room surfaces are mostly hidden by this wall.
+  light.primeDepth(cam => cam.position.z < 4.03, apt.shell, apt.inside)
   const audio = new AudioDirector(resolveOpeningAsset)
   const seam = createBaseSeam()
 
@@ -185,6 +190,7 @@ export async function createCutsceneBridge(
   function enterIdleRoomState(clock: number): void {
     stage.hide()
     stage.prepareIdleTable()
+    stage.game.view.resize(1600, 900, 1)
     tabletop.group.visible = true
     refreshTabletopPreview(clock, true)
   }

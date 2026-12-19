@@ -225,7 +225,7 @@ export function getObjectiveState(
     if (Math.hypot(x - BEDROOM_DESK_LANDMARK.x, z - BEDROOM_DESK_LANDMARK.z) < 1.15) {
       flavourHint = '书桌电子钟停在 02:17，旁边放着另一台备用拍立得。'
     } else if (zone === 'doorway') {
-      flavourHint = '穿过门洞，客厅巨型相片桌西侧亮起了暖青色光圈。'
+      flavourHint = '相机在客厅的大桌上，靠近时会出现自拍提示。'
     }
   }
 
@@ -233,8 +233,8 @@ export function getObjectiveState(
     return {
       zone,
       zoneLabel,
-      title: '已抵达西侧工作垫',
-      detail: '按 E 举起发光的拍立得自拍，进入《四季回廊》',
+      title: '按 E 自拍',
+      detail: '站在光圈里，按 E 使用拍立得进入照片。',
       distanceMeters: dist,
       canTriggerSelfie: true,
       flavourHint,
@@ -245,8 +245,8 @@ export function getObjectiveState(
     return {
       zone,
       zoneLabel,
-      title: '离开卧室，前往客厅相片桌西侧工作垫',
-      detail: '顺着地面微光穿过南侧门洞，前往客厅相片桌',
+      title: '先去客厅找拍立得',
+      detail: '用 WASD 沿地面光点走，穿过卧室门。',
       distanceMeters: dist,
       canTriggerSelfie: false,
       flavourHint,
@@ -257,8 +257,8 @@ export function getObjectiveState(
     return {
       zone,
       zoneLabel,
-      title: '前往客厅相片桌西侧工作垫',
-      detail: '沿相片桌北侧过道绕至西侧，走近发光的拍立得',
+      title: '绕到相片桌放相机的一侧',
+      detail: '沿桌边的光点走，找到发光的拍立得。',
       distanceMeters: dist,
       canTriggerSelfie: false,
       flavourHint,
@@ -268,8 +268,8 @@ export function getObjectiveState(
   return {
     zone,
     zoneLabel,
-    title: '走近发光的拍立得，准备自拍',
-    detail: '前往相片桌西侧切割垫前的金色光环处',
+    title: '走进拍立得前的光圈',
+    detail: '沿光点绕到桌边，进入光圈后按 E 自拍。',
     distanceMeters: dist,
     canTriggerSelfie: false,
     flavourHint,

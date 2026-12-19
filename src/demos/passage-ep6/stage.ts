@@ -54,6 +54,8 @@ export interface InitStageOptions {
   readonly actor?: Hero
   readonly game?: Course
   readonly skipPrime?: boolean
+  readonly balancedEdgeAA?: boolean
+  readonly maxFilmDpr?: number
   readonly quality?: 0 | 1 | 2
 }
 
@@ -86,10 +88,10 @@ export async function initStage(
   function resize() {
     const w = Math.min(
       budget,
-      Math.max(640, Math.round(Math.min(innerWidth, innerHeight * ratio) * Math.min(devicePixelRatio, 1.5))),
+      Math.max(640, Math.round(Math.min(innerWidth, innerHeight * ratio) * Math.min(devicePixelRatio, options?.maxFilmDpr ?? 1.5))),
     )
     const h = Math.round(w / ratio)
-    if (canvas.width !== w || canvas.height !== h) {
+    if (canvas.width !== w || canvas.height !== h || film.width !== w || film.height !== h) {
       renderer.setSize(w, h, false)
       film.width = w
       film.height = h
@@ -98,7 +100,7 @@ export async function initStage(
   resize()
   notify(10)
   const [studio, actor, game] = await Promise.all([
-    options?.studio ? Promise.resolve(options.studio) : loadRoom(renderer, quality, { resolveAsset }),
+    options?.studio ? Promise.resolve(options.studio) : loadRoom(renderer, quality, { resolveAsset, balancedEdgeAA: options?.balancedEdgeAA ?? false }),
     options?.actor ? Promise.resolve(options.actor) : loadHero({ resolveAsset }),
     options?.game ? Promise.resolve(options.game) : course(level, resolveAsset),
   ])
@@ -112,6 +114,17 @@ export async function initStage(
     portrait = shoot(),
     side = new T.WebGLRenderTarget(quality > 0 ? 896 : 640, quality > 0 ? 896 : 640, { samples: quality > 0 ? 2 : 0 })
   const live = liveTex(game.canvas)
+  let liveWidth = game.canvas.width, liveHeight = game.canvas.height
+  function refreshLivePhoto() {
+    // WebGL2 texture storage is immutable. Reallocate on the next upload
+    // when the playable course changed resolution between the two shots.
+    if (game.canvas.width !== liveWidth || game.canvas.height !== liveHeight) {
+      live.dispose()
+      liveWidth = game.canvas.width
+      liveHeight = game.canvas.height
+    }
+    live.needsUpdate = true
+  }
   const prints = [back.texture, live, ...game.others.map(liveTex)].map((tex, i) =>
     layer(i, tex, portrait.texture, side.texture),
   )
@@ -253,7 +266,7 @@ export async function initStage(
       if (t >= flatten) sideView(t, seam)
       if (t >= 8.355 && (Math.abs(t - lastPreview) > 1 / 30 || travel > 0 || t === arrival)) {
         game.preview(t, blend > 0.001)
-        live.needsUpdate = true
+        refreshLivePhoto()
         lastPreview = t
       }
       for (const p of prints) p.update(t, x, size, knock(t), blend)
@@ -309,7 +322,7 @@ export async function initStage(
     }
     overlays(ctx, t, cam, unit.cards[0]!.sheet, origin, scale, x, travel)
   }
-  function print(t: number, chapterOutro = false) {
+  function print(t: number, chapterOutro = false, photoChanged = true) {
     ctx.clearRect(0, 0, film.width, film.height)
     hide()
     // Direct starts skip the selfie sequence that usually exposes the first print.
@@ -317,7 +330,7 @@ export async function initStage(
     unit.pose(18, 0)
     unit.camera.visible = true
     for (const p of prints) p.update(18, 222, 0, 0, 1, true)
-    live.needsUpdate = true
+    if (photoChanged) refreshLivePhoto()
     mini.update(t, chapterOutro)
     if (chapterOutro) {
       // The two loose Polaroids pivot on their far edges, independently of the print underfoot.
@@ -376,7 +389,7 @@ export async function initStage(
     lastPreview = -100
     lastLens = -10
     game.reset()
-    live.needsUpdate = true
+    refreshLivePhoto()
   }
   notify(75)
   if (!options?.skipPrime) prime()

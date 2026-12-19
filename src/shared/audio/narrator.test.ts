@@ -18,12 +18,13 @@ function setup() {
   const player = { ended: false, paused: true, src: '',
     async play() { this.paused = this.ended = false }, pause() { this.paused = true } }
   const v = new Narrator(clips, label as HTMLElement, player as unknown as HTMLAudioElement)
-  function end() { player.ended = true; v.tick(0); v.tick(1) }
+  function end() { player.ended = true; v.tick(0); v.tick(2) }
   return { v, end, player, label }
 }
 
 test('every approved line has a local recording', () => {
-  assert.equal(Object.keys(lines).length, 33)
+  assert.equal(Object.keys(lines).length, 46)
+  assert.ok(!('ax07' in lines))
   for (const id of Object.keys(lines)) {
     const dir = id.startsWith('a') ? 'demos/opening-chapter1' : 'levels/windclock'
     assert.ok(existsSync(new URL(`../../${dir}/voice/${id}.mp3`, import.meta.url)), id)
@@ -159,7 +160,7 @@ function wind() {
   const story = windNarration(audio.v, d, () => paper)
   function desk(dt = 0.05) {
     paper = false
-    story.desk(dt)
+    story.desk(dt, t)
     audio.v.tick(dt)
   }
   function tower(dt = 0.05) {
@@ -428,4 +429,325 @@ test('the drifter must stay on screen continuously, and a defeated enemy never g
   t.spirits[0]!.state = 'defeated'
   tower(3)
   assert.equal(v.active, null)
+})
+
+test('two seconds of active time from the end of a line, no lost reactions in the gap', () => {
+  const { v, player } = setup()
+  v.aside('bx08', () => true)
+  v.say('b02')
+  v.tick(0)
+  assert.equal(v.active, 'b02')
+  v.tick(20)
+  player.ended = true
+  v.tick(0)
+  v.tick(1.75)
+  v.pause(true)
+  v.tick(15)
+  v.pause(false)
+  assert.equal(v.active, null)
+  v.tick(0.25)
+  assert.equal(v.active, 'bx08')
+  player.ended = true
+  v.tick(0)
+  v.tick(1)
+  v.aside('bx14', () => true)
+  v.tick(0.99)
+  assert.equal(v.active, null)
+  v.tick(0.01)
+  assert.equal(v.active, 'bx14')
+  v.say('b11')
+  v.cancelAside()
+  v.tick(0)
+  assert.equal(v.active, 'b11')
+})
+
+test('wave waits for opening, a new gesture must follow the complete first response within ten seconds', () => {
+  for (const wait of [2, 11]) {
+    const { v, end } = setup()
+    const s = openingNarration(v, () => 'roam')
+    const wave = (yes: boolean) => { s.roam(0.01, 0, 0, false, yes); v.tick(0) }
+    v.say('a01')
+    wave(true)
+    assert.equal(v.active, 'a01')
+    end()
+    assert.equal(v.active, 'ax01')
+    wave(false)
+    wave(true)
+    end()
+    wave(true)
+    assert.equal(v.active, null)
+    v.tick(wait)
+    wave(false)
+    wave(true)
+    assert.equal(v.active, wait === 2 ? 'ax02' : null)
+  }
+})
+
+test('four seasons in place must return to the original season in five seconds', () => {
+  for (const time of [4, 6]) {
+    const { v, end } = setup()
+    const s = openingNarration(v, () => 'level1')
+    const sim = createSeasonSimulation({ acUnlocked: true })
+    v.say('a06')
+    v.tick(0)
+    end()
+    s.course(sim)
+    for (const season of ['spring', 'summer', 'winter', 'autumn'] as const) {
+      if (season === 'autumn') sim.clock = time
+      sim.season = season
+      s.course(sim)
+      v.tick(0)
+    }
+    assert.equal(v.active, time === 4 ? 'ax03' : null)
+  }
+})
+
+test('frozen bank waits four seconds and the far bank reply yields to the bell tutorial', () => {
+  for (const waitForLesson of [true, false]) {
+    const { v, end } = setup()
+    const s = openingNarration(v, () => 'level1')
+    const sim = createSeasonSimulation({ acUnlocked: true })
+    sim.season = 'winter'
+    const move = (slab: string, x: number) => {
+      sim.player.on = sim.slabs.find(p => p.label === slab)!
+      sim.player.x = sim.rooms[0]!.originX + x
+      s.course(sim)
+      v.tick(0)
+    }
+    move('霜岸', 155)
+    end()
+    sim.clock = 3.9
+    move('霜岸', 155)
+    assert.equal(v.active, null)
+    sim.clock = 4
+    move('霜岸', 155)
+    assert.equal(v.active, 'ax04')
+    end()
+    move('冻溪', 790)
+    assert.equal(v.active, 'a07')
+    if (waitForLesson) end()
+    move('花岸', 850)
+    assert.equal(v.active, waitForLesson ? 'ax05' : 'a07')
+    end()
+    assert.equal(v.active, null)
+  }
+})
+
+test('two wrong seasons count only after the autumn hint ends', () => {
+  const { v, end } = setup()
+  const s = openingNarration(v, () => 'level1')
+  const sim = createSeasonSimulation({ acUnlocked: true })
+  enterRoom(sim, 2)
+  sim.player.x = sim.rooms[2]!.originX + 210
+  s.course(sim)
+  v.tick(0)
+  assert.equal(v.active, 'a08')
+  end()
+  sim.season = 'spring'
+  s.course(sim)
+  v.tick(0)
+  assert.equal(v.active, null)
+  sim.season = 'winter'
+  s.course(sim)
+  v.tick(0)
+  assert.equal(v.active, 'ax06')
+})
+
+test('walk back from mid-bridge or dismantle twice, never both and never after recovery', () => {
+  for (const how of ['walk', 'recover', 'dismantle']) {
+    const { v, end, d, desk, p } = wind()
+    const build = () => {
+      p.setWind('summer')
+      for (let i = 0; i < 12; i++) d.update(0.1, 0, 0, false)
+      desk()
+    }
+    build()
+    end()
+    if (how !== 'dismantle') {
+      d.pos.z = 5.76
+      desk()
+      if (how === 'recover') d.recoveries++
+      d.place('desk')
+      desk()
+      assert.equal(v.active, how === 'walk' ? 'bx08' : null)
+      if (how === 'recover') continue
+      end()
+    }
+    p.setWind('spring')
+    desk()
+    build()
+    p.setWind('autumn')
+    desk()
+    assert.equal(v.active, how === 'walk' ? null : 'bx09')
+  }
+})
+
+test('lower magnet must settle, leave B and remain away for two full seconds', () => {
+  const { v, end, desk, p, t } = wind()
+  p.markVisitedTower()
+  p.triedUnalignedIron = true
+  p.mount()
+  p.setSlot('slot_b')
+  desk()
+  p.setSlot('slot_c')
+  desk(2.2)
+  assert.equal(v.active, null)
+  p.setSlot('slot_b')
+  t.sync(0, true)
+  desk()
+  p.setSlot('slot_a')
+  desk()
+  desk(1.9)
+  assert.equal(v.active, null)
+  p.setSlot('slot_b')
+  desk()
+  desk(2.1)
+  assert.equal(v.active, null)
+  p.setSlot('slot_c')
+  desk()
+  desk(2)
+  assert.equal(v.active, 'bx10')
+  end()
+})
+
+test('walk through the first erased arch, and restore a bell outside combat', () => {
+  const { v, end, t, tower, p } = wind()
+  p.scrubErase(1)
+  p.takeWatch()
+  t.sim.section = 1
+  t.sim.player.y = 390
+  t.sim.player.x = SKETCH_WALLS[0].x - 10
+  tower()
+  end()
+  t.sim.player.x += 80
+  tower()
+  assert.equal(v.active, 'bx11')
+  end()
+  const bell = t.glass[0]!
+  bell.triggerShatter()
+  bell.update(0.5)
+  bell.start()
+  tower()
+  assert.equal(v.active, null)
+  bell.update(0.5)
+  tower()
+  assert.equal(v.active, 'bx12')
+})
+
+test('riding the rewound lift and hesitating after the blueprint prompt', async () => {
+  const { v, end, d, desk, p } = wind()
+  p.takeWatch()
+  p.mount()
+  await p.store.switchTo('world_2d', 'wall-photo', () => true)
+  p.activate(1)
+  p.activate(2)
+  await p.store.switchTo('reality_3d', 'mini-printer', () => true)
+  p.finishReturn('terminal')
+  p.setWind('autumn')
+  d.place('cabinet')
+  for (let i = 0; i < 20; i++) d.update(0.1, 0, 0, false)
+  const lift = d.field.lift
+  Object.assign(d.pos, { x: lift.now.x, y: lift.top, z: lift.now.z })
+  assert.ok(d.rewind())
+  desk()
+  assert.equal(v.active, 'bx13')
+  end()
+  p.takeBlueprint()
+  d.place('desk')
+  Object.assign(d.pos, { x: 1.54, z: 7.12 })
+  desk()
+  assert.equal(v.active, 'b10')
+  end()
+  desk(2.9)
+  assert.equal(v.active, null)
+  desk(0.1)
+  assert.equal(v.active, 'bx14')
+})
+
+test('an invalid wave can be retried, a completed greeting cannot repeat', () => {
+  const { v, end } = setup()
+  const story = openingNarration(v, () => 'roam')
+  const wave = (on: boolean) => { story.roam(0.1, 0, 0, false, on); v.tick(0.1) }
+  v.say('a01')
+  wave(true)
+  wave(false)
+  end()
+  assert.equal(v.active, null)
+  wave(true)
+  assert.equal(v.active, 'ax01')
+  end()
+  wave(false)
+  wave(true)
+  assert.equal(v.active, 'ax02')
+  end()
+  wave(false)
+  wave(true)
+  assert.equal(v.active, null)
+})
+
+test('a cancelled bank wait restarts from zero after thawing and refreezing', () => {
+  const { v, end } = setup()
+  const story = openingNarration(v, () => 'level1')
+  const sim = createSeasonSimulation({ acUnlocked: true })
+  sim.player.on = sim.rooms[0]!.entrySlab
+  sim.player.x = sim.rooms[0]!.entryX + 120
+  function at(clock: number, season: 'winter' | 'spring') {
+    sim.clock = clock
+    sim.season = season
+    story.course(sim)
+    v.tick(0)
+  }
+  at(0, 'winter')
+  at(4, 'winter')
+  at(5, 'spring')
+  end()
+  at(6, 'winter')
+  at(9.9, 'winter')
+  assert.equal(v.active, null)
+  at(10, 'winter')
+  assert.equal(v.active, 'ax04')
+})
+
+test('dismantling again after a cancelled bridge joke is eligible', () => {
+  const { v, end, d, desk, p } = wind()
+  function build() {
+    p.setWind('summer')
+    for (let i = 0; i < 12; i++) d.update(0.1, 0, 0, false)
+    desk()
+  }
+  function remove() { p.setWind('spring'); desk() }
+  build()
+  end()
+  remove()
+  build()
+  v.say('b01')
+  remove()
+  build()
+  end()
+  assert.equal(v.active, null)
+  remove()
+  assert.equal(v.active, 'bx09')
+})
+
+test('missing a restoration in combat does not consume the next repair', () => {
+  const { v, end, p, t, tower } = wind()
+  p.takeWatch()
+  tower()
+  end()
+  const bell = t.glass[0]!
+  const enemy = t.spirits[0]!
+  function repair() {
+    bell.shatter()
+    tower()
+    bell.start()
+    bell.update(0.5)
+    tower()
+  }
+  enemy.state = 'charge'
+  repair()
+  enemy.state = 'defeated'
+  tower()
+  assert.equal(v.active, null)
+  repair()
+  assert.equal(v.active, 'bx12')
 })
