@@ -1,5 +1,10 @@
 import * as T from 'three'
 import {
+  createGpuAoPass,
+  detectHardwareGpu,
+  enableDisplaySrgbInOffscreenRt,
+} from '../world3d/gpu-ao.ts'
+import {
   getSylviaFullModelUrl,
   loadSylviaFull,
   resolveSylviaFullScale,
@@ -36,6 +41,11 @@ scene.fog = new T.Fog('#080512', 5, 12)
 const camera = new T.PerspectiveCamera(35, 1, .02, 30)
 camera.position.set(2.45, 1.16, 3.55)
 camera.lookAt(0, .82, 0)
+const gpu = detectHardwareGpu(renderer)
+const aoQuality = (gpu.isSoftware ? 0 : Math.max(1, gpu.recommendedQuality)) as 0 | 1 | 2
+const aoPass = createGpuAoPass(renderer, camera)
+aoPass.setNight(1)
+const uRtActive = { value: 0 }
 const clock = new T.Clock()
 let avatar: SylviaFullAvatar | null = null
 let phase: Phase = 'mirror'
@@ -67,6 +77,7 @@ const ring = new T.Mesh(new T.TorusGeometry(1.55, .012, 8, 96), new T.MeshBasicM
 ring.rotation.x = Math.PI / 2
 ring.position.y = .012
 scene.add(ring)
+enableDisplaySrgbInOffscreenRt(scene, uRtActive)
 
 function resize(): void {
   const rect = stage.getBoundingClientRect()
@@ -75,6 +86,8 @@ function resize(): void {
   renderer.setSize(w, h, false)
   camera.aspect = w / h
   camera.updateProjectionMatrix()
+  aoPass.configure(aoQuality)
+  if (avatar) avatar.uniforms.uAoEnabled.value = aoPass.rt !== null ? 1 : 0
 }
 
 function setMotion(name: string): void {
@@ -120,6 +133,7 @@ function startScene(): void {
   avatar.root.position.z = 0
   scene.add(avatar.root)
   avatar.face({ serious: .72, lookX: -.12, lookZ: -.04 })
+  avatar.uniforms.uAoEnabled.value = aoPass.rt !== null ? 1 : 0
   setPhase(phase)
   modelState.textContent = '等身 GLB 已载入 · 暗黑材质已启用'
 }
@@ -220,7 +234,18 @@ function drawDarkPaperFallback(ctx: CanvasRenderingContext2D, activePhase: Phase
 }
 
 document.querySelectorAll<HTMLButtonElement>('[data-phase]').forEach((button) => button.addEventListener('click', () => setPhase(button.dataset.phase as Phase)))
+window.addEventListener('keydown', (e) => {
+  if (!e.repeat && e.code === 'KeyO') aoPass.setOutline(!aoPass.outlineEnabled)
+})
 window.addEventListener('resize', resize)
+Object.assign(window, {
+  __bossPreview: {
+    setPhase,
+    setOutline: (enabled: boolean) => aoPass.setOutline(enabled),
+    get outlineEnabled() { return aoPass.outlineEnabled },
+    get ready() { return avatar !== null },
+  },
+})
 
 Promise.all([
   loadSylviaFull(getSylviaFullModelUrl('high', import.meta.env.BASE_URL), null),
@@ -239,7 +264,15 @@ function frame(): void {
   ring.rotation.z = elapsed * .18
   violet.intensity = 10 + Math.sin(elapsed * 2.2) * 3
   red.intensity = 9 + Math.sin(elapsed * 3.1 + 1) * 2
+  const usePost = aoPass.rt !== null
+  uRtActive.value = usePost ? 1 : 0
+  if (avatar) avatar.uniforms.uAoEnabled.value = usePost ? 1 : 0
+  renderer.setRenderTarget(usePost ? aoPass.rt : null)
   renderer.render(scene, camera)
+  if (usePost) {
+    aoPass.resolve(camera)
+    uRtActive.value = 0
+  }
   drawPaper(elapsed)
   requestAnimationFrame(frame)
 }

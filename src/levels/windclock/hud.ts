@@ -14,15 +14,12 @@ function label(element: HTMLElement, value: string) {
   if (element.textContent !== value) element.textContent = value
 }
 
+const CLUE_DELAY_MS = 12_000
 const deskKeys = [['WASD', '移动'], ['空格', '跳跃'], ['E', '交互'], ['K', '回溯'], ['拖动', '视角']]
 const fullKeys = [['WASD', '漫游'], ['Shift', '小跑'], ['E', '挥手'], ['B', '表情'], ['G', '模型']]
 const towerKeys = [['A D', '移动'], ['空格', '单跳'], ['J', '挥斩'], ['Shift', '空冲'], ['K', '回溯']]
 const icons = ['#dfebfa', '#ffc0ce', '#95f6ed', '#ffcf77', '#b4dcff']
 const icon = (id: string) => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>'
-
-const actions = {
-  remote: '拾取遥控器', watch: '拾取手表', magnet: '推动磁铁', enter: '进入回声钟塔', collect: '收下蓝图',
-} as const
 
 export class HUD {
   private readonly scene: DeskScene
@@ -49,6 +46,7 @@ export class HUD {
   private readonly right = el('#rightKeys')
   private readonly dash = el('#dash')
   private readonly toast = el('#toast')
+  private readonly echoBanner = el('#echoBanner')
   private readonly stats = el('#stats')
   private readonly print = el('#printing')
   private readonly progress = el<HTMLProgressElement>('#printing progress')
@@ -59,6 +57,9 @@ export class HUD {
   private lastMode = ''
   private modeButtons: HTMLButtonElement[] = []
   private lastHud = -1
+  private dwellKey = ''
+  private dwellSince = 0
+  private externalBanner = ''
   perf = false
   key = ''
   printing = false
@@ -82,7 +83,13 @@ export class HUD {
 
   say(text: string) {
     this.toast.textContent = text
-    this.expiry = performance.now() + 2450
+    this.expiry = performance.now() + 2550
+  }
+
+  setEchoBanner(text: string) {
+    this.externalBanner = text
+    this.echoBanner.hidden = !text
+    if (text) label(this.echoBanner, text)
   }
 
   printStatus(s: { active: boolean; progress: number; label: string }) {
@@ -110,17 +117,35 @@ export class HUD {
     let key = 'E', line = ''
     if (paper) {
       if (t.nearGate) line = '打印回接纸台'
+      else if (t.nearReturn) line = '打印回相片桌'
       else if (t.node) line = '接通磁吸 · ' + t.node.label
-      else if (t.nearestGlass()) { key = 'K'; line = '回溯碎铃' }
-    } else if (!full) {
-      const action = d.nearby()
-      if (d.onLift && d.field.lift.canRewind && d.progress.wind === 'autumn') {
+      else if (t.nearestGlass()) {
         key = 'K'
-        line = '回溯脚下的相纸'
-      } else if (d.onLift && d.field.lift.phase === 'hold' && !d.progress.frozen) {
-        key = '4'
-        line = '定格相纸'
-      } else if (action && (action !== 'magnet' || !d.progress.aligned)) line = actions[action]
+        line = d.progress.watch ? '回溯脆风铃' : '需要 02:17 手表'
+      }
+    } else if (!full) {
+      if (this.scene.erasing) {
+        line = '收起橡皮擦'
+      } else {
+        const action = d.nearby()
+        if (d.onLift && d.field.lift.canRewind && d.progress.wind === 'autumn' && d.progress.watch) {
+          key = 'K'
+          line = '回溯脚下的相纸'
+        } else if (d.onLift && d.field.lift.phase === 'hold' && !d.progress.frozen) {
+          key = '4'
+          line = '定格相纸'
+        } else if (action === 'watch') {
+          line = '拾取 02:17 手表'
+        } else if (action === 'eraser') {
+          line = '拿起橡皮擦涂擦'
+        } else if (action === 'magnet') {
+          line = '推动马蹄磁铁'
+        } else if (action === 'enter') {
+          line = d.progress.mounted ? '进入回声钟塔' : '自拍贴旁入画'
+        } else if (action === 'collect') {
+          line = '收下轮廓蓝图'
+        }
+      }
     }
     this.action.hidden = !line
     this.key = line ? key : ''
@@ -136,8 +161,6 @@ export class HUD {
     let x = w * (1 + pin.x) / 2, y = h * (1 - pin.y) / 2
     if (pin.behind) { x = w - x; y = h + 40 }
     if (!isFinite(x) || !isFinite(y)) return
-    // Constrain off-screen arrows around the actual HUD, leaving the
-    // upper centre free for targets high on the corkboard.
     const compact = w <= 870 || h <= 545
     const minY = w <= 680 ? 208 : x < (compact ? 290 : 396) ? (compact ? 131 : 177)
       : Math.abs(x - w / 2) < 200 || x > w - 275 ? (compact ? 109 : 148) : 62
@@ -151,7 +174,7 @@ export class HUD {
   }
 
   update(now: number, paper: boolean, full: boolean, busy: boolean, force = false) {
-    const fade = !paper && busy
+    const fade = (!paper && busy) || !!this.scene.echo
     this.play.classList.toggle('dim', fade)
     const opacity = this.scene.dive > 0.79 ? ((this.scene.dive - 0.79) / 0.21 * 0.8).toFixed(2) : '0'
     if (this.veil.style.opacity !== opacity) this.veil.style.opacity = opacity
@@ -162,11 +185,12 @@ export class HUD {
     this.lastHud = now
     const d = this.scene.desk, p = this.scene.progress
     const mode = full ? 'full' : paper ? 'paper' : 'desk'
-    if (mode !== this.lastMode) {
+    if (mode !== this.lastMode || force) {
       this.lastMode = mode
       this.keys.innerHTML = (full ? fullKeys : paper ? towerKeys : deskKeys).map(([k, v]) => `<span><kbd>${k}</kbd>${v}</span>`).join('')
       this.keyB.hidden = full
-      this.keyT.hidden = paper
+      // Hide full-size avatar toggle during active puzzle play; only allow post-clear.
+      this.keyT.hidden = paper || (!p.collected && !full)
       this.keyT.innerHTML = full ? '<kbd>T</kbd>回桌' : '<kbd>T</kbd>等身'
       this.wind.hidden = full
       this.pack.hidden = full
@@ -178,21 +202,50 @@ export class HUD {
       el('[data-key="KeyK"]').hidden = full
       label(el('[data-key="ShiftLeft"]'), paper ? '冲刺' : '跑')
     }
-    const guide: Guide = full ? { part: 0, title: '等身漫游', tip: '按 T 回到相片桌，继续探索。' }
-      : paper ? towerGuide(this.stage.tower) : this.scene.guide
-    const place = full ? '白潮客厅' : paper ? '回声钟塔' : d.atCabinet ? '墙边档案柜' : d.crossing ? '浮光纸桥' : '白潮相片桌'
-    const state = [place, guide.title, guide.tip, !!guide.pin, guide.label, p.watch, p.remote, p.slot, p.wind, p.level, p.mounted].join('|')
+    const erasing = !paper && !full && this.scene.erasing
+    this.wind.hidden = full || erasing
+    if (!this.externalBanner) {
+      if (erasing) {
+        const pct = Math.round(this.scene.progress.eraseRatio * 100)
+        this.echoBanner.hidden = false
+        label(this.echoBanner, `橡皮擦涂擦 · ${pct}% · 按住鼠标左键或 WASD 在草稿墙上来回擦除（E / Esc 退出）`)
+      } else {
+        this.echoBanner.hidden = true
+      }
+    }
+    const guide: Guide = full
+      ? { key: 'full', part: 6, title: '等身漫游', tip: '按 T 回到相片桌。' }
+      : erasing
+        ? {
+            key: 'erasing',
+            part: 3,
+            title: `橡皮擦涂擦 · ${Math.round(p.eraseRatio * 100)}%`,
+            tip: '按住鼠标左键在画片上的铅笔草稿来回涂擦（或按 WASD 移动橡皮擦）。',
+          }
+        : paper ? towerGuide(this.stage.tower) : this.scene.guide
+
+    if (guide.key !== this.dwellKey) {
+      this.dwellKey = guide.key
+      this.dwellSince = now
+    }
+    const showClue = Boolean(guide.clue && (now - this.dwellSince >= CLUE_DELAY_MS || d.recoveries >= 2))
+    const displayHint = showClue && guide.clue ? guide.clue : guide.tip
+
+    const place = full ? '白潮客厅' : paper ? '回声钟塔' : erasing ? '桌面画片 · 涂擦' : d.atCabinet ? '墙边档案柜' : d.crossing ? '浮光纸桥' : '白潮相片桌'
+    const state = [place, guide.title, displayHint, showClue, !!guide.pin, guide.label, p.watch, p.remote, p.slot, p.wind, p.level, p.mounted, p.sketchErased, Math.round(p.eraseRatio * 20), p.collected].join('|')
     if (state !== this.last) {
       this.last = state
       label(this.place, place)
       label(this.task, guide.title)
-      label(this.hint, guide.tip)
+      label(this.hint, displayHint)
+      this.hint.classList.toggle('clue', showClue)
       this.ticks.forEach((tick, i) => tick.classList.toggle('lit', i < guide.part))
       this.pin.hidden = !guide.pin
       if (guide.pin) { label(this.pinText, guide.label ?? '目标'); this.movePin() }
       this.watch.hidden = !p.watch
       this.magnet.hidden = p.slot === 'none'
       this.power.hidden = !p.mounted
+      this.keyT.hidden = paper || (!p.collected && !full)
       label(el('#packSlot b'), p.slot.slice(-1).toUpperCase() + ' 槽')
       label(el('#packPower b'), '磁吸 ' + p.level + '/2')
       this.modeButtons.forEach((button, i) => {

@@ -17,6 +17,9 @@ export interface RoomMaterials{
   readonly foliage?:T.Material
   readonly sharedFoliageGeo?:T.BufferGeometry
 }
+export interface RoomOptions{
+  readonly buildOriginal?:boolean
+}
 declare const raw:string, shots:string[], layout:RoomLayout
 const rgb:Record<string,[number,number]>={
  'Monitor cyan':[C,0],'UI cyan':[H,0],'Curtain taupe':[W,.1],'Rainy night':[DEEP,0],
@@ -49,9 +52,9 @@ async function decode(rawUrl?:string){
  const buff=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
  return new Float32Array(buff)
 }
-export async function room(mat:T.Material, runtime?:RoomRuntimeSource, materials?:RoomMaterials){
+export async function room(mat:T.Material, runtime?:RoomRuntimeSource, materials?:RoomMaterials, options?:RoomOptions){
  seed=37124
- const buildOriginal=runtime?.buildOriginal??true
+ const buildOriginal=options?.buildOriginal??runtime?.buildOriginal??true
  const bedroomMat=materials?.bedroom??mat
  const exteriorMat=materials?.exterior??mat
  const foliageMat=materials?.foliage??mat

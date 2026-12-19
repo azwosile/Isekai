@@ -238,7 +238,16 @@ export interface MovingPrints {
  readonly tiles: ReadonlySet<number>
 }
 
-export function tabletopProps(table:Builder, _decor:T.Group, _paint:T.ShaderMaterial, moving?:MovingPrints){
+export interface PhotoTableOptions {
+ readonly omitStaticCamera?: boolean
+ readonly omitWestPadPhotos?: boolean
+ readonly clearZones?: readonly (readonly [number, number, number])[]
+ readonly skipBridgeSlotsBeforeX?: number
+ readonly shiftTaskLampZ?: number
+ readonly shiftTaskLampBaseZ?: number
+}
+
+export function tabletopProps(table:Builder, _decor:T.Group, _paint:T.ShaderMaterial, moving?:MovingPrints, options?:PhotoTableOptions){
  let g=table
  const y=desk.y
  const rbox=(c:number,cx:number,cy:number,cz:number,w:number,h:number,d:number,yaw=0,tone=0,r=.006)=>{
@@ -290,8 +299,10 @@ export function tabletopProps(table:Builder, _decor:T.Group, _paint:T.ShaderMate
 
  // 2. Adjustable Articulated Desk Lamp at TABLETOP_ANCHORS.adjustableLamp
  {
-   const base=TABLETOP_ANCHORS.adjustableLamp.base
-   const head=TABLETOP_ANCHORS.adjustableLamp.headPos
+   const lampHeadShiftZ=options?.shiftTaskLampZ??0
+   const lampBaseShiftZ=options?.shiftTaskLampBaseZ??(lampHeadShiftZ>0?Math.min(lampHeadShiftZ,.18):lampHeadShiftZ)
+   const base={...TABLETOP_ANCHORS.adjustableLamp.base,z:TABLETOP_ANCHORS.adjustableLamp.base.z+lampBaseShiftZ}
+   const head={...TABLETOP_ANCHORS.adjustableLamp.headPos,z:TABLETOP_ANCHORS.adjustableLamp.headPos.z+lampHeadShiftZ}
    const elbow:[number,number,number]=[base.x-.08,y+.36,base.z+.06]
    g.disk(GUIDE,base.x,y+.016,base.z,.118,.032,.108,-.22,28)
    g.disk(BRASS,base.x,y+.038,base.z,.052,.018,.044,.16,22)
@@ -309,7 +320,7 @@ export function tabletopProps(table:Builder, _decor:T.Group, _paint:T.ShaderMate
  }
 
  // 3. Polaroid Instant Camera at TABLETOP_ANCHORS.polaroidCamera (front-right corner)
- {
+ if(!options?.omitStaticCamera){
    const cam=TABLETOP_ANCHORS.polaroidCamera, yaw=cam.yaw
    const tx=(lx:number,lz:number):[number,number]=>[cam.x+lx*cos(yaw)+lz*sin(yaw),cam.z-lx*sin(yaw)+lz*cos(yaw)]
    const pbox=(c:number,lx:number,ly:number,lz:number,w:number,h:number,d:number,t=0,r=.006)=>{
@@ -410,6 +421,7 @@ export function tabletopProps(table:Builder, _decor:T.Group, _paint:T.ShaderMate
    [-.22,8.18,.018,.15],
  ]
  for(const [sx,sz,sh,sa] of stacks){
+   if(options?.omitWestPadPhotos&&sx<-1.04&&Math.abs(sz-7.55)<.60)continue
    for(let k=0;k<4;k++){
      rbox(LIP,sx+(k%2-.5)*.012,y+.003+k*(sh/4),sz+((k+1)%2-.5)*.010,.26,.0042,.22,sa+(k-1.5)*.09,.33+k*.02,0)
    }
@@ -431,7 +443,7 @@ const fragment=common+`
  varying float index;
  varying vec3 world;
  uniform sampler2D images,swatch;
- uniform float moon;
+ uniform float moon,taskLampZ;
  void main(){
    float id=floor(index+.5);
    float row=floor(id/8.);
@@ -469,7 +481,7 @@ const fragment=common+`
    float p1=fall((vec3(-.78,1.98,7.52)-world)*1.38);
    float p2=fall((vec3(.18,1.98,7.52)-world)*1.32);
    float p3=fall((vec3(1.14,1.98,7.52)-world)*1.38);
-   float task=fall((vec3(-1.28,1.29,7.90)-world)*2.25);
+   float task=fall((vec3(-1.28,1.29,taskLampZ)-world)*2.25);
    float rawWarm=.42*(p1+p2*1.08+p3)+.52*task;
    float warmPools=rawWarm/(1.+.58*rawWarm);
    diffuse+=vec3(1.,.64,.31)*warmPools*(.24+.64*moon);
@@ -489,14 +501,19 @@ const edgeShade=`
    gl_FragColor=vec4(.06,.03,.02,.52*(1.-smoothstep(0.,.065,a)));
  }`
 
-export async function photographs(paint:T.ShaderMaterial,moving?:MovingPrints){
+export async function photographs(paint:T.ShaderMaterial,moving?:MovingPrints,options?:PhotoTableOptions){
  const atlas=atlasTexture(),pictures=atlas.texture
  pictures.anisotropy=4
  const defines:Record<string,number>={SHADOW_TAPS:4}
  if(paint.uniforms.actorDepthAtlas)defines.ACTOR_SHADOW=1
  if(typeof paint.defines?.SHADOW_TAPS==='number')defines.SHADOW_TAPS=paint.defines.SHADOW_TAPS
+ const lampHeadShiftZ=options?.shiftTaskLampZ??0
+ const lampBaseShiftZ=options?.shiftTaskLampBaseZ??(lampHeadShiftZ>0?Math.min(lampHeadShiftZ,.18):lampHeadShiftZ)
+ const taskLampZUniform=options?.shiftTaskLampZ!==undefined
+   ? {value:7.90+options.shiftTaskLampZ}
+   : (paint.uniforms.taskLampZ??{value:7.90})
  const material=new T.ShaderMaterial({
-   uniforms:{...paint.uniforms,images:{value:pictures}},
+   uniforms:{...paint.uniforms,taskLampZ:taskLampZUniform,images:{value:pictures}},
    defines,
    vertexShader:vertex,fragmentShader:fragment,side:T.FrontSide
  })
@@ -508,13 +525,14 @@ export async function photographs(paint:T.ShaderMaterial,moving?:MovingPrints){
  const keepClear:[number,number,number][]=[
    [TABLETOP_ANCHORS.miniPrinter.base.x,TABLETOP_ANCHORS.miniPrinter.base.z,.25],
    [TABLETOP_ANCHORS.miniPrinter.figurineSpawn.x,TABLETOP_ANCHORS.miniPrinter.figurineSpawn.z,.13],
-   [TABLETOP_ANCHORS.adjustableLamp.base.x,TABLETOP_ANCHORS.adjustableLamp.base.z,.19],
+   [TABLETOP_ANCHORS.adjustableLamp.base.x,TABLETOP_ANCHORS.adjustableLamp.base.z+lampBaseShiftZ,.19],
    [TABLETOP_ANCHORS.polaroidCamera.x,TABLETOP_ANCHORS.polaroidCamera.z,.22],
    [TABLETOP_ANCHORS.props.pictureBook.x,TABLETOP_ANCHORS.props.pictureBook.z,.29],
    [TABLETOP_ANCHORS.props.pocketWatch.x,TABLETOP_ANCHORS.props.pocketWatch.z,.11],
    [TABLETOP_ANCHORS.props.craftScissors.x,TABLETOP_ANCHORS.props.craftScissors.z,.15],
    [TABLETOP_ANCHORS.props.magnet.x,TABLETOP_ANCHORS.props.magnet.z,.11],
    [TABLETOP_ANCHORS.props.woodenRuler.x,TABLETOP_ANCHORS.props.woodenRuler.z,.18],
+   ...(options?.clearZones?options.clearZones.map(([cx,cz,cr]):[number,number,number]=>[cx,cz,cr]):[]),
  ]
  const blocked=(px:number,pz:number,r:number)=>
    keepClear.some(([cx,cz,cr])=>Math.hypot(px-cx,pz-cz)<cr+r)
@@ -558,6 +576,7 @@ export async function photographs(paint:T.ShaderMaterial,moving?:MovingPrints){
    // Keep every print strictly inside the oak tabletop rim with safe margin.
    if(Math.abs(x-desk.x)>desk.w*.5-w*.53||Math.abs(z-desk.z)>desk.d*.5-d*.53)continue
    if(blocked(x,z,Math.max(w,d)*.39))continue
+   if(options?.omitWestPadPhotos&&x<-1.04&&Math.abs(z-7.55)<.60)continue
    const a=(random()-.5)*1.42+(PI*(row>=4?0:1))
    const tile=(j*17+3)%64
    addSheet(x,z,w,d,a,tile)
@@ -572,11 +591,13 @@ export async function photographs(paint:T.ShaderMaterial,moving?:MovingPrints){
    [-.22,8.18,.021,.18,7],
  ]
  for(const [sx,sz,sh,sa,tile] of stackCaps){
+   if(options?.omitWestPadPhotos&&sx<-1.04&&Math.abs(sz-7.55)<.60)continue
    addSheet(sx,sz,.27,.23,sa,tile,desk.y+sh+.003)
  }
 
  // 3. Stage B Hero Bridge Polaroids placed last on top along the central tabletop spine!
  for(const slot of TABLETOP_ANCHORS.photoBridgeSlots){
+   if(options?.skipBridgeSlotsBeforeX!==undefined&&slot.x<options.skipBridgeSlotsBeforeX)continue
    addSheet(slot.x,slot.z,slot.w,slot.d,slot.yaw,slot.tile)
  }
 

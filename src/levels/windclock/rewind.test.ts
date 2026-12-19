@@ -31,8 +31,18 @@ test('clock • reverse playback interpolates full poses, skips stationary tails
   assert.equal(history.fallRange(), null)
 })
 
-test('clock • a broken bell restores in 0.46 s, locks until struck and cancels a partial restore on exit', () => {
+test('clock • glass bell starts intact, shatters live, restores in 0.46 s and cancels partial restore on exit', () => {
   const bell = new GlassBell(12)
+  assert.equal(bell.broken, false)
+  assert.equal(bell.integrity, 1)
+  assert.ok(!bell.start())
+  assert.ok(bell.triggerShatter())
+  assert.ok(!bell.triggerShatter())
+  assert.equal(bell.broken, true)
+  assert.equal(bell.shattering, true)
+  bell.update(0.45)
+  assert.equal(bell.shattering, false)
+  assert.equal(bell.integrity, 0)
   assert.ok(bell.start())
   assert.ok(!bell.start())
   bell.update(0.23)

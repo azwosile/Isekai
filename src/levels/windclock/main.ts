@@ -29,7 +29,13 @@ canvas2.hidden = true
 canvas2.tabIndex = 0
 canvas2.setAttribute('aria-label', '回声钟塔 · 手绘攀爬关卡')
 host.append(canvas2)
-const tower = new TowerStage(canvas2, progress, sound, resolveAsset(import.meta.env.BASE_URL + 'assets/world2d/assets2d.json'))
+const tower = new TowerStage(
+  canvas2,
+  progress,
+  sound,
+  resolveAsset(import.meta.env.BASE_URL + 'assets/world2d/assets2d.json'),
+  resolveAsset(import.meta.env.BASE_URL + 'assets/enemies/prism-petal-spirit-atlas.png'),
+)
 const lifetime = new AbortController()
 const { signal } = lifetime
 const hud = new HUD(scene, tower, setWind)
@@ -38,6 +44,7 @@ const mode = () => store.read.getState().activeDimension
 const paper = () => mode() === 'world_2d'
 const full = () => !paper() && store.read.getState().worldFlags['world3d.avatarMode'] === 'ep6-full'
 const pointer = { x: 0, y: 0 }
+let canvas3!: HTMLCanvasElement
 let world: WhiteTideStageAdapter
 let raf = 0
 let last = 0
@@ -48,18 +55,19 @@ let returnFade = 0
 let lastStats = 0
 let endingShown = false
 let loadingActor = false
-const locked = () => !started || menu.open || loadingActor || !!store.read.getState().pending ||
+const locked = () => !started || menu.open || loadingActor || !!scene.echo || !!store.read.getState().pending ||
   (!paper() && world.isTransitionBusy())
 
 const stage = createStage<MainWorld, DimensionState<MainWorld>>({
   reality_3d: canvas => {
     world = mountWhiteTideStage(canvas, {
       store, sfx: sound, chapter: scene, resolveAsset, source2DCanvas: canvas2,
-      onRefresh2DPhoto: (dt, showAnchor) => tower.photo(dt, showAnchor),
+      onRefresh2DPhoto: (dt, showAnchor) => tower.photo(dt, showAnchor, scene.erasing),
       onRequestEnter2D: snapshot => { void enter(snapshot) },
       onPromptChange: () => {},
       onSnapPhase: () => {},
       onPrintStatusChange: s => hud.printStatus(s),
+      onWallSelfieBanner: text => hud.setEchoBanner(text),
     })
     return world
   },
@@ -70,6 +78,7 @@ const stage = createStage<MainWorld, DimensionState<MainWorld>>({
   c.tabIndex = 0
   c.setAttribute('aria-label', '白潮客厅 · 希尔薇娅与相片桌')
   host.append(c)
+  canvas3 = c
   return c
 }, store.read.getState)
 
@@ -84,7 +93,7 @@ store.on('isekai:print-completed', () => {
 
 function setWind(w: Wind) {
   if (locked() || full()) return
-  if (!progress.remote) { hud.say('先拾取桌面的遥控器。'); return }
+  if (!progress.remote) { hud.say('空调遥控器未就绪。'); return }
   if (!progress.setWind(w)) return
   if (w !== 'off') {
     tower.season(w)
@@ -101,7 +110,6 @@ function refreshHUD() {
 
 function resetInput() {
   tower.clear()
-  // Release held movement keys in the shared 3D controller as well.
   window.dispatchEvent(new Event('blur'))
   for (const b of document.querySelectorAll('#touch button.down')) b.classList.remove('down')
 }
@@ -111,6 +119,36 @@ function fail(message: string, error: unknown) {
   hud.say(message)
 }
 
+function beginEcho(level: 1 | 2) {
+  resetInput()
+  scene.startEcho(level)
+  canvas2.hidden = true
+  canvas3.hidden = false
+  document.body.classList.remove('paper')
+  world.resize({ width: host.clientWidth, height: host.clientHeight, dpr: Math.min(2, devicePixelRatio || 1) })
+  hud.setEchoBanner(
+    level === 1
+      ? '现实回响 · 墙外铁尺沿黄铜导轨升起（空格跳过）'
+      : '现实回响 · 墙外长尾夹升至高位锁定（空格跳过）',
+  )
+  returnFade = 0.14
+}
+
+function finishEcho() {
+  if (!scene.echo) return
+  const lvl = scene.echo.level
+  scene.stopEcho()
+  hud.setEchoBanner('')
+  if (paper()) {
+    canvas3.hidden = true
+    canvas2.hidden = false
+    document.body.classList.add('paper')
+  }
+  returnFade = 0.14
+  hud.say(lvl === 1 ? '磁吸 Ⅰ · 墙外铁尺已升至高位，石台右侧花苞已唤醒。' : '磁吸 Ⅱ · 墙外长尾夹已锁定，继续向右前往打印终端。')
+  refreshHUD()
+}
+
 async function enter(snapshot: PlayerSnapshot) {
   if (!progress.canEnter || paper()) return
   try {
@@ -118,14 +156,15 @@ async function enter(snapshot: PlayerSnapshot) {
     if (ok) {
       resetInput()
       returnFade = 0.21
-      hud.say('回声钟塔 · 按住 J 可连续借力。')
+      hud.say(progress.aligned ? '回声钟塔 · 按住 J 可连续借力。' : '回声钟塔 · 先试试前方的铁风铃。')
     }
   } catch (e) { fail('入画失败，请在接纸台重试。', e) }
   finally { scene.dive = 0; last = 0; refreshHUD() }
 }
 
-async function print() {
-  if (!paper() || locked() || !tower.tower.nearGate) return
+async function print(allowEarly = false) {
+  if (!paper() || locked()) return
+  if (!allowEarly && !tower.tower.nearGate) return
   const { player: p, checkpoint } = tower.tower.sim
   const snapshot: PlayerSnapshot = { position: [p.x, p.y], facing: p.face, safeSpawnPoint: [checkpoint.x, checkpoint.ground.y] }
   try {
@@ -156,6 +195,7 @@ function settings() {
 
 function openPage(kind: 'help' | 'pause' | 'ending' | 'restart') {
   if (!started) return
+  if (scene.echo) finishEcho()
   resetInput()
   const end = kind === 'ending'
   const confirm = kind === 'restart'
@@ -163,11 +203,11 @@ function openPage(kind: 'help' | 'pause' | 'ending' | 'restart') {
   menu.dataset.page = kind
   el('#help').hidden = kind !== 'help'
   el('#settings').hidden = end || confirm
-  el('#commands').textContent = 'WASD 移动　空格跳跃　Shift 跑步 / 空冲　E 交互　J 挥斩　K / 右键回溯　0 停风　1–4 切季　B 归位　F 回正镜头　T 等身　P 性能　Esc 暂停'
-  el('#menu h1').textContent = end ? '取回轮廓蓝图' : confirm ? '从头开始？' : kind === 'help' ? '操作手册' : '相纸之间'
+  el('#commands').textContent = 'WASD 移动　空格跳跃　Shift 跑步 / 空冲　E 交互　J 挥斩　K / 右键回溯　0 停风　1–4 切季　B 归位　F 回正镜头　P 性能　Esc 暂停'
+  el('#menu h1').textContent = end ? '轮廓蓝图已接入' : confirm ? '从头开始？' : kind === 'help' ? '操作手册' : '相纸之间'
   const mins = Math.floor(completedAt / 60), secs = Math.floor(completedAt % 60)
   el('#menuText').textContent = end
-    ? `「原来，风也有自己的刻度。」\n磁吸 2 / 2　·　回溯 ${scene.desk.rewinds + tower.tower.rewinds} 次　·　${mins} 分 ${String(secs).padStart(2, '0')} 秒`
+    ? `「轮廓蓝图已回传至房角大型 3D 打印机。」\n磁吸 2 / 2　·　回溯 ${scene.desk.rewinds + tower.tower.rewinds} 次　·　${mins} 分 ${String(secs).padStart(2, '0')} 秒`
     : confirm ? '当前进度会清空，确定要重新试玩第二关吗？'
     : kind === 'help' ? '第二关 · 风的刻度' : '已暂停　 /　风的刻度'
   el('#resume').textContent = end ? '等身漫游' : confirm ? '取消' : '继续'
@@ -186,6 +226,7 @@ function closePage() {
 }
 
 async function restart() {
+  if (scene.echo) finishEcho()
   resetInput()
   endingShown = false
   completedAt = played = returnFade = 0
@@ -204,6 +245,7 @@ async function restart() {
 
 async function avatar() {
   if (locked() || paper()) return
+  if (!progress.collected && !full()) return
   loadingActor = true
   resetInput()
   try {
@@ -217,11 +259,15 @@ async function avatar() {
 }
 
 function activate(key: string) {
+  if (scene.echo) { finishEcho(); return }
   if (locked()) return
   if (key === '4') { setWind('winter'); return }
   if (key === 'K') { if (paper()) tower.rewind(); else scene.rewind(); return }
   if (paper()) {
-    if (tower.interact()) void print()
+    const res = tower.interact()
+    if (res === 'terminal') void print(false)
+    else if (res === 'return') void print(true)
+    else if (res === 'first' || res === 'second') beginEcho(res === 'first' ? 1 : 2)
   } else world.triggerInteraction()
   refreshHUD()
 }
@@ -231,6 +277,15 @@ function hotkey(e: KeyboardEvent) {
   const code = e.code
   if (e.type === 'keyup') { tower.key(code, false); return }
   if (!started) { e.stopImmediatePropagation(); return }
+  if (scene.echo) {
+    e.stopImmediatePropagation()
+    if (e.repeat) return
+    if (code === 'Space' || code === 'KeyE' || code === 'Escape') {
+      e.preventDefault()
+      finishEcho()
+    }
+    return
+  }
   if (menu.open) {
     e.stopImmediatePropagation()
     if (e.repeat) return
@@ -246,8 +301,22 @@ function hotkey(e: KeyboardEvent) {
   }
   if (locked()) {
     e.stopImmediatePropagation()
-    if (code === 'Space') e.preventDefault()
+    if (code === 'Space') {
+      e.preventDefault()
+      if (!e.repeat && !paper()) world.skipChapterSelfie?.()
+    }
     return
+  }
+  if (scene.erasing && !paper()) {
+    if (code === 'Escape' || code === 'KeyE') {
+      e.stopImmediatePropagation()
+      e.preventDefault()
+      if (!e.repeat) {
+        scene.stopErasing()
+        refreshHUD()
+      }
+      return
+    }
   }
   if (code === 'Space' || code.startsWith('Arrow') || code === 'KeyH' || code === 'KeyK') e.preventDefault()
   if (e.repeat) return
@@ -261,7 +330,7 @@ function hotkey(e: KeyboardEvent) {
   if (code === 'KeyP') { hud.perf = !hud.perf; refreshHUD() }
   if (code === 'KeyT' && !paper()) {
     e.stopImmediatePropagation()
-    void avatar()
+    if (progress.collected || full()) void avatar()
     return
   }
   if (/^(Digit|Numpad)[0-4]$/.test(code)) setWind(WINDS[Number(code.at(-1))]!)
@@ -301,6 +370,7 @@ window.addEventListener('keyup', hotkey, { signal, capture: true })
 window.addEventListener('blur', () => tower.clear(), { signal })
 host.addEventListener('contextmenu', e => e.preventDefault(), { signal })
 host.addEventListener('pointerdown', e => {
+  if (scene.echo) { finishEcho(); return }
   if (locked() || !paper()) return
   if (e.button === 2) tower.rewind()
   else if (e.button === 0 && e.pointerType === 'mouse') tower.key('KeyJ', true)
@@ -340,7 +410,13 @@ function tick(now: number) {
   const dt = last ? Math.max(0, Math.min(0.05, (now - last) / 1000)) : 0
   last = now
   played += dt
-  stage.update({ dt, pointer })
+  if (scene.echo) {
+    scene.echo.elapsed += dt
+    world.renderChapterEcho?.(dt)
+    if (scene.echo.elapsed >= scene.echo.duration) finishEcho()
+  } else {
+    stage.update({ dt, pointer })
+  }
   hud.update(now, paper(), full(), world.isTransitionBusy())
   if (returnFade > 0) {
     returnFade = Math.max(0, returnFade - dt)
@@ -349,9 +425,9 @@ function tick(now: number) {
   if (hud.perf && now - lastStats > 350) { lastStats = now; hud.showPerf(world.getRuntimeInfo(), paper()) }
   if (progress.collected && !completedAt) {
     completedAt = played
-    hud.say('已收录 · 轮廓蓝图')
+    hud.say('已收录 · 轮廓蓝图，正在同步至房角大型打印机…')
   }
-  if (completedAt && played - completedAt > 0.95 && !endingShown && !loadingActor) {
+  if (completedAt && played - completedAt > 1.45 && !endingShown && !loadingActor) {
     openPage('ending')
     return
   }
@@ -373,13 +449,19 @@ function read() {
   const d = scene.desk, t = tower.tower, sim = t.sim
   return {
     state: store.read.getState(), elapsed: played, completedAt, menu: menu.open,
+    echo: scene.echo ? { ...scene.echo } : null,
+    erasing: scene.erasing, eraseRatio: progress.eraseRatio, sketchErased: progress.sketchErased,
     world3d: world?.getRuntimeInfo(), frames3D: scene.rendered, frames2D: tower.frames, previews: tower.previews,
     desk: { position: { ...d.pos }, velocity: { ...d.vel }, platform: d.platform, action: d.nearby(), shadow: d.shadowY,
       jumps: d.jumps, rewinds: d.rewinds, recoveries: d.recoveries, clock: d.clock,
-      papers: d.field.papers.map(p => ({ tile: p.tile, ...p.now, phase: p.phase, frozen: p.frozen, available: p.canRewind, history: p.history?.size ?? 0 })),
+      eraserPos: { ...scene.eraserPos },
+      papers: d.field.papers.map(p => ({ tile: p.tile, ...p.now, phase: p.phase, frozen: p.frozen, visible: p.visible, available: p.canRewind, history: p.history?.size ?? 0 })),
       metals: d.field.metal.map(m => m.y) },
     tower: { x: sim.player.x, y: sim.player.y, on: sim.player.on?.id, section: sim.section,
-      season: sim.season, hits: [...t.hits], rewinds: t.rewinds, clock: sim.clock, terminal: t.nearGate, guardDown: t.guardDown,
+      season: sim.season, hits: [...t.hits], rewinds: t.rewinds, clock: sim.clock, terminal: t.nearGate, returnPad: t.returnPad?.slabId ?? null,
+      guardDown: t.guardDown, iceBlocking: t.iceBlocking, sketchBlocking: t.sketchBlocking,
+      parries: t.parries, breaks: t.breaks, spiritShatters: t.spiritShatters,
+      spirits: t.spirits.map(s => ({ id: s.id, kind: s.kind, x: s.x, y: s.y, hp: s.hp, state: s.state, shielded: s.shielded, frostFrozen: s.frostFrozen, pose: s.pose })),
       bells: t.bells.map(b => ({ id: b.id, x: b.x, y: b.y })), glass: t.glass.map(g => ({ ...g })) },
   }
 }

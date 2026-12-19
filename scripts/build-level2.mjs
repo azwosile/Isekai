@@ -8,7 +8,7 @@ import { build } from 'vite'
 const root = resolve(import.meta.dirname, '..')
 const paths = [
   'room/palettes.json', 'room/surfaces.json', 'room/surfaces.bin.gz',
-  'world2d/assets2d.json',
+  'world2d/assets2d.json', 'enemies/prism-petal-spirit-atlas.png',
   'models/sylvia-q-ep4-web.glb', 'models/sylvia-full-low.glb', 'models/sylvia-full-high.glb',
 ]
 const assets = Object.fromEntries(await Promise.all(paths.map(async path => [
@@ -54,7 +54,8 @@ function provideFiles(files) {
       for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
     }
     const type = key.endsWith('.json') ? 'application/json' :
-      key.endsWith('.glb') ? 'model/gltf-binary' : 'application/octet-stream'
+      key.endsWith('.glb') ? 'model/gltf-binary' :
+      key.endsWith('.png') ? 'image/png' : 'application/octet-stream'
     const blob = URL.createObjectURL(new Blob([bytes], { type }))
     urls.set(key, blob)
     delete files[key]

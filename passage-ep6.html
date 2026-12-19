@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101b2b">
+<title>相纸之间 · 试印版人生 — Isekai</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 42 42'%3E%3Crect width='42' height='42' rx='8' fill='%23162c3e'/%3E%3Cpath fill='%23ffdaad' d='M21 3Q23 19 37 21Q23 23 21 39Q19 23 5 21Q19 19 21 3'/%3E%3C/svg%3E">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<symbol id="star" viewBox="0 0 24 24"><path d="M12 0Q13.2 10.5 23 12Q13.2 13.5 12 24Q10.8 13.5 1 12Q10.8 10.5 12 0" fill="currentColor" stroke="none"/></symbol>
+<symbol id="mark" viewBox="0 0 48 48">
+ <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M4 9.5 31 3l1.2 4.8M3 12l6.1 26.5 4.3-1.1M13.5 10l29 4.1L38 44 9 40z"/>
+ <path d="m14 33 22 3.2 2.8-19.1-22-3.2zM12 24h4m20-1 8-2"/>
+ </g><path d="M26 12Q25 23 13 24Q24 25 23 37Q25 26 37 26Q25.8 24 26 12" fill="currentColor" stroke="none"/>
+</symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M6 3.8q0-1.45 1.25-.7L21 11.26q1.25.74 0 1.48L7.25 20.9Q6 21.65 6 20.2z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8 5V19M16 5V19" stroke-width="3.8"/></symbol>
+<symbol id="film" viewBox="0 0 24 24"><rect x="2" y="3.5" width="20" height="17" rx="2"/><path d="M6 4v16M18 4v16M2 9h4M2 15h4M18 9h4M18 15h4"/><path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM15.5 8.5q4 3.5 0 7M18.8 5.5q7 6.5 0 13"/></symbol>
+<symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9.2l5.6 5.6m0-5.6L16 14.8"/></symbol>
+<symbol id="full" viewBox="0 0 24 24"><path d="M3 9V4h6m6 0h6v5m0 6v5h-6m-6 0H3v-5"/></symbol>
+<symbol id="home" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8M5 10v11h5v-7h4v7h5V10"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="m5 5 11 7-11 7zm14 0v14"/></symbol>
+<symbol id="retry" viewBox="0 0 24 24"><path d="M4 10a8.5 8.5 0 1 1 2 8M4 4v6h6"/></symbol>
+<symbol id="keys" viewBox="0 0 24 24"><rect x="1.8" y="5" width="20.4" height="14" rx="2.5"/><path d="M5 9h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M5 12h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M8 15h8"/></symbol>
+<symbol id="leaf" viewBox="0 0 24 24"><path d="M2 4Q24 1 21 20Q4 22 2 4Z" fill="currentColor"/><path d="M5 7q7 4 16 13" stroke="#825b32" stroke-width="1.5"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+<symbol id="cross" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+</defs>
+</svg>
+<main id="app" data-mode="loading">
+<canvas id="gl"></canvas><canvas id="level" hidden></canvas><canvas id="filmFX"></canvas>
+<div id="landing" hidden>
+ <div class="mist"></div><div class="dust" id="dust"></div>
+ <div class="logo"><svg><use href="#mark"/></svg><span>ISEKAI</span></div>
+ <div class="identity">
+ <div class="kicker"><i></i>试印版人生<span>PROLOGUE</span></div>
+ <h1>相纸<em>之</em>间<span class="flourish"><svg><use href="#star"/></svg><svg><use href="#star"/></svg></span></h1>
+ <div class="english">BETWEEN THE PRINTS</div>
+ <p>“ 给自己也印一个手办吧。 ”</p>
+ <div class="launch"><button id="begin" class="primary"><svg><use href="#play"/></svg>开始体验</button>
+ <button id="demo" class="secondary"><svg><use href="#film"/></svg>自动演示</button></div>
+ </div>
+ <div class="edition"><span class="rule"></span>白潮客厅<svg><use href="#star"/></svg>四季回廊</div>
+ <div class="folio"><span>01</span><i></i>SYLVIA</div>
+</div>
+<div id="toolbar" hidden>
+ <button id="homeBtn" title="返回封面（Esc）" aria-label="返回封面"><svg><use href="#home"/></svg></button>
+ <button id="instructions" title="操作说明（?）" aria-label="操作说明"><svg><use href="#keys"/></svg></button>
+ <button id="audio" title="声音（M）" aria-label="声音"><svg><use href="#speaker"/></svg></button>
+ <button id="fullscreen" title="全屏（F）" aria-label="全屏"><svg><use href="#full"/></svg></button>
+</div>
+<div id="levelHUD" hidden>
+ <div class="chapter"><div id="section"></div><div id="seasonTitle"></div></div>
+ <div class="meter"><svg><use href="#leaf"/></svg><span id="leaves">0 / 6</span></div>
+ <div id="seasons"><button data-season="0">1 <b>春</b></button><button data-season="1">2 <b>夏</b></button><button data-season="2">3 <b>秋</b></button><button data-season="3">4 <b>冬</b></button></div>
+ <div id="guide"></div><div id="progress"></div>
+</div>
+<div id="seamHelp" hidden><div class="seam-line"><kbd>A</kbd> 后退 <i></i><kbd>D</kbd> 向右跨入画中 <svg><use href="#arrow"/></svg></div><div class="delicate">松开按键，可以停在两张相纸之间</div></div>
+<button id="take" hidden><svg><use href="#film"/></svg>演示中<span>接管</span></button>
+<div id="touch" hidden><div><button data-key="KeyA">◀</button><button data-key="KeyD">▶</button></div><div id="actions"><button data-key="KeyS">↓</button><button data-key="KeyJ">斩</button><button data-key="KeyX">冲</button><button data-key="Space">跳</button></div></div>
+<button id="printAction" class="primary" hidden><kbd>E</kbd> 试印手办</button>
+<div id="toast" hidden></div>
+<div id="strip" hidden>
+ <button title="暂停 / 播放" aria-label="暂停" id="playBtn"><svg><use href="#pause"/></svg></button>
+ <button id="replayBtn" title="重播（R）" aria-label="重播"><svg><use href="#retry"/></svg></button>
+ <span id="now">00.00</span>
+ <input id="scrub" type="range" min="0" max="14.8" step=".005" value="0" aria-label="开场进度">
+ <span>14.80</span><button id="speed">1×</button><button id="skip">去接缝 <svg><use href="#next"/></svg></button>
+</div>
+<div id="end" hidden>
+ <div class="kicker"><i></i>试印完成<span>01 / 01</span></div>
+ <h2>手心里的我</h2>
+ <p id="record"></p>
+ <div class="launch"><button class="primary" id="again"><svg><use href="#retry"/></svg>重播开场</button><button id="againLevel" class="secondary">重玩第一关</button><a class="secondary" href="./index.html">返回主工程</a></div>
+</div>
+<div id="pauseCard" hidden><button id="resume"><svg><use href="#play"/></svg>继续</button></div>
+<div id="help" hidden>
+ <article>
+  <button id="closeHelp" title="关闭" aria-label="关闭"><svg><use href="#cross"/></svg></button>
+  <div class="kicker"><i></i>操作说明</div><h2>从相纸到四季回廊</h2>
+  <dl>
+    <dt>开场</dt><dd>空格暂停，← → 逐帧查看。可拖动进度条，或直接去接缝。</dd>
+    <dt>接缝</dt><dd>按住 D 向右走，松开停步，A 可以退回。整个人过缝后进入跑酷。</dd>
+    <dt>跑酷</dt><dd>A / D 移动，空格跳跃，Shift 空冲，J 挥斩，S + J 下劈。按住 J 可自动击铃。</dd>
+    <dt>换季</dt><dd>1 春花、2 夏荷、3 秋风、4 冬冰。K 循环换季，B 回存档点，终点按 E 试印。</dd>
+    <dt>演示</dt><dd>自动演示中按方向键即可接管。P 暂停，M 静音，H 隐藏控件，Esc 返回封面。</dd>
+  </dl>
+  <div class="shorts"><button id="toSeam">直接去接缝</button><button id="toLevel">直接跑酷</button><button id="resolution">画质</button><a href="./index.html">返回主工程</a></div>
+ </article>
+</div>
+<div id="loading"><svg><use href="#mark"/></svg><strong>相纸之间</strong><div id="bar"><i></i></div><small id="loaded">正在展开画片</small></div>
+</main>
+<script type="module" src="/src/demos/passage-ep6/main.ts"></script>
+</body>
+</html>

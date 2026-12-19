@@ -8,8 +8,11 @@ import {
   QUALITY_MAX_DPR,
   QUALITY_MIN_SCALE,
   QUALITY_PIXEL_BUDGETS,
+  SOFT_ANIME_OUTLINE_DEFAULT,
   classifyGpuRenderer,
   createAdaptiveScaleGovernor,
+  enableDisplaySrgbInOffscreenRt,
+  resolveSoftAnimeOutlineConfig,
   shortenGpuName,
 } from './gpu-ao.ts'
 
@@ -112,4 +115,50 @@ test('AO-preserving blend presets keep RGB factors while freezing destination al
   assert.equal(PRESERVE_AO_ADDITIVE_BLEND.blendEquationAlpha, T.AddEquation)
   assert.equal(PRESERVE_AO_ADDITIVE_BLEND.blendSrcAlpha, T.ZeroFactor)
   assert.equal(PRESERVE_AO_ADDITIVE_BLEND.blendDstAlpha, T.OneFactor)
+})
+
+test('resolveSoftAnimeOutlineConfig preserves defaults, toggles cleanly, and clamps bounds', () => {
+  assert.equal(SOFT_ANIME_OUTLINE_DEFAULT.enabled, true)
+  assert.equal(SOFT_ANIME_OUTLINE_DEFAULT.opacity, 0.56)
+  assert.equal(SOFT_ANIME_OUTLINE_DEFAULT.width, 1.0)
+  assert.equal(SOFT_ANIME_OUTLINE_DEFAULT.creaseStrength, 0.44)
+  assert.equal(SOFT_ANIME_OUTLINE_DEFAULT.charBoost, 1.08)
+
+  const disabled = resolveSoftAnimeOutlineConfig(false)
+  assert.equal(disabled.enabled, false)
+  assert.equal(disabled.opacity, SOFT_ANIME_OUTLINE_DEFAULT.opacity)
+
+  const clamped = resolveSoftAnimeOutlineConfig({
+    opacity: 9,
+    width: 0.1,
+    silStrength: -2,
+    creaseStrength: 5,
+    charBoost: 99,
+  })
+  assert.equal(clamped.enabled, true)
+  assert.equal(clamped.opacity, 1)
+  assert.equal(clamped.width, 0.5)
+  assert.equal(clamped.silStrength, 0)
+  assert.equal(clamped.creaseStrength, 2)
+  assert.equal(clamped.charBoost, 2)
+})
+
+test('enableDisplaySrgbInOffscreenRt patches built-in materials once and preserves AO alpha on transparent decals', () => {
+  const g = new T.Group()
+  const stdMat = new T.MeshStandardMaterial({ color: 0xffffff })
+  const decalMat = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true })
+  const customMat = new T.ShaderMaterial()
+  g.add(new T.Mesh(new T.BoxGeometry(), stdMat))
+  g.add(new T.Mesh(new T.PlaneGeometry(), decalMat))
+  g.add(new T.Mesh(new T.PlaneGeometry(), customMat))
+
+  const uRtActive = { value: 0 }
+  enableDisplaySrgbInOffscreenRt(g, uRtActive)
+  enableDisplaySrgbInOffscreenRt(g, uRtActive) // idempotent
+
+  assert.equal((stdMat.userData as { __srgbRtPatched?: boolean }).__srgbRtPatched, true)
+  assert.equal(stdMat.customProgramCacheKey().includes('rt-srgb-v1'), true)
+  assert.equal(decalMat.blending, T.CustomBlending)
+  assert.equal(decalMat.blendDstAlpha, T.OneFactor)
+  assert.equal((customMat.userData as { __srgbRtPatched?: boolean }).__srgbRtPatched, undefined)
 })

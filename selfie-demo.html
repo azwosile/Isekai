@@ -1,29 +1,49 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#080d1c" />
-    <title>自拍入画 · 独立镜头样片</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c1424" />
+    <title>异世界 · 3D 小人微缩相机自拍入画演示</title>
   </head>
   <body>
-    <main class="demo-shell">
-      <canvas id="stage" aria-label="3D 小人自拍入画镜头演示"></canvas>
-      <canvas id="paper2d" aria-label="2D 小人相片画面"></canvas>
-      <div class="vignette"></div>
-      <header class="demo-head">
-        <div>
-          <div class="eyebrow">ISEKAI / CAMERA PORTAL STUDY</div>
-          <h1>自拍入画</h1>
-          <p>一台小相机，把立体的人送进平面的相片。</p>
+    <main id="viewport">
+      <canvas id="canvas3d" tabindex="0" aria-label="3D 白潮客厅 · Q版希尔薇娅微缩相机自拍入画"></canvas>
+      <canvas id="canvas2d" tabindex="0" aria-label="2D 四季回廊实机关卡"></canvas>
+      <div id="shutterFlash" aria-hidden="true"></div>
+      <div id="bootOverlay">
+        <div class="boot-card">
+          <div class="boot-title">正在加载白潮客厅与 Q 版希尔薇娅…</div>
+          <div class="boot-sub" id="bootSub">离线资源解压中（无需联网）</div>
         </div>
-        <button id="replay" type="button">重新演示</button>
+      </div>
+
+      <header class="hud-top">
+        <div class="badge-group">
+          <span class="pill accent" id="modeBadge">3D 白潮相片桌</span>
+          <span class="pill" id="phaseTitle">举机自拍</span>
+        </div>
+        <div class="caption-line" id="phaseDetail">3D 小人举起微缩相机对准自己取景</div>
       </header>
-      <div class="shot-caption" id="shotCaption">建立空间 · 3D 小人待机</div>
-      <div class="timeline"><span id="timelineFill"></span></div>
-      <div class="mode-chip" id="modeChip">3D STUDIO</div>
-      <div class="hint">点击画面或按 R 重播 · 自动循环</div>
+
+      <footer class="hud-bottom">
+        <div class="phase-rail" id="phaseRail" role="tablist" aria-label="镜头阶段"></div>
+        <div class="scrub-row">
+          <input id="timeScrubber" type="range" min="0" max="7.6" step="0.01" value="0" aria-label="时间轴进度" />
+          <span class="time-readout" id="timeReadout">0.00 / 7.58 s</span>
+        </div>
+        <div class="controls-row">
+          <div class="btn-group">
+            <button type="button" id="btnReplay" title="重播完整动画 (R)">重播 <kbd>R</kbd></button>
+            <button type="button" id="btnPause" title="暂停 / 继续 (Space)">暂停 <kbd>Space</kbd></button>
+            <button type="button" id="btnCamera" title="切换电影镜头 / 自由拖转观察 (V)">镜头：电影 <kbd>V</kbd></button>
+            <button type="button" id="btnPalette" title="切换白潮客厅光线 (C)">光线：月蓝 <kbd>C</kbd></button>
+            <button type="button" id="btnMute" title="静音 / 开启音效 (M)">音效：开 <kbd>M</kbd></button>
+          </div>
+          <div class="hint-2d" id="hint2d">点击上方阶段可直达任意镜头 · 拖动画面可自由观察（切至自由镜头）</div>
+        </div>
+      </footer>
     </main>
-    <script type="module" src="/src/demos/selfie-portal-demo.ts"></script>
+    <script type="module" src="/src/demos/selfie-entry/main.ts"></script>
   </body>
 </html>
