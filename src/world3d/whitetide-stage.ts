@@ -170,6 +170,7 @@ export interface WhiteTideStageOptions {
   readonly onPrintStatusChange: (status: { active: boolean; progress: number; label: string }) => void
   readonly onPerfUpdate?: (perf: GpuPerfSnapshot, info: WhiteTideRuntimeInfo) => void
   readonly onWallSelfieBanner?: (text: string) => void
+  readonly onBossShutter?: () => void
   readonly onBossAmbushComplete?: () => void
 }
 
@@ -1822,6 +1823,7 @@ export function mountWhiteTideStage(
       sfx.bossAmbush()
     },
     onBossShutter: () => {
+      options.onBossShutter?.()
       sfx.bossShutter()
       sfx.absorb()
     },

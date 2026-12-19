@@ -1,0 +1,24 @@
+#narration {
+  position: fixed;
+  z-index: 28;
+  left: 50%;
+  bottom: clamp(82px, 15vh, 160px);
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(88vw, 39em);
+  padding: .55em 1.5em;
+  color: #fff9e9;
+  background: linear-gradient(90deg, transparent, #071827e8 6%, #071827e8 94%, transparent);
+  text-shadow: 0 1px 4px #031423;
+  text-align: center;
+  text-wrap: balance;
+  font: 500 clamp(15px, 1.46vw, 25px)/1.6 "Microsoft YaHei", sans-serif;
+  letter-spacing: .035em;
+  pointer-events: none;
+}
+#narration:empty, #app[data-phase="wakeup"]:has(#narration:not(:empty)) #wakeupCaption {display:none}
+#app[data-phase="seam"] #narration {bottom: 27vh}
+#app[data-phase="level1"] #narration {bottom: clamp(58px, 9vh, 105px)}
+#app[data-phase="print-return"] #narration {bottom: 8vh}
+@media(max-height:500px) { #narration {font-size:13px; bottom:20vh} }

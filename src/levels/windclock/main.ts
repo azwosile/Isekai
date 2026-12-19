@@ -10,6 +10,9 @@ import { TowerStage } from './tower-stage.ts'
 import { HUD, el } from './hud.ts'
 import { clearChapter1Handoff, readChapter1Handoff } from '../../shared/chapter-handoff.ts'
 import './windclock.css'
+import '../../shared/audio/narrator.css'
+import { Narrator } from '../../shared/audio/narrator.ts'
+import { windNarration } from './narration.ts'
 
 // Development and Pages use the repository assets. The single HTML build
 // supplies the exact same bytes, on demand, without changing fetch globally.
@@ -47,6 +50,10 @@ const menu = el<HTMLDialogElement>('#menu')
 const mode = () => store.read.getState().activeDimension
 const paper = () => mode() === 'world_2d'
 const full = () => !paper() && store.read.getState().worldFlags['world3d.avatarMode'] === 'ep6-full'
+const voice = new Narrator(import.meta.glob<string>('./voice/*.mp3', {
+  eager: true, query: '?inline', import: 'default',
+}), el('#narration'))
+let story = windNarration(voice, scene.desk, paper)
 const pointer = { x: 0, y: 0 }
 let canvas3!: HTMLCanvasElement
 let world: WhiteTideStageAdapter
@@ -59,7 +66,7 @@ let returnFade = 0
 let lastStats = 0
 let endingShown = false
 let loadingActor = false
-const locked = () => !started || menu.open || loadingActor || !!scene.echo || !!store.read.getState().pending ||
+const locked = () => !started || (!!completedAt && !endingShown) || menu.open || loadingActor || !!scene.echo || !!store.read.getState().pending ||
   (!paper() && world.isTransitionBusy())
 
 const stage = createStage<MainWorld, DimensionState<MainWorld>>({
@@ -72,9 +79,9 @@ const stage = createStage<MainWorld, DimensionState<MainWorld>>({
       onSnapPhase: () => {},
       onPrintStatusChange: s => hud.printStatus(s),
       onWallSelfieBanner: text => hud.setEchoBanner(text),
+      onBossShutter: () => voice.say('b11'),
       onBossAmbushComplete: () => {
         if (!completedAt) completedAt = played
-        openPage('ending')
       },
     })
     return world
@@ -192,6 +199,7 @@ async function print(exit: 'terminal' | 'return') {
 
 function mute() {
   sound.muted = !sound.muted
+  voice.muted = sound.muted
   store.dispatch({ type: 'AUDIO_MUTED', muted: sound.muted })
   document.querySelector('#soundBtn use')!.setAttribute('href', sound.muted ? '#mute' : '#sound')
   el('#toggleSound').textContent = sound.muted ? 'M　已静音' : 'M　音效开'
@@ -227,6 +235,7 @@ function openPage(kind: 'help' | 'pause' | 'ending' | 'restart') {
   el('#restart').textContent = confirm ? '确定重开' : '重新试玩'
   el('#original').hidden = (!chapterLink && Boolean(window.__windAsset)) || confirm
   settings()
+  voice.pause(true)
   if (!menu.open) menu.showModal()
   menu.scrollTop = 0
   el('#resume').focus()
@@ -234,6 +243,7 @@ function openPage(kind: 'help' | 'pause' | 'ending' | 'restart') {
 
 function closePage() {
   menu.close()
+  voice.pause(document.hidden)
   last = 0
   if (!document.hidden) run()
 }
@@ -248,6 +258,8 @@ async function restart() {
   progress.begin()
   tower.reset()
   world.resetLocal()
+  voice.reset()
+  story = windNarration(voice, scene.desk, paper)
   if (stage.current !== 'reality_3d') await stage.activate('reality_3d')
   tower.photo(0, false)
   world.mark2DDirty()
@@ -316,7 +328,7 @@ function hotkey(e: KeyboardEvent) {
     e.stopImmediatePropagation()
     if (code === 'Space') {
       e.preventDefault()
-      if (!e.repeat && !paper()) world.skipChapterSelfie?.()
+      if (!e.repeat && !paper() && world.skipChapterSelfie?.()) voice.skip()
     }
     return
   }
@@ -406,6 +418,7 @@ menu.addEventListener('cancel', e => { e.preventDefault(); closePage() }, { sign
 document.addEventListener('visibilitychange', () => {
   resetInput()
   last = 0
+  voice.pause(document.hidden || menu.open)
   if (document.hidden) cancelAnimationFrame(raf)
   else run()
 }, { signal })
@@ -433,6 +446,12 @@ function tick(now: number) {
   if (!started || document.hidden || menu.open) return
   const dt = last ? Math.max(0, Math.min(0.05, (now - last) / 1000)) : 0
   last = now
+  voice.tick(dt)
+  if (completedAt && !endingShown) {
+    if (!voice.busy) openPage('ending')
+    else raf = requestAnimationFrame(tick)
+    return
+  }
   played += dt
   if (scene.echo) {
     scene.echo.elapsed += dt
@@ -440,6 +459,10 @@ function tick(now: number) {
     if (scene.echo.elapsed >= scene.echo.duration) finishEcho()
   } else {
     stage.update({ dt, pointer })
+    if (!locked() && !full()) {
+      if (paper()) story.tower(dt, tower.tower, tower.renderer)
+      else story.desk(dt)
+    }
   }
   hud.update(now, paper(), full(), world.isTransitionBusy())
   if (returnFade > 0) {
@@ -570,6 +593,7 @@ ready.catch(error => {
 function dispose() {
   if (signal.aborted) return
   started = false
+  voice.reset()
   hud.hideItemPickup()
   lifetime.abort()
   cancelAnimationFrame(raf)

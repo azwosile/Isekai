@@ -1,4 +1,7 @@
 import './opening.css'
+import '../../shared/audio/narrator.css'
+import { Narrator } from '../../shared/audio/narrator.ts'
+import { openingNarration } from './narration.ts'
 import { createNextChapter } from './next-chapter.ts'
 import * as T from 'three'
 import { common as roomSunCommon } from '../../../experiments/modern-room/roomSun.ts'
@@ -245,6 +248,14 @@ async function main(): Promise<void> {
   const tmpProj = new T.Vector3()
 
   let state: OpeningMachineState = createInitialOpeningState()
+  const voice = new Narrator(import.meta.glob<string>('./voice/*.mp3', {
+    eager: true, query: '?inline', import: 'default',
+  }), byId('narration'))
+  let story = openingNarration(voice, () => state.phase)
+  function resetStory() {
+    voice.reset()
+    story = openingNarration(voice, () => state.phase)
+  }
   let paletteIndex = 2 // Default: 月蓝 midnight rain palette
   let quality: 0 | 1 | 2 = stage.gpu.recommendedQuality
   let muted = false
@@ -301,6 +312,7 @@ async function main(): Promise<void> {
 
   function applyMuted(next: boolean): void {
     muted = next
+    voice.muted = next
     sfx.muted = next
     if (audio.muted !== next) {
       audio.mute()
@@ -350,7 +362,7 @@ async function main(): Promise<void> {
 
   const nextChapter = createNextChapter(
     () => ({ muted, palette: paletteIndex, quality }),
-    () => { audio.stop(); clearInputs() },
+    () => { voice.skip(); audio.stop(); clearInputs() },
     settings => {
       resetAllToTitle()
       applyMuted(settings.muted)
@@ -416,7 +428,7 @@ async function main(): Promise<void> {
     resizeSurfaces()
   }
 
-  function updateRoamHud(): void {
+  function updateRoamHud(dt = 0): void {
     const pose = roamController.getPose()
     const obj = getObjectiveState(state.phase, pose.x, pose.z)
     zoneTag.textContent = obj.zoneLabel
@@ -437,6 +449,7 @@ async function main(): Promise<void> {
     tmpProj.project(roamCam)
     const behind = tmpProj.z > 1
     const offscreen = behind || Math.abs(tmpProj.x) > 0.94 || Math.abs(tmpProj.y) > 0.9
+    story.roam(dt, pose.x, pose.z, !offscreen || obj.canTriggerSelfie)
     if (offscreen && !obj.canTriggerSelfie) {
       let nx = tmpProj.x
       let ny = tmpProj.y
@@ -483,7 +496,7 @@ async function main(): Promise<void> {
 
     let guideHtml = stats.roomHint
     if (!autoDemo && stats.roomIndex === 0 && stats.playerX - COURSE_ROOM_ORIGIN_X < 320) {
-      guideHtml = '<b>A / D</b> 移动　<b>4</b> 冻住溪流　<b>1</b> 切春踩花苞　<b>J</b> 击铃　<b>Space</b> 跳跃　<b>Shift</b> 空冲'
+      guideHtml = '<b>A / D</b> 移动　<b>K</b> 循环换季　<b>4</b> 冻住溪流　<b>1</b> 切春踩花苞　<b>J</b> 击铃　<b>Space</b> 跳跃　<b>Shift</b> 空冲'
     }
     if (preview) guideHtml = '四时协奏顶　·　最后一记秋铃'
     if (stats.nearTerminal) {
@@ -533,6 +546,7 @@ async function main(): Promise<void> {
     cutsceneClock = PASSAGE_ARRIVAL_TIME
     bridge.resetSeam()
     state = jumpToPhase(state, 'seam')
+    voice.say('a04', () => state.phase === 'seam')
     cutsceneStageTag.textContent = '跨缝入画 · 走向第一关'
     syncPhaseUI()
     audio.stop()
@@ -551,6 +565,7 @@ async function main(): Promise<void> {
   }
 
   function enterLevel1Phase(fresh = false): void {
+    if (fresh) resetStory()
     releaseTerminal()
     blackoutCurtain.style.opacity = '0'
     wakeupPose.restore()
@@ -590,6 +605,8 @@ async function main(): Promise<void> {
     }
     titleFadeTimer = 0.45
     state = startFromTitle(state)
+    voice.say('a01')
+    voice.tick(0)
     syncPhaseUI()
   }
 
@@ -615,6 +632,7 @@ async function main(): Promise<void> {
   }
 
   function resetAllToTitle(): void {
+    resetStory()
     releaseTerminal()
     debugSleepCamOverride = null
     wakeupSwappedToStanding = false
@@ -641,6 +659,7 @@ async function main(): Promise<void> {
     if (!isOpeningPhase(targetRaw)) {
       throw new Error(`Unsupported phase: ${targetRaw}`)
     }
+    resetStory()
     debugSleepCamOverride = null
     clearInputs()
     audio.stop()
@@ -820,11 +839,12 @@ async function main(): Promise<void> {
       holdAttack: hasKey('KeyJ'),
       pressDash: takeKey('ShiftLeft', 'ShiftRight', 'KeyX'),
       setSeason,
-      cycleSeason: takeKey('KeyR', 'KeyK'),
+      cycleSeason: takeKey('KeyK'),
     }
   }
 
   function handleLevel1Event(ev: SimEvent): void {
+    if (!autoDemo && !preview) story.event(ev, stage.game.sim)
     if (ev.type === 'respawn') {
       const hints: Record<typeof ev.reason, string> = {
         water: '按 4 冻住水面再起跑',
@@ -889,7 +909,7 @@ async function main(): Promise<void> {
 
         roamController.stepRoam({ forward, right, run, orbitYawDelta }, clock, dt, roamCam)
         renderRoamScene()
-        updateRoamHud()
+        updateRoamHud(dt)
 
         if (takeKey('KeyE') && canInteractWithSelfie('roam', roamController.getPose().x, roamController.getPose().z)) {
           triggerSelfieAction(false)
@@ -920,6 +940,7 @@ async function main(): Promise<void> {
           enterSeamPhase()
         } else {
           if (dt > 0 && !muted) audio.intro(cutsceneClock, true, 1)
+          if (cutsceneClock >= 6.42) voice.say('a03', () => state.phase === 'cutscene')
           const label =
             cutsceneClock < 2.15
               ? '自拍过场 · 举起拍立得'
@@ -954,6 +975,7 @@ async function main(): Promise<void> {
       case 'travel': {
         cutsceneClock += dt
         const done = bridge.stepTravel(dt, cutsceneClock)
+        if (bridge.seam.travel >= 0.824) voice.say('a05')
         if (done) {
           state = enterLevel1(state)
           enterLevel1Phase(false)
@@ -970,6 +992,7 @@ async function main(): Promise<void> {
           if (dt > 0 && !muted) audio.music(levelClock)
           bridge.stepLevel1(dt, sampleLevel1Input, autoDemo || preview, handleLevel1Event)
           const sim = stage.game.sim
+          if (!autoDemo && !preview) story.course(sim)
           if (sim.nearTerminal && sim.player.on) {
             riftTime = 0
             app.dataset.rift = 'true'
@@ -994,6 +1017,7 @@ async function main(): Promise<void> {
       case 'print-return': {
         state = advancePrintReturn(state, dt)
         firstPrint.frame(state.printTime)
+        if (state.printTime >= 4.39) voice.say('a11')
         if (state.phase === 'complete') {
           if (!muted) audio.passage()
           syncPhaseUI()
@@ -1018,7 +1042,11 @@ async function main(): Promise<void> {
     }
     lastRaf = now
     lastStepAt = now
-    stepFrame(dt)
+    voice.pause(helpOpen || document.hidden)
+    if (!document.hidden) {
+      stepFrame(dt)
+      voice.tick(dt)
+    }
     requestAnimationFrame(animate)
   }
 
@@ -1065,6 +1093,7 @@ async function main(): Promise<void> {
 
     if (state.phase === 'wakeup') {
       if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
+        voice.skip()
         state = skipWakeup(state)
         enterRoamPhase(true)
       }
@@ -1087,6 +1116,7 @@ async function main(): Promise<void> {
 
     if (state.phase === 'cutscene') {
       if (e.code === 'Enter' || e.code === 'Space') {
+        voice.skip()
         state = skipCutsceneToSeam(state)
         enterSeamPhase()
       }
@@ -1134,6 +1164,7 @@ async function main(): Promise<void> {
     heldKeys.delete(e.code)
   })
 
+  document.addEventListener('visibilitychange', () => voice.pause(helpOpen || document.hidden))
   window.addEventListener('blur', clearInputs)
   window.addEventListener('resize', resizeSurfaces)
 
@@ -1180,12 +1211,14 @@ async function main(): Promise<void> {
   byId('prologueBtn').addEventListener('click', () => triggerStartGame())
   byId('skipWakeupBtn').addEventListener('click', () => {
     if (state.phase !== 'wakeup') return
+    voice.skip()
     state = skipWakeup(state)
     enterRoamPhase(true)
   })
   interactPrompt.addEventListener('click', () => triggerSelfieAction(false))
   skipCutsceneBtn.addEventListener('click', () => {
     if (state.phase !== 'cutscene') return
+    voice.skip()
     state = skipCutsceneToSeam(state)
     enterSeamPhase()
   })
