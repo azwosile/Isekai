@@ -35,7 +35,7 @@ function view(sim) {
   }
 }
 
-/** 1-1 霜溪花阶 — winter ice stream → spring bud bounce + vine bell → top-right step. */
+/** 1-1 霜溪花阶 — autumn start → switch Winter for the ice stream → switch Spring for bud + vine. */
 function createSolver11() {
   let attacked = false
   return {
@@ -45,6 +45,10 @@ function createSolver11() {
     tick(sim) {
       const { p, x, on } = view(sim)
       const input = { axis: 1, down: false, holdJump: true }
+      if (sim.season === 'autumn') {
+        input.setSeason = 'winter'
+        return input
+      }
       if (sim.season === 'winter') {
         // Cross the 520px frozen stream on winter ice; only switch on the far bank.
         if (on === '花岸' && x >= 830) input.setSeason = 'spring'
@@ -61,7 +65,7 @@ function createSolver11() {
   }
 }
 
-/** 1-2 回风花崖 — winter thaw-free thorns → spring bud bounce → leftward vine bell → top-left ledge. */
+/** 1-2 回风花崖 — autumn start → switch Winter for snow thorns → switch Spring for bud + return vine. */
 function createSolver12() {
   let attacked = false
   return {
@@ -71,6 +75,10 @@ function createSolver12() {
     tick(sim) {
       const { p, x, on } = view(sim)
       const input = { axis: 1, down: false, holdJump: true }
+      if (sim.season === 'autumn') {
+        input.setSeason = 'winter'
+        return input
+      }
       if (sim.season === 'winter') {
         // Snow thorns are safe only in winter; switch to spring only once on 花崖.
         if (on === '花崖' && x >= 815) input.setSeason = 'spring'

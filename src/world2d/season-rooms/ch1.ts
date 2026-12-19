@@ -2,10 +2,12 @@ import type { RoomSpec } from '../season-room-blueprint.ts'
 import { bell, bud, leaf, slab } from '../season-room-blueprint.ts'
 
 /**
- * Chapter 1 — 冰河与花风 (winter → spring).
+ * Chapter 1 — 冰河与花风 (autumn → winter → spring).
  * Two one-way, single-screen rooms. Both go up ~490px and end on a high ledge:
  * 1-1 climbs to the top-right, 1-2 rings a vine bell back to the top-left.
- * Each room is 4 slabs / 1 required vine bell / 1 spring bud; no optional platforms.
+ * Both rooms start in autumn, so the player must actually switch to Winter for the water /
+ * thorns, then to Spring for the bud and vine. Each room is 4 slabs / 1 required vine bell /
+ * 1 spring bud; no optional platforms.
  */
 export const CH1_ROOMS: readonly RoomSpec[] = [
   {
@@ -13,10 +15,11 @@ export const CH1_ROOMS: readonly RoomSpec[] = [
     chapter: 0,
     slot: 0,
     title: '霜溪花阶',
-    entrySeason: 'winter',
+    hint: '先按4切「冬」冻结溪流并滑过；到花岸再切「春」踩花苞、打藤铃上顶。',
+    entrySeason: 'autumn',
     entry: { x: 120, slab: '霜岸', facing: 1 },
     portal: { x: 1090, y: 185 },
-    requiredSeasons: ['spring'],
+    requiredSeasons: ['winter', 'spring'],
     requiredBells: ['回春藤铃'],
     slabs: [
       // entry bank → 520px frozen stream (too wide to jump+dash: winter only) → blossom bank → high step
@@ -38,10 +41,11 @@ export const CH1_ROOMS: readonly RoomSpec[] = [
     chapter: 0,
     slot: 1,
     title: '回风花崖',
-    entrySeason: 'winter',
+    hint: '先按4切「冬」滑过雪棘；到花崖再切「春」踩花苞，向左回打藤铃回左上平台。',
+    entrySeason: 'autumn',
     entry: { x: 110, slab: '雪岸', facing: 1 },
     portal: { x: 185, y: 190 },
-    requiredSeasons: ['spring'],
+    requiredSeasons: ['winter', 'spring'],
     requiredBells: ['回风藤铃'],
     slabs: [
       // 520px snow-thorn slope (winter only) → blossom cliff → the top-left return ledge.
