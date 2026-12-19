@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {PRESERVE_AO_ADDITIVE_BLEND} from './surface-map.ts'
 
 // Depth-tested additive light proxies. They never blur the rendered frame.
 export function halos(clock:{value:number},moon:{value:number}){
@@ -28,7 +29,7 @@ export function halos(clock:{value:number},moon:{value:number}){
   geometry.instanceCount=kind.length
   geometry.setAttribute('origin',new T.InstancedBufferAttribute(new Float32Array(centers),4))
   geometry.setAttribute('kind',new T.InstancedBufferAttribute(new Float32Array(kind),1))
-  const material=new T.ShaderMaterial({depthWrite:false,transparent:true,blending:T.AdditiveBlending,
+  const material=new T.ShaderMaterial({depthWrite:false,transparent:true,...PRESERVE_AO_ADDITIVE_BLEND,
     uniforms:{clock,moon},
     vertexShader:`
       attribute vec4 origin;

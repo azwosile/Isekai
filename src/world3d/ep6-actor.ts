@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { ACTOR_SHADOW_LAYER } from '../../experiments/modern-room/roomLight.ts'
+import { PRESERVE_AO_NORMAL_BLEND } from './gpu-ao.ts'
 import {
   SYLVIA_FULL_SPECS,
   getSylviaFullModelUrl,
@@ -10,6 +11,12 @@ import {
   type SylviaFullTier,
   type SylviaTideLighting,
 } from './sylvia-full.ts'
+
+const EP6_SCALE = resolveSylviaFullScale(SYLVIA_FULL_SPECS.defaultLifeSizeMeters)
+/** Stride-locked natural walking speed at 1.72 m scale (~1.266 m/s). */
+export const EP6_WALK_SPEED = SYLVIA_FULL_SPECS.walkStrideRawMeters * EP6_SCALE
+/** Stride-locked jogging speed at 1.72 m scale (~2.848 m/s). */
+export const EP6_RUN_SPEED = SYLVIA_FULL_SPECS.runStrideRawMeters * EP6_SCALE * 1.5
 
 export interface Ep6ExpressionPreset {
   readonly id: string
@@ -33,7 +40,16 @@ export interface Ep6RoamingActor {
   readonly avatar: SylviaFullAvatar
   readonly footShadow: T.Mesh
   readonly triangles: number
-  readonly update: (walkPhase: number, moveWeight: number, clock: number, dt: number, yawRate: number) => void
+  readonly update: (
+    distance: number,
+    moveWeight: number,
+    runBlend: number,
+    clock: number,
+    dt: number,
+    yawRate: number,
+  ) => void
+  readonly resetLocomotion: () => void
+  readonly getPhase: () => number
   readonly setWave: (active: boolean) => void
   readonly isWaving: () => boolean
   readonly isWaveActive: () => boolean
@@ -50,6 +66,7 @@ interface BoneBinding {
 
 interface SpringEntry {
   readonly binding: BoneBinding
+  readonly postState: PostBlendBoneState
   x: number
   v: number
   readonly side: number
@@ -57,24 +74,18 @@ interface SpringEntry {
   readonly seed: number
 }
 
-interface SideRig {
-  readonly dir: 1 | -1
-  readonly upperArm: BoneBinding | null
-  readonly forearm: BoneBinding | null
-  readonly hand: BoneBinding | null
-  readonly fingers1: readonly BoneBinding[]
-  readonly fingers2: readonly BoneBinding[]
-  readonly thigh: BoneBinding | null
-  readonly shin: BoneBinding | null
-  readonly foot: BoneBinding | null
-  readonly skirtFront: BoneBinding | null
-  readonly skirtBack: BoneBinding | null
+interface PostBlendBoneState {
+  readonly bone: T.Bone
+  readonly mixerQuat: T.Quaternion
+  dirty: boolean
 }
 
 /**
  * Loads EP6 full-size Sylvia (`sylvia-full-{low,high}.glb`, Meshopt) via `src/world3d/sylvia-full.ts`
- * and equips her with procedural walking articulation, foot grounding, hair/ribbon spring physics,
- * `Wave` clip blending, and 7 expression presets over 13 morph targets.
+ * and equips her with synchronized 3-track locomotion (`Rest` + `Walk_Test` + `Run_Test`),
+ * stride-locked phase advancement, lossless 15-bone `Wave` post-blend, turn/start-stop incremental
+ * hair & ribbon spring physics (without double-driving clip-baked bounce), flight-attenuated foot
+ * grounding, and 7 expression presets over 13 morph targets.
  */
 export async function createEp6RoamingActor(
   tier: SylviaFullTier,
@@ -87,7 +98,7 @@ export async function createEp6RoamingActor(
 
   const root = new T.Group()
   root.name = `Sylvia_EP6_${tier}`
-  meshRoot.scale.setScalar(resolveSylviaFullScale(SYLVIA_FULL_SPECS.defaultLifeSizeMeters))
+  meshRoot.scale.setScalar(EP6_SCALE)
   root.add(meshRoot)
 
   // Put ONLY the skinned character meshes on ACTOR_SHADOW_LAYER so the 512^2 dynamic actor
@@ -96,11 +107,12 @@ export async function createEp6RoamingActor(
     part.layers.enable(ACTOR_SHADOW_LAYER)
   }
 
-  // Soft dual-foot contact shadow matching WhiteTide floor palette
+  // Soft dual-foot contact shadow matching WhiteTide floor palette (preserves rt.a AO mask!)
   const shadowGeo = new T.PlaneGeometry(0.74, 0.44)
   const shadowMat = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    ...PRESERVE_AO_NORMAL_BLEND,
     vertexShader:
       'varying vec2 st; void main(){ st = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader:
@@ -111,16 +123,44 @@ export async function createEp6RoamingActor(
   footShadow.position.y = 0.004
   root.add(footShadow)
 
+  // 1. Capture pure glTF bind pose (quaternions + Hips position) before evaluating Wave peak
   const bones = new Map<string, T.Bone>()
-  const restBones: { bone: T.Bone; rest: T.Quaternion }[] = []
+  const bindQuats = new Map<T.Bone, T.Quaternion>()
   meshRoot.traverse((obj) => {
     if (obj instanceof T.Bone) {
       bones.set(obj.name.replaceAll('.', ''), obj)
-      restBones.push({ bone: obj, rest: obj.quaternion.clone() })
+      bindQuats.set(obj, obj.quaternion.clone())
     }
   })
-  meshRoot.updateMatrixWorld(true)
+  const hipsBone = bones.get('Hips') ?? null
+  const restHipsPos = hipsBone ? hipsBone.position.clone() : new T.Vector3()
 
+  // 2. Sample 15-bone Wave peak pose once, then reset all bones to bind pose and stop Wave action
+  // so Wave never fights the 3-track Rest/Walk/Run mixer or pulls non-Wave bones toward T-pose.
+  const waveTargets: { bone: T.Bone; peak: T.Quaternion }[] = []
+  if (avatar.clip) {
+    const waveBoneKeys = new Set(
+      avatar.clip.tracks.map((tr) => tr.name.replace(/\.(quaternion|position|scale)$/, '').replaceAll('.', '')),
+    )
+    avatar.pose(1, true)
+    for (const key of waveBoneKeys) {
+      const bone = bones.get(key)
+      if (bone) waveTargets.push({ bone, peak: bone.quaternion.clone() })
+    }
+    if (waveTargets.length === 0) {
+      for (const [bone, q] of bindQuats) {
+        if (bone.quaternion.angleTo(q) > 1e-4) {
+          waveTargets.push({ bone, peak: bone.quaternion.clone() })
+        }
+      }
+    }
+    for (const [bone, q] of bindQuats) bone.quaternion.copy(q)
+    if (hipsBone) hipsBone.position.copy(restHipsPos)
+  }
+  avatar.mixer.stopAllAction()
+
+  // 3. Cache world-space parent inverse quaternions & 4 foot/toe probes in pure bind pose
+  root.updateMatrixWorld(true)
   const bindings = new Map<string, BoneBinding>()
   for (const [name, bone] of bones) {
     const parent = bone.parent
@@ -129,60 +169,13 @@ export async function createEp6RoamingActor(
       invParent: parent ? parent.getWorldQuaternion(new T.Quaternion()).invert() : new T.Quaternion(),
     })
   }
-
   const getBind = (name: string): BoneBinding | null => bindings.get(name) ?? null
-
-  // Pre-cache all articulated rig bindings once (zero per-frame template strings or Map lookups!)
-  const sideRigs: readonly SideRig[] = (
-    [
-      ['L', 1],
-      ['R', -1],
-    ] as const
-  ).map(([side, dir]) => {
-    const fingers1: BoneBinding[] = []
-    const fingers2: BoneBinding[] = []
-    for (const finger of ['Index', 'Ring', 'Middle', 'Little'] as const) {
-      const f1 = getBind(`${finger}1${side}`)
-      const f2 = getBind(`${finger}2${side}`)
-      if (f1) fingers1.push(f1)
-      if (f2) fingers2.push(f2)
-    }
-    return {
-      dir,
-      upperArm: getBind(`UpperArm${side}`),
-      forearm: getBind(`Forearm${side}`),
-      hand: getBind(`Hand${side}`),
-      fingers1,
-      fingers2,
-      thigh: getBind(`Thigh${side}`),
-      shin: getBind(`Shin${side}`),
-      foot: getBind(`Foot${side}`),
-      skirtFront: getBind(`SkirtFront${side}`),
-      skirtBack: getBind(`SkirtBack${side}`),
-    }
-  })
-  const chestBind = getBind('Chest')
-  const headBind = getBind('Head')
-
-  const springs: SpringEntry[] = []
-  for (const [name, binding] of bindings) {
-    if (/^(Hair|Locks|Train|Bow)/.test(name)) {
-      springs.push({
-        binding,
-        x: 0,
-        v: 0,
-        side: name.endsWith('L') ? 1 : -1,
-        train: name.startsWith('Train') || name.startsWith('Bow'),
-        seed: name.charCodeAt(Math.max(0, name.length - 2)),
-      })
-    }
-  }
 
   const footProbes: { bone: T.Bone; local: T.Vector3 }[] = []
   for (const side of ['L', 'R'] as const) {
     for (const [partName, zOff] of [
-      ['Foot', -0.05],
-      ['Toe', 0.047],
+      ['Foot', -0.061],
+      ['Toe', 0.088],
     ] as const) {
       const bone = bones.get(`${partName}${side}`)
       if (!bone) continue
@@ -197,7 +190,6 @@ export async function createEp6RoamingActor(
   const tmpQuat = new T.Quaternion()
   const tmpAxis = new T.Vector3()
   const tmpVec = new T.Vector3()
-  const invRootMat = new T.Matrix4()
 
   function rotateBinding(b: BoneBinding | null, ax: number, ay: number, az: number, angle: number): void {
     if (!b) return
@@ -205,17 +197,148 @@ export async function createEp6RoamingActor(
     b.bone.quaternion.premultiply(tmpQuat)
   }
 
+  // 4. Bake 3 s periodic Rest breathing clip (+ static Hips.position track so all 3 tracks sum to 1.0)
+  const idleBuffers = new Map<T.Bone, number[]>()
+  for (const [b] of bindQuats) idleBuffers.set(b, [])
+  for (let i = 0; i <= 24; i++) {
+    const t = (i / 24) * Math.PI
+    for (const [b, q] of bindQuats) b.quaternion.copy(q)
+    const breath = Math.sin(t * 2)
+    rotateBinding(getBind('Chest'), 1, 0, 0, 0.017 + 0.009 * breath)
+    rotateBinding(getBind('Head'), 0, 0, 1, 0.017 + 0.012 * breath)
+    rotateBinding(getBind('Head'), 0, 1, 0, 0.047 * Math.sin(t * 2))
+    for (const side of ['L', 'R'] as const) {
+      const s = side === 'L' ? 1 : -1
+      rotateBinding(getBind(`UpperArm${side}`), 0, 0, 1, -s * (0.166 + 0.014 * breath))
+      rotateBinding(getBind(`UpperArm${side}`), 1, 0, 0, 0.095 + 0.014 * breath)
+      rotateBinding(getBind(`Forearm${side}`), 0, 0, 1, -s * 0.048)
+      rotateBinding(getBind(`Forearm${side}`), 1, 0, 0, -0.232)
+      rotateBinding(getBind(`Hand${side}`), 0, 0, 1, -s * 0.155)
+      rotateBinding(getBind(`Hand${side}`), 0, 1, 0, -s * 0.5)
+      for (const digit of ['Index', 'Middle', 'Ring', 'Little'] as const) {
+        rotateBinding(getBind(`${digit}1${side}`), 0, 0, 1, -s * 0.122)
+        rotateBinding(getBind(`${digit}2${side}`), 0, 0, 1, -s * 0.167)
+      }
+      for (let j = 1; j <= 3; j++) {
+        rotateBinding(getBind(`Hair${j}${side}`), 1, 0, 0, 0.035 + 0.025 * Math.sin(t * 2 - j * 0.57))
+        rotateBinding(getBind(`Train${j}${side}`), 1, 0, 0, 0.032 + 0.021 * Math.sin(t * 2 - j * 0.8))
+      }
+    }
+    for (const [b, arr] of idleBuffers) {
+      arr.push(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w)
+    }
+  }
+  for (const [b, q] of bindQuats) b.quaternion.copy(q)
+
+  const restTimes = Array.from({ length: 25 }, (_, i) => i / 8)
+  const restTracks: T.KeyframeTrack[] = Array.from(idleBuffers, ([b, v]) => {
+    const still = v.every((val, j) => val === v[j % 4])
+    return new T.QuaternionKeyframeTrack(
+      `${b.name}.quaternion`,
+      still ? [0, 3] : restTimes,
+      still ? v.slice(0, 8) : v,
+    )
+  })
+  if (hipsBone) {
+    restTracks.push(
+      new T.VectorKeyframeTrack(
+        `${hipsBone.name}.position`,
+        [0, 3],
+        [restHipsPos.x, restHipsPos.y, restHipsPos.z, restHipsPos.x, restHipsPos.y, restHipsPos.z],
+      ),
+    )
+  }
+  const restClip = new T.AnimationClip('Rest', 3, restTracks)
+  const idleAction = avatar.mixer.clipAction(restClip)
+  idleAction.play()
+  idleAction.paused = true
+
+  const walkClip = avatar.clips.find((c) => c.name === SYLVIA_FULL_SPECS.walkClipName)
+  const runClip = avatar.clips.find((c) => c.name === SYLVIA_FULL_SPECS.runClipName)
+  if (!walkClip || !runClip) {
+    throw new Error(
+      `Missing EP6 locomotion clips: ${SYLVIA_FULL_SPECS.walkClipName} / ${SYLVIA_FULL_SPECS.runClipName}`,
+    )
+  }
+  const walkAction = avatar.mixer.clipAction(walkClip)
+  walkAction.play()
+  walkAction.paused = true
+  const runAction = avatar.mixer.clipAction(runClip)
+  runAction.play()
+  runAction.paused = true
+  const walkDuration = walkClip.duration || SYLVIA_FULL_SPECS.walkPeriodSeconds
+  const runDuration = runClip.duration || SYLVIA_FULL_SPECS.runPeriodSeconds
+
+  // 5. Cache 18 spring bones (Hair1-3, Locks1-2, Train1-3, Bow L/R), Hand.L, and post-blend
+  // state guards so Three.js PropertyMixer's constant-track dirty optimization never accumulates
+  // Wave slerps or incremental spring rotations across frames.
+  const postBlendByBone = new Map<T.Bone, PostBlendBoneState>()
+  const postBlendStates: PostBlendBoneState[] = []
+  const trackPostBlend = (bone: T.Bone): PostBlendBoneState => {
+    let entry = postBlendByBone.get(bone)
+    if (!entry) {
+      entry = { bone, mixerQuat: bone.quaternion.clone(), dirty: false }
+      postBlendByBone.set(bone, entry)
+      postBlendStates.push(entry)
+    }
+    return entry
+  }
+
+  const wavePostTargets = waveTargets.map((wt) => ({
+    bone: wt.bone,
+    peak: wt.peak,
+    postState: trackPostBlend(wt.bone),
+  }))
+
+  const handLBind = getBind('HandL')
+  const handLPostState = handLBind ? trackPostBlend(handLBind.bone) : null
+
+  const springs: SpringEntry[] = []
+  for (const [name, binding] of bindings) {
+    if (/^(Hair|Locks|Train|Bow)/.test(name)) {
+      springs.push({
+        binding,
+        postState: trackPostBlend(binding.bone),
+        x: 0,
+        v: 0,
+        side: name.endsWith('L') ? 1 : -1,
+        train: name.startsWith('Train') || name.startsWith('Bow'),
+        seed: name.charCodeAt(Math.max(0, name.length - 2)),
+      })
+    }
+  }
+
+  function restorePrePostBlend(): void {
+    for (let i = 0; i < postBlendStates.length; i++) {
+      const ps = postBlendStates[i]!
+      if (ps.dirty) {
+        ps.bone.quaternion.copy(ps.mixerQuat)
+        ps.dirty = false
+      }
+    }
+  }
+
+  function markPostBlend(ps: PostBlendBoneState): void {
+    if (!ps.dirty) {
+      ps.mixerQuat.copy(ps.bone.quaternion)
+      ps.dirty = true
+    }
+  }
+
+  let phase = 0.24
+  let lastRunBlend = 0
+  let prevSpeed = 0
   let waveBlend = 0
   let waveTarget = 0
   let exprId = 'default'
   let exprFace: SylviaFaceValues = {}
   const faceBuf: SylviaFaceValues = {}
 
-  function applyFace(blink: number, breath: number): void {
+  function applyFace(blink: number, breath: number, mix: number, clock: number): void {
     if (exprId === 'default') {
       faceBuf.blinkL = blink
       faceBuf.blinkR = Math.max(blink, waveBlend * waveBlend)
-      faceBuf.smile = 0.22 + 0.17 * breath + 0.53 * waveBlend
+      faceBuf.smile = Math.max(0, 0.28 + 0.08 * breath - 0.12 * mix + 0.5 * waveBlend)
       faceBuf.happy = 0
       faceBuf.sad = 0
       faceBuf.serious = 0
@@ -241,93 +364,120 @@ export async function createEp6RoamingActor(
       faceBuf.blinkL = Math.max(blink, exprFace.blinkL ?? 0)
       faceBuf.blinkR = Math.max(blink, exprFace.blinkR ?? 0, waveBlend * waveBlend)
     }
-    faceBuf.lookX = waveBlend * -0.1
-    faceBuf.lookZ = 0
+    faceBuf.lookX = waveBlend > 0.05 ? waveBlend * -0.1 : 0.065 * Math.sin(clock * 1.5)
+    faceBuf.lookZ = 0.035 * (1 - waveBlend)
     avatar.face(faceBuf)
   }
 
-  function update(walkPhase: number, moveWeight: number, clock: number, dt: number, yawRate: number): void {
-    waveBlend = T.MathUtils.damp(waveBlend, waveTarget * (1 - moveWeight), 8, dt)
-    for (let i = 0; i < restBones.length; i++) {
-      const item = restBones[i]!
-      item.bone.quaternion.copy(item.rest)
+  function resetLocomotion(): void {
+    restorePrePostBlend()
+    phase = 0.24
+    lastRunBlend = 0
+    prevSpeed = 0
+    for (let i = 0; i < springs.length; i++) {
+      springs[i]!.x = 0
+      springs[i]!.v = 0
     }
+  }
+
+  function update(
+    distance: number,
+    moveWeight: number,
+    runBlend: number,
+    clock: number,
+    dt: number,
+    yawRate: number,
+  ): void {
+    // Undo previous frame's post-mixer overrides before mixer.update(0) so constant tracks
+    // skipped by PropertyMixer.apply() never accumulate Wave or spring rotations!
+    restorePrePostBlend()
+
+    const f = T.MathUtils.clamp(moveWeight, 0, 1)
+    const mix = T.MathUtils.clamp(runBlend, 0, 1)
+    waveBlend = T.MathUtils.damp(waveBlend, waveTarget * (1 - f), 8, dt)
+
+    // Stride-locked phase advancement from actual post-collision displacement (zero foot sliding!)
+    if (f < 0.001 && distance < 1e-6) {
+      phase = 0.24
+    } else {
+      const stride =
+        EP6_SCALE *
+        (SYLVIA_FULL_SPECS.walkStrideRawMeters +
+          (SYLVIA_FULL_SPECS.runStrideRawMeters - SYLVIA_FULL_SPECS.walkStrideRawMeters) *
+            (mix + lastRunBlend) *
+            0.5)
+      phase = (phase + distance / stride) % 1
+    }
+    lastRunBlend = mix
+
+    // 3-track synchronized-phase evaluation (weights strictly sum to 1.0)
+    idleAction.time = clock % 3
+    idleAction.setEffectiveWeight(1 - f)
+    walkAction.time = walkDuration * phase
+    walkAction.setEffectiveWeight((1 - mix) * f)
+    runAction.time = runDuration * phase
+    runAction.setEffectiveWeight(mix * f)
+    avatar.mixer.update(0)
+
+    // Lossless 15-bone Wave post-blend over Rest pose
     if (waveBlend > 0.001) {
-      avatar.pose(waveBlend, true)
-    }
-
-    const s = Math.sin(walkPhase)
-    const breath = Math.sin(clock * 2.3)
-    const c = Math.cos(walkPhase)
-    const waveHandOsc = 0.085 * waveBlend * Math.sin(clock * 5)
-
-    for (let i = 0; i < sideRigs.length; i++) {
-      const rig = sideRigs[i]!
-      const dir = rig.dir
-      const swing = s * dir * moveWeight
-      const relax = (1 - waveBlend) * dir
-      rotateBinding(rig.upperArm, 0, 0, 1, -relax * (0.16 + 0.012 * breath))
-      rotateBinding(rig.forearm, 0, 0, 1, -relax * 0.03)
-      rotateBinding(rig.hand, 0, 0, 1, -relax * 0.152 + waveHandOsc)
-      rotateBinding(rig.hand, 0, 1, 0, -relax * 0.29)
-      for (let f = 0; f < rig.fingers1.length; f++) {
-        rotateBinding(rig.fingers1[f]!, 0, 0, 1, -relax * 0.135)
+      for (let i = 0; i < wavePostTargets.length; i++) {
+        const wt = wavePostTargets[i]!
+        markPostBlend(wt.postState)
+        wt.bone.quaternion.slerp(wt.peak, waveBlend)
       }
-      for (let f = 0; f < rig.fingers2.length; f++) {
-        rotateBinding(rig.fingers2[f]!, 0, 0, 1, -relax * 0.15)
-      }
-      if (moveWeight > 0.0005 || waveBlend < 0.999) {
-        rotateBinding(rig.upperArm, 1, 0, 0, 0.295 * swing)
-        rotateBinding(rig.forearm, 1, 0, 0, (-0.21 + 0.095 * swing) * (1 - waveBlend))
-      }
-      if (moveWeight > 0.0005) {
-        rotateBinding(rig.thigh, 1, 0, 0, -0.421 * swing - 0.09 * moveWeight)
-        rotateBinding(rig.shin, 1, 0, 0, 0.56 * Math.max(0, -dir * c) * moveWeight + 0.075 * moveWeight)
-        rotateBinding(rig.foot, 1, 0, 0, 0.25 * swing - 0.1 * moveWeight)
-        rotateBinding(rig.skirtFront, 1, 0, 0, -0.49 * Math.max(0, swing))
-        rotateBinding(rig.skirtBack, 1, 0, 0, 0.33 * Math.max(0, -swing))
+      if (handLBind && handLPostState) {
+        markPostBlend(handLPostState)
+        rotateBinding(handLBind, 0, 0, 1, 0.085 * waveBlend * Math.sin(clock * 5))
       }
     }
 
-    if (moveWeight > 0.0005) {
-      rotateBinding(chestBind, 0, 1, 0, 0.085 * moveWeight * s)
-    }
-    rotateBinding(headBind, 0, 0, 1, 0.023 * breath)
-
-    meshRoot.position.y = 0
-    if (moveWeight > 0.001) {
-      root.updateWorldMatrix(true, true)
-      invRootMat.copy(root.matrixWorld).invert()
-      let minFootY = Infinity
-      for (let i = 0; i < footProbes.length; i++) {
-        const probe = footProbes[i]!
-        const y = tmpVec.copy(probe.local).applyMatrix4(probe.bone.matrixWorld).applyMatrix4(invRootMat).y
-        if (y < minFootY) minFootY = y
-      }
-      if (Number.isFinite(minFootY)) {
-        meshRoot.position.y = -minFootY
-      }
-    }
-
-    const blink = Math.max(0, 1 - Math.abs((clock % 4.15) - 3.91) / 0.135)
-    applyFace(blink, breath)
-
+    // Incremental hair/ribbon spring physics: turning whip + start/stop inertia + idle breeze ONLY
+    // (steady-state walk/run secondary motion is already authored inside Walk_Test & Run_Test clips).
+    const curSpeed = dt > 1e-4 ? distance / dt : 0
+    const accel = T.MathUtils.clamp((curSpeed - prevSpeed) / Math.max(dt, 0.016), -18, 18)
+    prevSpeed = curSpeed
+    const accelLag = T.MathUtils.clamp(accel * 0.0055, -0.05, 0.06) * (1 - 0.55 * f)
+    const clampedYawRate = T.MathUtils.clamp(yawRate, -12, 12)
     for (let i = 0; i < springs.length; i++) {
       const st = springs[i]!
       const target =
-        (st.train ? 0.12 : 0.067) * moveWeight +
-        0.018 * Math.sin(clock * 2.2 + st.seed) +
-        0.035 * s * st.side * moveWeight +
-        yawRate * 0.09 * st.side
+        clampedYawRate * (st.train ? 0.045 : 0.032) * st.side +
+        accelLag * (st.train ? 1.15 : 0.85) +
+        0.015 * Math.sin(clock * 2.2 + st.seed) * (1 - f)
       const stiff = st.train ? 42 : 65
       const damp = st.train ? 9 : 12
       for (let rem = dt; rem > 0; rem -= 0.012) {
         const step = Math.min(0.012, rem)
         st.v += ((target - st.x) * stiff - st.v * damp) * step
-        st.x = T.MathUtils.clamp(st.x + st.v * step, -0.17, 0.2)
+        st.x = T.MathUtils.clamp(st.x + st.v * step, -0.14, 0.16)
       }
-      rotateBinding(st.binding, 1, 0, 0, st.x)
+      if (Math.abs(st.x) > 1e-4) {
+        markPostBlend(st.postState)
+        rotateBinding(st.binding, 1, 0, 0, st.x)
+      }
     }
+
+    // Flight-attenuated foot grounding (skipped in pure steady Walk/Run where clips are sub-mm calibrated)
+    meshRoot.position.y = 0
+    if (f < 0.99999 || (mix > 0 && mix < 0.99999) || waveBlend > 0.001) {
+      root.updateWorldMatrix(true, true)
+      let minFootY = Infinity
+      for (let i = 0; i < footProbes.length; i++) {
+        const probe = footProbes[i]!
+        const y = tmpVec.copy(probe.local).applyMatrix4(probe.bone.matrixWorld).y - root.position.y
+        if (y < minFootY) minFootY = y
+      }
+      if (Number.isFinite(minFootY)) {
+        const a = phase % 0.5
+        const flight = a > 0.375 ? Math.sin((a - 0.375) * 8 * Math.PI) : 0
+        meshRoot.position.y = -minFootY * (1 - flight * mix * f)
+      }
+    }
+
+    const breath = Math.sin(clock * 2.13)
+    const blink = Math.max(0, 1 - Math.abs(((clock + 0.66) % 3.64) - 2.04) / 0.111)
+    applyFace(blink, breath, mix, clock)
   }
 
   return {
@@ -337,6 +487,10 @@ export async function createEp6RoamingActor(
     footShadow,
     triangles: SYLVIA_FULL_SPECS.tiers[tier].triangles,
     update,
+    resetLocomotion,
+    getPhase() {
+      return phase
+    },
     setWave(active: boolean) {
       waveTarget = active ? 1 : 0
     },

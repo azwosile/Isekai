@@ -345,7 +345,7 @@ export function createSeasonStageController(
     if (!assetsLoaded || disposed) return false
     syncFromStore(store.read.getState())
     renderer.update(sim, Math.min(dt, 0.05))
-    renderer.render(sim, false)
+    renderer.render(sim, false, showAnchor ? { hideActor: true, hideTerminalBadge: true } : undefined)
     if (showAnchor) {
       drawPaleBlueAnchorOverlay()
     }

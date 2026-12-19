@@ -199,7 +199,7 @@ function renderPerfPanel(perf: GpuPerfSnapshot, info: WhiteTideRuntimeInfo): voi
   perfLoadEl.textContent = `Draw ${perf.drawCalls} · Tris ${Math.round(perf.triangles / 1000)}k · Shd ${perf.shadowPasses}/${perf.actorShadowPasses}`
   perfAvatarEl.textContent =
     info.avatarMode === 'ep6-full'
-      ? `EP6 等身 1.72 m (${info.ep6Tier === 'high' ? '136k' : '69k'} · ${info.ep6ExpressionLabel})`
+      ? `EP6 等身 1.72 m (${info.ep6Tier === 'high' ? '135k' : '69k'} · ${info.ep6ExpressionLabel})`
       : `Q 版桌面 18.1 cm (${info.activeAnim})`
   if (perf.igpuHint) {
     if (perfHintEl.textContent !== perf.igpuHint) perfHintEl.textContent = perf.igpuHint
@@ -366,7 +366,7 @@ function sync3DDock(info: WhiteTideRuntimeInfo): void {
     ep6WaveBtn.setAttribute('aria-pressed', String(info.ep6Waving))
     ep6WaveBtn.textContent = info.ep6Waving ? 'E 收手' : 'E 挥手'
     ep6ExprBtn.textContent = `B ${info.ep6ExpressionLabel}`
-    ep6TierBtn.textContent = info.ep6Tier === 'high' ? 'G 136k' : 'G 69k'
+    ep6TierBtn.textContent = info.ep6Tier === 'high' ? 'G 135k' : 'G 69k'
     ep6TierBtn.disabled = info.ep6Loading
   }
 
@@ -412,7 +412,7 @@ function syncHud(state: DimensionState<MainWorld>): void {
 
   keyHintsEl.textContent = is3d
     ? isEp6
-      ? 'WASD 漫游全屋 · Shift 奔跑 · E 挥手 · B 7组表情 · G 切69k/136k · T 回Q版桌 · L 画质 · P GPU'
+      ? 'WASD 漫游全屋 · Shift 小跑(2.85 m/s) · E 挥手 · B 7组表情 · G 切69k/135k · T 回Q版桌 · L 画质 · P GPU'
       : 'WASD 移动 · Space 轻跳 · E 交互(拾遥控器/拍空调/自拍入画) · T 切EP6等身 · L 画质 · P GPU · C 光线'
     : 'A/D 移动 · Space 单跳(无二段跳) · Shift 冲刺 · J 挥斩 · 1–4/R 切季 · 终点按 E 蓝光打印回 3D'
 
@@ -584,6 +584,7 @@ async function resetSession(): Promise<void> {
   updatePrintBanner({ active: false, progress: 1, label: '' })
   handleSnapPhase('idle', 0)
   await stage.activate('reality_3d')
+  world3dRef?.mark2DDirty()
   syncHud(store.read.getState())
   showToast('已重置本局跨维进度')
   refreshFrame()

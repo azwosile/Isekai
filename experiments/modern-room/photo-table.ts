@@ -4,6 +4,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {Builder} from './forms.ts'
 import {common} from './roomSun.ts'
 import {BARK,BRASS,CRYSTAL,EDGE,GUIDE,INSET,LEAF,LIP,SHINE,TEAL} from './roomLight.ts'
+import {PRESERVE_AO_NORMAL_BLEND} from './surface-map.ts'
 import {photoTable as desk} from './living-solids.ts'
 import {TABLETOP_ANCHORS} from './tabletop-anchors.ts'
 
@@ -567,7 +568,7 @@ export async function photographs(paint:T.ShaderMaterial){
  const prints=new T.Mesh(mergeGeometries(pages),material)
  prints.renderOrder=-2
  const shade=new T.Mesh(mergeGeometries(shadows),new T.ShaderMaterial({
-   transparent:true,depthWrite:false,side:T.FrontSide,fragmentShader:edgeShade,
+   transparent:true,depthWrite:false,side:T.FrontSide,...PRESERVE_AO_NORMAL_BLEND,fragmentShader:edgeShade,
    vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'
  }))
  pages.forEach(p=>p.dispose());shadows.forEach(p=>p.dispose())

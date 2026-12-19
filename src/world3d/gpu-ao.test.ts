@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import * as T from 'three'
 import {
   IGPU_HINT_TEXT,
+  PRESERVE_AO_ADDITIVE_BLEND,
+  PRESERVE_AO_NORMAL_BLEND,
   QUALITY_MAX_DPR,
   QUALITY_MIN_SCALE,
   QUALITY_PIXEL_BUDGETS,
@@ -93,4 +96,20 @@ test('createAdaptiveScaleGovernor scales down smoothly under sustained load and 
   assert.equal(gov.setEnabled(false), true)
   assert.equal(gov.scale, 1.0)
   assert.equal(gov.sample(0.04, 2), false)
+})
+
+test('AO-preserving blend presets keep RGB factors while freezing destination alpha', () => {
+  assert.equal(PRESERVE_AO_NORMAL_BLEND.blending, T.CustomBlending)
+  assert.equal(PRESERVE_AO_NORMAL_BLEND.blendSrc, T.SrcAlphaFactor)
+  assert.equal(PRESERVE_AO_NORMAL_BLEND.blendDst, T.OneMinusSrcAlphaFactor)
+  assert.equal(PRESERVE_AO_NORMAL_BLEND.blendEquationAlpha, T.AddEquation)
+  assert.equal(PRESERVE_AO_NORMAL_BLEND.blendSrcAlpha, T.ZeroFactor)
+  assert.equal(PRESERVE_AO_NORMAL_BLEND.blendDstAlpha, T.OneFactor)
+
+  assert.equal(PRESERVE_AO_ADDITIVE_BLEND.blending, T.CustomBlending)
+  assert.equal(PRESERVE_AO_ADDITIVE_BLEND.blendSrc, T.SrcAlphaFactor)
+  assert.equal(PRESERVE_AO_ADDITIVE_BLEND.blendDst, T.OneFactor)
+  assert.equal(PRESERVE_AO_ADDITIVE_BLEND.blendEquationAlpha, T.AddEquation)
+  assert.equal(PRESERVE_AO_ADDITIVE_BLEND.blendSrcAlpha, T.ZeroFactor)
+  assert.equal(PRESERVE_AO_ADDITIVE_BLEND.blendDstAlpha, T.OneFactor)
 })

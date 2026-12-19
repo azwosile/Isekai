@@ -1,5 +1,26 @@
 import * as T from 'three'
 
+// Blend presets that keep standard RGB compositing while leaving rt.a (contact-AO mask) untouched.
+export const PRESERVE_AO_NORMAL_BLEND = {
+  blending: T.CustomBlending,
+  blendEquation: T.AddEquation,
+  blendSrc: T.SrcAlphaFactor,
+  blendDst: T.OneMinusSrcAlphaFactor,
+  blendEquationAlpha: T.AddEquation,
+  blendSrcAlpha: T.ZeroFactor,
+  blendDstAlpha: T.OneFactor,
+} as const
+
+export const PRESERVE_AO_ADDITIVE_BLEND = {
+  blending: T.CustomBlending,
+  blendEquation: T.AddEquation,
+  blendSrc: T.SrcAlphaFactor,
+  blendDst: T.OneFactor,
+  blendEquationAlpha: T.AddEquation,
+  blendSrcAlpha: T.ZeroFactor,
+  blendDstAlpha: T.OneFactor,
+} as const
+
 // One repeatable, mipmapped swatch. R oak, G woven linen, B trowelled plaster,
 // A paper fibres / brushed metal. Colour remains in the White Tide palette.
 let swatch:T.DataTexture|undefined
@@ -85,6 +106,7 @@ export function glazing(group:T.Group,mat:T.Material,x:number,y:number,z:number,
  if(!(mat instanceof T.ShaderMaterial))return
  const pane=new T.Mesh(new T.PlaneGeometry(w,h),new T.ShaderMaterial({
    transparent:true,side:T.DoubleSide,depthWrite:false,forceSinglePass:true,
+   ...PRESERVE_AO_NORMAL_BLEND,
    uniforms:{swatch:{value:surfaceMap()},moon:mat.uniforms.moon!,size:{value:new T.Vector2(w,h)}},
    vertexShader:printVertex,
    fragmentShader:`

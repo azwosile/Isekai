@@ -20,6 +20,7 @@
  */
 
 import * as T from 'three'
+import { PRESERVE_AO_ADDITIVE_BLEND } from './gpu-ao.ts'
 
 const PI = Math.PI
 const { sin, cos, max, min, sqrt } = Math
@@ -39,6 +40,18 @@ export interface PrintSharedUniforms {
   uFinishFlash: { value: number } // 0..1 downward sheen wave right after printing completes
   uBaseY: { value: number }       // world Y of feet / photo surface
   uHeight: { value: number }      // world height from soles to ahoge tip (~0.196 m)
+  uAoEnabled: { value: number }   // 1 when rendering into offscreen AO RT, 0 when direct to canvas
+}
+
+/**
+ * Per-part contact-AO mask for Q-Sylvia so offscreen screen-space AO never smudges
+ * her face/hair while keeping gentle grounding on her pleated skirt and outfit.
+ */
+export function resolveQSylviaAoMask(meshName: string, materialName = ''): number {
+  const key = `${meshName} ${materialName}`.toLowerCase()
+  if (key.includes('head') || key.includes('face') || key.includes('eye')) return 0.0
+  if (key.includes('body') || key.includes('skin')) return 0.08
+  return 0.25
 }
 
 const GLSL_NOISE = /* glsl */ `
@@ -80,6 +93,7 @@ export function createPrintUniforms(): PrintSharedUniforms {
     uFinishFlash: { value: 0 },
     uBaseY: { value: 0 },
     uHeight: { value: 0.196 },
+    uAoEnabled: { value: 0 },
   }
 }
 
@@ -93,6 +107,8 @@ export function makeIdleSylviaNPRMaterial(
   keyCol: T.Vector3,
   fillCol: T.Vector3,
   maxAniso: number,
+  aoMask = 1,
+  uAoEnabled: { value: number } = { value: 0 },
 ): T.ShaderMaterial {
   if (srcMap) {
     srcMap.colorSpace = T.NoColorSpace
@@ -107,6 +123,8 @@ export function makeIdleSylviaNPRMaterial(
       keyCol: { value: keyCol },
       fillCol: { value: fillCol },
       lit: { value: 1 },
+      aoMask: { value: aoMask },
+      uAoEnabled,
     },
     vertexShader: /* glsl */ `
       #include <common>
@@ -133,7 +151,7 @@ export function makeIdleSylviaNPRMaterial(
     fragmentShader: /* glsl */ `
       uniform sampler2D map;
       uniform vec3 keyDir, keyCol, fillCol;
-      uniform float lit;
+      uniform float lit, aoMask, uAoEnabled;
       varying vec2 vUv;
       varying vec3 vWorldNormal;
       varying vec3 vViewNormal;
@@ -152,7 +170,7 @@ export function makeIdleSylviaNPRMaterial(
         vec3 edgeTint = mix(vec3(0.79, 0.79, 0.94), vec3(1.0), edge);
         float rimMask = pow(1.0 - max(0.0, dot(N, V)), 3.2) * (0.4 + 0.6 * max(0.0, N.y));
         vec3 col = base * mix(shadowTint, lightTint, cel) * edgeTint + vec3(0.06, 0.09, 0.13) * rimMask;
-        gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+        gl_FragColor = vec4(clamp(col, 0.0, 1.0), mix(1.0, aoMask, uAoEnabled));
       }
     `,
   })
@@ -168,6 +186,8 @@ export function makePrintableSylviaNPRMaterial(
   fillCol: T.Vector3,
   maxAniso: number,
   shared: PrintSharedUniforms,
+  aoMask = 1,
+  uAoEnabled: { value: number } = shared.uAoEnabled,
 ): T.ShaderMaterial {
   if (srcMap) {
     srcMap.colorSpace = T.NoColorSpace
@@ -182,7 +202,9 @@ export function makePrintableSylviaNPRMaterial(
       keyCol: { value: keyCol },
       fillCol: { value: fillCol },
       lit: { value: 1 },
+      aoMask: { value: aoMask },
       ...shared,
+      uAoEnabled,
     },
     vertexShader: /* glsl */ `
       #include <common>
@@ -209,7 +231,7 @@ export function makePrintableSylviaNPRMaterial(
     fragmentShader: /* glsl */ `
       uniform sampler2D map;
       uniform vec3 keyDir, keyCol, fillCol;
-      uniform float lit;
+      uniform float lit, aoMask, uAoEnabled;
       uniform float uTime, uPrintActive, uCutY, uFinishFlash, uBaseY, uHeight;
       varying vec2 vUv;
       varying vec3 vWorldNormal;
@@ -271,7 +293,7 @@ export function makePrintableSylviaNPRMaterial(
             col += mix(cyanBright, iceWhite, 0.65) * sheen * (0.42 + 0.45 * fres);
           }
 
-          gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+          gl_FragColor = vec4(clamp(col, 0.0, 1.0), mix(1.0, aoMask, uAoEnabled));
           return;
         }
 
@@ -289,7 +311,7 @@ export function makePrintableSylviaNPRMaterial(
         vec3 edgeTint = mix(vec3(0.79, 0.79, 0.94), vec3(1.0), edge);
         float rimMask = pow(1.0 - max(0.0, dot(N, V)), 3.2) * (0.4 + 0.6 * max(0.0, N.y));
         vec3 col = base * mix(shadowTint, lightTint, cel) * edgeTint + vec3(0.06, 0.09, 0.13) * rimMask;
-        gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+        gl_FragColor = vec4(clamp(col, 0.0, 1.0), mix(1.0, aoMask, uAoEnabled));
       }
     `,
   })
@@ -351,7 +373,7 @@ function makeCloudGhostMaterial(shared: PrintSharedUniforms): T.ShaderMaterial {
     depthWrite: false,
     depthTest: true,
     depthFunc: T.LessEqualDepth,
-    blending: T.AdditiveBlending,
+    ...PRESERVE_AO_ADDITIVE_BLEND,
     side: T.FrontSide,
     uniforms: { ...shared },
     vertexShader: /* glsl */ `
@@ -642,7 +664,7 @@ export class BlueCloudPrintFX {
     this.pointMat = new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: T.AdditiveBlending,
+      ...PRESERVE_AO_ADDITIVE_BLEND,
       uniforms: {
         ...shared,
         uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
@@ -732,7 +754,7 @@ export class BlueCloudPrintFX {
     this.scanDiscMat = new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: T.AdditiveBlending,
+      ...PRESERVE_AO_ADDITIVE_BLEND,
       side: T.DoubleSide,
       uniforms: {
         uTime: shared.uTime,
@@ -787,7 +809,7 @@ export class BlueCloudPrintFX {
     const collarMat = new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: T.AdditiveBlending,
+      ...PRESERVE_AO_ADDITIVE_BLEND,
       side: T.DoubleSide,
       uniforms: { uAlpha: this.scanDiscMat.uniforms.uAlpha!, uTime: shared.uTime },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -811,7 +833,7 @@ export class BlueCloudPrintFX {
     this.filamentsMat = new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: T.AdditiveBlending,
+      ...PRESERVE_AO_ADDITIVE_BLEND,
       side: T.DoubleSide,
       uniforms: { uAlpha: { value: 0 }, uTime: shared.uTime },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -836,7 +858,7 @@ export class BlueCloudPrintFX {
     this.basePadMat = new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: T.AdditiveBlending,
+      ...PRESERVE_AO_ADDITIVE_BLEND,
       side: T.DoubleSide,
       uniforms: { uTime: shared.uTime, uAlpha: { value: 0 } },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -868,7 +890,7 @@ export class BlueCloudPrintFX {
     this.bounceMat = new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: T.AdditiveBlending,
+      ...PRESERVE_AO_ADDITIVE_BLEND,
       side: T.DoubleSide,
       uniforms: { uAlpha: { value: 0 } },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -909,7 +931,7 @@ export class BlueCloudPrintFX {
     this.mistMat = new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: T.AdditiveBlending,
+      ...PRESERVE_AO_ADDITIVE_BLEND,
       uniforms: {
         uTime: shared.uTime,
         uCutY: shared.uCutY,
@@ -976,7 +998,7 @@ export class BlueCloudPrintFX {
     this.burstMat = new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: T.AdditiveBlending,
+      ...PRESERVE_AO_ADDITIVE_BLEND,
       uniforms: {
         uAge: { value: 1.0 }, // 0..1
         uOriginY: { value: this.worldHeight * 0.96 },

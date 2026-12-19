@@ -67,3 +67,19 @@ test('load failure preserves current world, disposal releases a pending import',
   assert.equal(await pending, false)
   assert.equal(dropped, 2)
 })
+
+test('activate exits the previous world strictly before entering the next world', async () => {
+  const order: string[] = []
+  const make = (k: string): Factory<void> => () => ({
+    enter: () => order.push(`enter:${k}`),
+    exit: () => order.push(`exit:${k}`),
+    resize: () => {},
+    update: () => {},
+    dispose: () => {},
+  })
+  const stage = createStage({ world_2d: make('2d'), reality_3d: make('3d') }, surface, () => {})
+  await stage.activate('world_2d')
+  await stage.activate('reality_3d')
+  assert.deepEqual(order, ['enter:2d', 'exit:2d', 'enter:3d'])
+  stage.dispose()
+})

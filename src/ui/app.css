@@ -119,10 +119,11 @@ body.snap-hidden #notice {
 }
 
 .goal-pill {
+  display: inline-block;
   color: var(--ink-soft);
-  flex: 0 1 268px;
+  flex: 0 1 320px;
   min-width: 0;
-  max-width: 268px;
+  max-width: 320px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

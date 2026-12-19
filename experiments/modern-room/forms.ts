@@ -86,6 +86,7 @@ function tree(b:Builder){
     for(let j=1;j<steps.length;j++){
       const r=w*(steps.length-j)/(steps.length-1)
       b.stem(BARK,steps[j-1]!,steps[j]!,r,Math.max(.03,r-w/(steps.length-1)),0,8)
+      b.oval(BARK,...steps[j-1]!,r,r,r,0,8,5)
     }
   }
   branch(trunk,.37)

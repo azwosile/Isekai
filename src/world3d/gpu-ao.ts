@@ -25,6 +25,30 @@ export const QUALITY_MIN_SCALE: readonly [number, number, number] = [0.72, 0.75,
 
 export const IGPU_HINT_TEXT = '核显运行中 · 可在 Windows 图形设置指定高性能独显'
 
+/**
+ * Blend presets for transparent / additive overlays rendered into the offscreen AO target.
+ * Keeps standard RGB compositing intact while leaving `rt.a` (the per-surface AO mask) untouched.
+ */
+export const PRESERVE_AO_NORMAL_BLEND = {
+  blending: T.CustomBlending,
+  blendEquation: T.AddEquation,
+  blendSrc: T.SrcAlphaFactor,
+  blendDst: T.OneMinusSrcAlphaFactor,
+  blendEquationAlpha: T.AddEquation,
+  blendSrcAlpha: T.ZeroFactor,
+  blendDstAlpha: T.OneFactor,
+} as const
+
+export const PRESERVE_AO_ADDITIVE_BLEND = {
+  blending: T.CustomBlending,
+  blendEquation: T.AddEquation,
+  blendSrc: T.SrcAlphaFactor,
+  blendDst: T.OneFactor,
+  blendEquationAlpha: T.AddEquation,
+  blendSrcAlpha: T.ZeroFactor,
+  blendDstAlpha: T.OneFactor,
+} as const
+
 export function shortenGpuName(raw: string): string {
   const angleMatch = /ANGLE \([^,]+,\s*([^,]+)/.exec(raw)
   const core = (angleMatch ? angleMatch[1]! : raw)

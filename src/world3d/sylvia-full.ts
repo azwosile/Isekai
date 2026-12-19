@@ -35,6 +35,7 @@ export interface SylviaFullUniforms {
   power: THREE.IUniform<number>
   rim: THREE.IUniform<number>
   look: THREE.IUniform<THREE.Vector2>
+  uAoEnabled: THREE.IUniform<number>
   [key: string]: THREE.IUniform<unknown>
 }
 
@@ -48,6 +49,7 @@ export interface SylviaFullAvatar {
   dispose: () => void
   mixer: THREE.AnimationMixer
   clip: THREE.AnimationClip | undefined
+  readonly clips: readonly THREE.AnimationClip[]
 }
 
 const MOUTH_AND_MOOD_KEYS = [
@@ -73,7 +75,13 @@ export const SYLVIA_FULL_SPECS = {
   meshes: 96,
   vertices: 128_130,
   waveClipName: 'Wave',
+  walkClipName: 'Walk_Test',
+  runClipName: 'Run_Test',
   wavePoseDurationSeconds: 0.72,
+  walkPeriodSeconds: 1,
+  runPeriodSeconds: 2 / 3,
+  walkStrideRawMeters: 0.88,
+  runStrideRawMeters: 1.32,
   morphNames: [
     'smile',
     'happy',
@@ -92,14 +100,14 @@ export const SYLVIA_FULL_SPECS = {
   tiers: {
     high: {
       filename: 'sylvia-full-high.glb',
-      bytes: 4_786_056,
-      triangles: 136_294,
+      bytes: 4_844_372,
+      triangles: 134_648,
       draws: 7,
     },
     low: {
       filename: 'sylvia-full-low.glb',
-      bytes: 2_389_004,
-      triangles: 69_686,
+      bytes: 2_453_304,
+      triangles: 68_872,
       draws: 7,
     },
   },
@@ -187,7 +195,7 @@ void main(){
 const FRAGMENT_SHADER = `
 uniform sampler2D albedo;
 uniform vec3 lightDir,sun,sky;
-uniform float power,rim;
+uniform float power,rim,uAoEnabled;
 uniform float night;
 uniform vec2 look;
 varying vec4 attr;
@@ -274,7 +282,14 @@ void main(){
  c=mix(c,sky,air*.53);
  #endif
  #endif
- gl_FragColor=vec4(c,1.);
+ #if defined(Face) || defined(Eye) || defined(Ink)
+ float aoMask=0.;
+ #elif defined(Skin)
+ float aoMask=.08;
+ #else
+ float aoMask=.35;
+ #endif
+ gl_FragColor=vec4(c,mix(1.,aoMask,uAoEnabled));
 }`
 
 function extractAlbedoMap(material: THREE.Material): THREE.Texture | null {
@@ -307,6 +322,7 @@ export async function loadSylviaFull(
     power: { value: 1 },
     rim: { value: 0.26 },
     look: { value: new THREE.Vector2() },
+    uAoEnabled: { value: 0 },
   }
 
   if (tide) {
@@ -381,7 +397,8 @@ export async function loadSylviaFull(
   const scratchWeights = new Float32Array(morphNames.length)
 
   const mixer = new THREE.AnimationMixer(root)
-  const clip = gltf.animations[0]
+  const clips: readonly THREE.AnimationClip[] = gltf.animations
+  const clip = clips.find((c) => c.name === SYLVIA_FULL_SPECS.waveClipName) ?? clips[0]
   const action = clip ? mixer.clipAction(clip) : null
   if (action) {
     action.play()
@@ -426,11 +443,17 @@ export async function loadSylviaFull(
   }
 
   function setQuality(q: 0 | 1 | 2): void {
-    if (!tide) return
+    const aniso = q === 0 ? 1 : q === 1 ? 2 : 4
     const taps = q === 0 ? 1 : q === 1 ? 4 : 9
     for (const part of parts) {
       const mat = part.material
-      if (mat instanceof THREE.ShaderMaterial && mat.defines.SHADOW_TAPS !== taps) {
+      if (!(mat instanceof THREE.ShaderMaterial)) continue
+      const tex = mat.uniforms.albedo?.value as THREE.Texture | null | undefined
+      if (tex && tex.anisotropy !== aniso) {
+        tex.anisotropy = aniso
+        tex.needsUpdate = true
+      }
+      if (tide && mat.defines.SHADOW_TAPS !== taps) {
         mat.defines.SHADOW_TAPS = taps
         mat.needsUpdate = true
       }
@@ -452,5 +475,5 @@ export async function loadSylviaFull(
     }
   }
 
-  return { root, parts, uniforms, face, pose, setQuality, dispose, mixer, clip }
+  return { root, parts, uniforms, face, pose, setQuality, dispose, mixer, clip, clips }
 }
