@@ -4,6 +4,8 @@
  * crisp melee / down-slash pogo + instant 4-season switching with rich interlocking seasonal mechanics.
  */
 
+import { ROOM_SPECS } from './season-rooms/index.ts'
+
 export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter'
 
 export const SEASON_ORDER: readonly SeasonId[] = ['spring', 'summer', 'autumn', 'winter']
@@ -63,9 +65,27 @@ export const SEASON_META: Record<SeasonId, SeasonMeta> = {
 }
 
 export const COURSE_STEP = 1 / 120
-export const COURSE_WORLD_END = 16400
 export const COURSE_WORLD_HEIGHT = 900
-export const COURSE_TERMINAL = { x: 15850, y: 300 } as const
+export const COURSE_ROOM_WIDTH = 1240
+export const COURSE_ROOM_HEIGHT = 900
+export const COURSE_ROOM_SLOT = 2200
+export const COURSE_ROOM_ORIGIN_X = 500
+export const COURSE_ROOM_COUNT = ROOM_SPECS.length
+export function courseRoomOriginX(index: number): number {
+  return COURSE_ROOM_ORIGIN_X + index * COURSE_ROOM_SLOT
+}
+export const COURSE_WORLD_END =
+  ROOM_SPECS.length === 0
+    ? COURSE_ROOM_ORIGIN_X + COURSE_ROOM_WIDTH
+    : COURSE_ROOM_ORIGIN_X + (ROOM_SPECS.length - 1) * COURSE_ROOM_SLOT + COURSE_ROOM_WIDTH + 400
+function computeCourseTerminal(): { readonly x: number; readonly y: number } {
+  for (let index = 0; index < ROOM_SPECS.length; index++) {
+    const terminal = ROOM_SPECS[index]!.terminal
+    if (terminal) return { x: courseRoomOriginX(index) + terminal.x, y: terminal.y }
+  }
+  return { x: COURSE_ROOM_ORIGIN_X, y: COURSE_ROOM_HEIGHT - 180 }
+}
+export const COURSE_TERMINAL = computeCourseTerminal()
 export const SWING_DURATION = 0.188
 export const LOTUS_SINK_DURATION = 0.45
 export const LOTUS_REGEN_DURATION = 1.65
@@ -134,8 +154,6 @@ export interface SeasonSlab {
   readonly w: number
   readonly visualType: 0 | 1 | 2
   readonly kind: SlabKind
-  readonly checkpointSection?: number
-  readonly respawnTier?: number
   readonly label?: string
   // Dynamic runtime state for sinking lotus pads & crumbling leaf ledges
   stateTimer: number
@@ -230,6 +248,27 @@ export interface SeasonLeaf {
   taken: boolean
 }
 
+/** Runtime metadata for one screen-sized room. Coordinates are already offset into world space. */
+export interface CourseRoom {
+  readonly index: number
+  readonly id: string
+  readonly chapter: number
+  readonly slot: number
+  readonly title: string
+  readonly originX: number
+  readonly width: number
+  readonly height: number
+  readonly entrySeason: SeasonId
+  readonly entryX: number
+  readonly entryFacing: -1 | 1
+  readonly entrySlab: SeasonSlab
+  readonly exit?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } | undefined
+  readonly terminal?: { readonly x: number; readonly y: number; readonly slab: SeasonSlab } | undefined
+  readonly requiredSeasons: readonly SeasonId[]
+  readonly requiredBellKeys: readonly string[]
+  readonly requiredBellIds: readonly number[]
+}
+
 export interface SeasonPlayer {
   x: number
   y: number
@@ -287,6 +326,8 @@ export type SimEvent =
   | { type: 'guardClank'; x: number; y: number }
   | { type: 'leaf'; id: number; season: SeasonId; x: number; y: number; total: number }
   | { type: 'respawn'; reason: 'fall' | 'water' | 'guard' | 'thorns' | 'icicle' | 'manual'; x: number; y: number }
+  | { type: 'roomEnter'; room: number; id: string }
+  | { type: 'roomClear'; room: number; id: string }
 
 export interface SeasonSimulation {
   style: 0 | 1
@@ -301,6 +342,8 @@ export interface SeasonSimulation {
   bestAerialCombo: number
   player: SeasonPlayer
   slabs: SeasonSlab[]
+  rooms: CourseRoom[]
+  roomIndex: number
   buds: BlossomBud[]
   barriers: IceBarrier[]
   icicles: HangingIcicle[]
@@ -310,7 +353,6 @@ export interface SeasonSimulation {
   leaves: SeasonLeaf[]
   section: number
   checkpoint: { x: number; ground: SeasonSlab }
-  checkpointRank: number
   runHits: number
   bestChain: number
   clock: number
@@ -336,266 +378,164 @@ export interface SeasonSimulation {
 
 export const SECTION_TITLES: readonly string[] = [
   '01/06 · 冰河与花风',
-  '02/06 · 荷叶破冰与秋风铃',
+  '02/06 · 荷叶与风廊',
   '03/06 · 雪棘与融锥',
   '04/06 · 落叶钟井',
   '05/06 · 双影塔',
-  '06/06 · 四季协奏终章',
-  '终点 · 小型 3D 打印终端',
+  '06/06 · 四时协奏终章',
+  '终点 · 顶部打印终端',
 ]
 
 export const SECTION_HINTS: readonly string[] = [
-  '01/06 冰河与花风：跌入冰河谷，按 4「冬」滑过冻溪；落草甸切 1「春」连续踩花苞回高台，侧檐可试 ↓+J 春绽叶',
-  '02/06 荷叶破冰：从高台落入荷池，按 2「夏」融闸、踩沉荷、借热铃回升；或起跳走秋铃风廊。两路在雪棘入口汇合',
-  '03/06 雪棘与融锥：按 4「冬」滑过雪棘坡，离坡切 2「夏」融冰锥击热铃上中层；再切 1「春」击藤铃向左回打上高层',
-  '04/06 落叶钟井：入口可跳上右侧脆叶直降；或落井底，按 3「秋」击铃上井腰，按 4「冬」击铃回高层，再沿脆叶到下一台',
-  '05/06 双影塔：入口切 1「春」踩花苞上塔，或落底层切 2「夏」击热铃。两路在中央影台汇合，再跳上双影阶；侧台可切冬击守卫取叶',
-  '06/06 四季协奏：落入四时井，切 1「春」踩花苞回中层，按 2「夏」热铃或 3「秋」铃到外环；切 3「秋」乘顺风，切 4「冬」踏冰到终台',
-  '已抵达高处的小型 3D 打印终端 · 按 E 实体打印返回 3D 巨型相片桌！',
+  '01 冰河与花风：这一章要读懂「水」和「花」的关系。失败就回本房入口。',
+  '02 荷叶与风廊：会沉下去的东西、会吹过去的风，都是路的一部分。',
+  '03 雪棘与融锥：安全与致命，会随季节翻转。',
+  '04 落叶钟井：只有向上的钟声才是主路。',
+  '05 双影塔：几乎没有喘息的地面，记住每次弹起后该做什么。',
+  '06 四时协奏：四时的顺序，就是最后两间房的骨架。',
+  '已抵达顶部打印终端 · 按 E 实体打印返回 3D 巨型相片桌！',
 ]
 
-function makeSlabs(): SeasonSlab[] {
-  const defs: readonly Omit<SeasonSlab, 'stateTimer' | 'brokenTimer' | 'sinkOffset'>[] = [
-    // 01 · 落谷：三级跌台 → 冬霜溪 → 花苞草甸 → 花苞中层 → 晴澜高台
-    { id: 0, x: 40, y: 400, w: 300, visualType: 0, kind: 'stone', checkpointSection: 0, label: '01·起点高台' },
-    { id: 1, x: 430, y: 480, w: 150, visualType: 0, kind: 'stone', label: '01·跌台一' },
-    { id: 2, x: 640, y: 560, w: 150, visualType: 0, kind: 'stone', label: '01·跌台二' },
-    { id: 3, x: 850, y: 640, w: 150, visualType: 0, kind: 'stone', label: '01·跌台三' },
-    { id: 4, x: 1050, y: 720, w: 140, visualType: 0, kind: 'stone', label: '01·河岸' },
-    { id: 5, x: 1210, y: 720, w: 390, visualType: 1, kind: 'water', label: '01·冬霜溪' },
-    { id: 6, x: 1630, y: 720, w: 380, visualType: 0, kind: 'stone', label: '01·花苞草甸' },
-    { id: 7, x: 1580, y: 500, w: 770, visualType: 0, kind: 'stone', respawnTier: 1, label: '01·花苞中层' },
-    { id: 8, x: 2040, y: 300, w: 520, visualType: 0, kind: 'stone', checkpointSection: 1, label: '02·晴澜高台' },
-    { id: 9, x: 1970, y: 400, w: 170, visualType: 0, kind: 'stone', label: '01·花叶侧檐' },
-    // 02 · 荷池回廊：低路夏荷 / 高路秋风铃，在同一水庭上下展开
-    { id: 10, x: 2670, y: 300, w: 230, visualType: 0, kind: 'stone', label: '02·风廊一' },
-    { id: 11, x: 3120, y: 300, w: 210, visualType: 0, kind: 'stone', label: '02·风廊二' },
-    { id: 12, x: 3500, y: 300, w: 220, visualType: 0, kind: 'stone', respawnTier: 3, label: '02·风廊三' },
-    { id: 13, x: 4040, y: 300, w: 200, visualType: 0, kind: 'stone', label: '02·风廊四' },
-    { id: 14, x: 4330, y: 300, w: 190, visualType: 0, kind: 'stone', label: '02·风廊五' },
-    { id: 15, x: 4700, y: 300, w: 350, visualType: 0, kind: 'stone', checkpointSection: 2, label: '03·雪棘入口' },
-    { id: 16, x: 2580, y: 720, w: 280, visualType: 0, kind: 'stone', label: '02·荷池低岸' },
-    { id: 17, x: 2920, y: 720, w: 600, visualType: 1, kind: 'water', label: '02·夏荷池' },
-    { id: 18, x: 2980, y: 720, w: 120, visualType: 2, kind: 'lotus', label: '02·沉荷一' },
-    { id: 19, x: 3150, y: 720, w: 120, visualType: 2, kind: 'lotus', label: '02·沉荷二' },
-    { id: 20, x: 3320, y: 720, w: 120, visualType: 2, kind: 'lotus', label: '02·沉荷三' },
-    { id: 21, x: 3500, y: 720, w: 300, visualType: 0, kind: 'stone', label: '02·荷池东岸' },
-    { id: 22, x: 3980, y: 500, w: 320, visualType: 0, kind: 'stone', respawnTier: 3, label: '02·荷池中层一' },
-    { id: 23, x: 4380, y: 500, w: 220, visualType: 0, kind: 'stone', label: '02·荷池中层二' },
-    // 03 · 雪棘云梯：冬棘低坡 → 夏融锥热铃 → 春藤铃向左回打 → 高层云梯
-    { id: 24, x: 4950, y: 720, w: 650, visualType: 1, kind: 'thorns', label: '03·雪棘坡' },
-    { id: 25, x: 5640, y: 720, w: 320, visualType: 0, kind: 'stone', label: '03·融锥低岸' },
-    { id: 26, x: 6190, y: 500, w: 280, visualType: 0, kind: 'stone', label: '03·融锥中层' },
-    { id: 27, x: 5740, y: 300, w: 430, visualType: 0, kind: 'stone', respawnTier: 5, label: '03·藤铃高层' },
-    { id: 28, x: 6250, y: 300, w: 250, visualType: 0, kind: 'stone', label: '03·云梯一' },
-    { id: 29, x: 6580, y: 300, w: 250, visualType: 0, kind: 'stone', label: '03·云梯二' },
-    { id: 30, x: 6910, y: 300, w: 250, visualType: 0, kind: 'stone', label: '03·云梯三' },
-    { id: 31, x: 7240, y: 300, w: 460, visualType: 0, kind: 'stone', checkpointSection: 3, label: '04·落叶钟井入口' },
-    // 04 · 落叶钟井：右侧脆叶直降；或落入井底，经秋冬铃回井口再走脆叶落廊
-    { id: 32, x: 7800, y: 300, w: 170, visualType: 0, kind: 'stone', respawnTier: 7, label: '04·脆叶直降台' },
-    { id: 33, x: 8050, y: 500, w: 250, visualType: 2, kind: 'crumbling', label: '04·脆叶一' },
-    { id: 34, x: 8370, y: 500, w: 250, visualType: 2, kind: 'crumbling', label: '04·脆叶二' },
-    { id: 35, x: 8690, y: 500, w: 250, visualType: 2, kind: 'crumbling', label: '04·脆叶三' },
-    { id: 36, x: 9010, y: 500, w: 250, visualType: 2, kind: 'crumbling', label: '04·脆叶四' },
-    { id: 37, x: 9330, y: 500, w: 370, visualType: 0, kind: 'stone', checkpointSection: 4, label: '05·双影塔入口' },
-    { id: 38, x: 7380, y: 720, w: 1000, visualType: 0, kind: 'stone', label: '04·钟井底' },
-    { id: 39, x: 7300, y: 520, w: 320, visualType: 0, kind: 'stone', respawnTier: 7, label: '04·井腰半阶' },
-    // 05 · 双影塔：上塔春苞 / 下塔夏热铃，两处影台藏可选守卫
-    { id: 40, x: 9540, y: 300, w: 330, visualType: 0, kind: 'stone', label: '05·上塔顶' },
-    { id: 41, x: 9940, y: 300, w: 250, visualType: 0, kind: 'stone', label: '05·上塔桥' },
-    { id: 42, x: 10250, y: 500, w: 610, visualType: 0, kind: 'stone', respawnTier: 9, label: '05·中央影台' },
-    { id: 43, x: 9690, y: 720, w: 330, visualType: 0, kind: 'stone', label: '05·下塔底' },
-    { id: 44, x: 10940, y: 400, w: 230, visualType: 0, kind: 'stone', label: '05·双影阶一' },
-    { id: 45, x: 11250, y: 300, w: 240, visualType: 0, kind: 'stone', label: '05·双影阶二' },
-    { id: 46, x: 11680, y: 300, w: 520, visualType: 0, kind: 'stone', checkpointSection: 5, label: '06·四时天井入口' },
-    { id: 47, x: 10400, y: 390, w: 160, visualType: 0, kind: 'stone', label: '05·上塔侧台' },
-    { id: 48, x: 10620, y: 390, w: 160, visualType: 0, kind: 'stone', label: '05·下塔侧台' },
-    // 06 · 四时天井：井底春苞 → 夏热铃/秋铃分岔 → 秋风廊 → 冬冰 → 高处打印终台
-    { id: 49, x: 12150, y: 720, w: 1050, visualType: 0, kind: 'stone', label: '06·四时井底' },
-    { id: 50, x: 12470, y: 500, w: 530, visualType: 0, kind: 'stone', label: '06·四时中层' },
-    { id: 51, x: 13150, y: 300, w: 550, visualType: 0, kind: 'stone', respawnTier: 11, label: '06·外环一' },
-    { id: 52, x: 13980, y: 300, w: 400, visualType: 0, kind: 'stone', label: '06·外环二' },
-    { id: 53, x: 14650, y: 300, w: 650, visualType: 1, kind: 'water', label: '06·封冻水廊' },
-    { id: 54, x: 15340, y: 300, w: 800, visualType: 0, kind: 'stone', checkpointSection: 6, label: '06·打印终台' },
-    { id: 55, x: 14950, y: 180, w: 200, visualType: 0, kind: 'stone', label: '06·终台侧台' },
-  ]
-  return defs.map((d) => ({ ...d, stateTimer: 0, brokenTimer: 0, sinkOffset: 0 }))
-}
+/**
+ * Turn the local-coordinate room scripts into one mutable simulation world. Rooms are placed
+ * in disjoint world slots only to keep collision arrays simple; gameplay is camera-locked to
+ * the current room and room exits advance by room index, never by walking along a long map.
+ */
+function buildCourseWorld(): {
+  slabs: SeasonSlab[]
+  buds: BlossomBud[]
+  barriers: IceBarrier[]
+  icicles: HangingIcicle[]
+  tailwinds: TailwindTunnel[]
+  bells: SeasonBell[]
+  guards: SnapshotGuard[]
+  leaves: SeasonLeaf[]
+  rooms: CourseRoom[]
+} {
+  const slabs: SeasonSlab[] = []
+  const buds: BlossomBud[] = []
+  const barriers: IceBarrier[] = []
+  const icicles: HangingIcicle[] = []
+  const tailwinds: TailwindTunnel[] = []
+  const bells: SeasonBell[] = []
+  const leaves: SeasonLeaf[] = []
+  const rooms: CourseRoom[] = []
 
-function makeBuds(): BlossomBud[] {
-  return [
-    {
-      id: 0,
-      x: 1730,
-      y: 720,
-      bounceVy: 1280,
-      slashBounceVy: 1380,
-      updraftLeft: 1600,
-      updraftRight: 1960,
-      updraftTopY: 300,
-      cooldown: 0,
-      pulse: 0,
-    },
-    {
-      id: 1,
-      x: 2190,
-      y: 500,
-      bounceVy: 1280,
-      slashBounceVy: 1380,
-      updraftLeft: 2100,
-      updraftRight: 2320,
-      updraftTopY: 280,
-      cooldown: 0,
-      pulse: 0,
-    },
-    {
-      id: 2,
-      x: 9600,
-      y: 500,
-      bounceVy: 1280,
-      slashBounceVy: 1380,
-      updraftLeft: 9500,
-      updraftRight: 9750,
-      updraftTopY: 280,
-      cooldown: 0,
-      pulse: 0,
-    },
-    {
-      id: 3,
-      x: 12430,
-      y: 720,
-      bounceVy: 1280,
-      slashBounceVy: 1380,
-      updraftLeft: 12300,
-      updraftRight: 12700,
-      updraftTopY: 280,
-      cooldown: 0,
-      pulse: 0,
-    },
-  ]
-}
+  for (let index = 0; index < ROOM_SPECS.length; index++) {
+    const spec = ROOM_SPECS[index]!
+    const originX = courseRoomOriginX(index)
+    const localSlabs = new Map<string, SeasonSlab>()
+    for (const def of spec.slabs) {
+      const kind = def.kind ?? 'stone'
+      if (localSlabs.has(def.key)) throw new Error(`room ${spec.id}: duplicate slab key ${def.key}`)
+      const slab: SeasonSlab = {
+        id: slabs.length,
+        x: originX + def.x,
+        y: def.y,
+        w: def.w,
+        visualType: def.visualType ?? (kind === 'stone' ? 0 : kind === 'thorns' || kind === 'water' ? 1 : 2),
+        kind,
+        label: def.label ?? def.key,
+        stateTimer: 0,
+        brokenTimer: 0,
+        sinkOffset: 0,
+      }
+      slabs.push(slab)
+      localSlabs.set(def.key, slab)
+    }
 
-function makeBarriers(): IceBarrier[] {
-  return [
-    { id: 0, x: 2860, y: 470, w: 36, h: 250, meltVisual: 0 },
-  ]
-}
+    const localBells = new Map<string, SeasonBell>()
+    for (const def of spec.bells ?? []) {
+      if (localBells.has(def.key)) throw new Error(`room ${spec.id}: duplicate bell key ${def.key}`)
+      const retractedY = def.kind === 'vine' ? def.baseY - 195 : def.baseY
+      const season: SeasonId =
+        def.kind === 'vine' ? 'spring' : def.kind === 'thermal' ? 'summer' : def.kind === 'autumn' ? 'autumn' : 'winter'
+      const bell: SeasonBell = {
+        id: bells.length,
+        x: originX + def.x,
+        baseY: def.baseY,
+        retractedY,
+        y: def.kind === 'vine' ? retractedY : def.baseY,
+        kind: def.kind,
+        season,
+        sway: def.sway ?? 0,
+        height: def.height ?? 230,
+        speed: def.speed ?? 540,
+        targetX: originX + def.targetX,
+        targetY: def.targetY,
+        ring: 0,
+        lock: 0,
+        lit: false,
+        hitDir: 1,
+        kick: 0,
+      }
+      bells.push(bell)
+      localBells.set(def.key, bell)
+    }
 
-function makeIcicles(): HangingIcicle[] {
-  return [
-    { id: 0, x: 5770, y: 330, w: 56, h: 330, meltVisual: 0 },
-  ]
-}
+    for (const def of spec.buds ?? []) {
+      buds.push({
+        id: buds.length,
+        x: originX + def.x,
+        y: def.y,
+        bounceVy: def.bounceVy ?? 1280,
+        slashBounceVy: def.slashBounceVy ?? 1380,
+        updraftLeft: originX + (def.updraftLeft ?? def.x - 130),
+        updraftRight: originX + (def.updraftRight ?? def.x + 230),
+        updraftTopY: def.updraftTopY ?? def.y - 440,
+        cooldown: 0,
+        pulse: 0,
+      })
+    }
+    for (const def of spec.barriers ?? []) {
+      barriers.push({ id: barriers.length, x: originX + def.x, y: def.y, w: def.w, h: def.h, meltVisual: 0 })
+    }
+    for (const def of spec.icicles ?? []) {
+      icicles.push({ id: icicles.length, x: originX + def.x, y: def.y, w: def.w, h: def.h, meltVisual: 0 })
+    }
+    for (const def of spec.tailwinds ?? []) {
+      tailwinds.push({ id: tailwinds.length, x: originX + def.x, y: def.y, w: def.w, h: def.h, boostVx: def.boostVx ?? 650 })
+    }
+    for (const def of spec.leaves ?? []) {
+      if (leaves.some((leaf) => leaf.id === def.id)) throw new Error(`duplicate leaf id ${def.id}`)
+      leaves.push({ id: def.id, season: def.season, x: originX + def.x, y: def.y, taken: false })
+    }
 
-function makeTailwinds(): TailwindTunnel[] {
-  return [
-    { id: 0, x: 3640, y: 180, w: 380, h: 300, boostVx: 650 },
-    { id: 1, x: 13550, y: 180, w: 550, h: 250, boostVx: 650 },
-  ]
-}
-
-function makeBells(): SeasonBell[] {
-  const defs: readonly [number, number, BellKind, SeasonId, number, number, number, number, number][] = [
-    // 02 · 风廊高路秋铃
-    [2960, 230, 'autumn', 'autumn', 0, 210, 540, 3210, 300],
-    // 02 · 荷池低路夏热铃
-    [3690, 600, 'thermal', 'summer', 0, 270, 540, 4090, 500],
-    [4490, 530, 'thermal', 'summer', 0, 270, 540, 4900, 300],
-    // 03 · 夏热铃与春藤铃（向左回打）
-    [5920, 600, 'thermal', 'summer', 0, 180, 540, 6310, 500],
-    [6400, 360, 'vine', 'spring', 0, 215, 540, 6000, 400],
-    // 04 · 钟井秋铃 / 冬铃
-    [7460, 660, 'autumn', 'autumn', 0, 220, 540, 7460, 520],
-    [7460, 360, 'winter', 'winter', 0, 220, 540, 7460, 300],
-    // 05 · 下塔热铃
-    [9870, 600, 'thermal', 'summer', 0, 270, 540, 10400, 500],
-    // 06 · 外环夏热铃 / 内环秋铃
-    [12900, 500, 'thermal', 'summer', 0, 300, 540, 13220, 300],
-    [12900, 330, 'autumn', 'autumn', 0, 220, 540, 13200, 300],
-  ]
-  return defs.map(([x, baseY, kind, season, sway, height, speed, targetX, targetY], id) => ({
-    id,
-    x,
-    baseY,
-    retractedY: kind === 'vine' ? baseY - 195 : baseY,
-    y: kind === 'vine' ? baseY - 195 : baseY,
-    kind,
-    season,
-    sway,
-    height,
-    speed,
-    targetX,
-    targetY,
-    ring: 0,
-    lock: 0,
-    lit: false,
-    hitDir: 1,
-    kick: 0,
-  }))
-}
-
-function makeGuards(): SnapshotGuard[] {
-  return [
-    {
-      id: 'guard-tower-a',
-      slabId: 47,
-      homeX: 10480,
-      minX: 10420,
-      maxX: 10540,
-      y: 390,
-      x: 10480,
-      dir: 1,
-      broken: false,
-      flash: 0,
-      phase: 'patrol',
-      timer: 2.0,
-      pulse: 0,
-      frozen: false,
-    },
-    {
-      id: 'guard-tower-b',
-      slabId: 48,
-      homeX: 10700,
-      minX: 10640,
-      maxX: 10760,
-      y: 390,
-      x: 10700,
-      dir: 1,
-      broken: false,
-      flash: 0,
-      phase: 'patrol',
-      timer: 2.3,
-      pulse: 0,
-      frozen: false,
-    },
-    {
-      id: 'guard-finale',
-      slabId: 55,
-      homeX: 15050,
-      minX: 14980,
-      maxX: 15120,
-      y: 180,
-      x: 15050,
-      dir: 1,
-      broken: false,
-      flash: 0,
-      phase: 'patrol',
-      timer: 2.0,
-      pulse: 0,
-      frozen: false,
-    },
-  ]
-}
-
-function makeLeaves(): SeasonLeaf[] {
-  return [
-    { id: 0, season: 'spring', x: 2050, y: 330, taken: false },
-    { id: 1, season: 'summer', x: 4120, y: 205, taken: false },
-    { id: 2, season: 'autumn', x: 6800, y: 205, taken: false },
-    { id: 3, season: 'winter', x: 7460, y: 160, taken: false },
-    { id: 4, season: 'winter', x: 10480, y: 320, taken: false },
-    { id: 5, season: 'winter', x: 15050, y: 150, taken: false },
-  ]
+    const entrySlab = localSlabs.get(spec.entry.slab)
+    if (!entrySlab) throw new Error(`room ${spec.id}: missing entry slab ${spec.entry.slab}`)
+    const exit = spec.exit
+      ? { x: originX + spec.exit.x, y: spec.exit.y, w: spec.exit.w, h: spec.exit.h }
+      : undefined
+    const terminalDef = spec.terminal
+    const terminalSlab = terminalDef ? localSlabs.get(terminalDef.slab) : undefined
+    if (terminalDef && !terminalSlab) throw new Error(`room ${spec.id}: missing terminal slab ${terminalDef.slab}`)
+    const requiredBellIds = spec.requiredBells.map((key) => {
+      const found = localBells.get(key)
+      if (!found) throw new Error(`room ${spec.id}: missing required bell ${key}`)
+      return found.id
+    })
+    rooms.push({
+      index,
+      id: spec.id,
+      chapter: spec.chapter,
+      slot: spec.slot,
+      title: spec.title,
+      originX,
+      width: COURSE_ROOM_WIDTH,
+      height: COURSE_ROOM_HEIGHT,
+      entrySeason: spec.entrySeason,
+      entryX: originX + spec.entry.x,
+      entryFacing: spec.entry.facing ?? 1,
+      entrySlab,
+      exit,
+      terminal: terminalDef && terminalSlab ? { x: originX + terminalDef.x, y: terminalDef.y, slab: terminalSlab } : undefined,
+      requiredSeasons: [...spec.requiredSeasons],
+      requiredBellKeys: [...spec.requiredBells],
+      requiredBellIds,
+    })
+  }
+  leaves.sort((a, b) => a.id - b.id)
+  return { slabs, buds, barriers, icicles, tailwinds, bells, guards: [], leaves, rooms }
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -646,18 +586,12 @@ export function computeFlightTime(rise: number, startY: number, targetY: number)
   return tFastUp + 2 * tApex + tFastDown
 }
 
-export function checkpointForSection(slabs: readonly SeasonSlab[], sectionId: number): { x: number; ground: SeasonSlab } {
-  const map: Record<number, { slabId: number; x: number }> = {
-    0: { slabId: 0, x: 160 },
-    1: { slabId: 8, x: 2300 },
-    2: { slabId: 15, x: 4860 },
-    3: { slabId: 31, x: 7360 },
-    4: { slabId: 37, x: 9430 },
-    5: { slabId: 46, x: 11800 },
-    6: { slabId: 54, x: 15760 },
-  }
-  const entry = map[sectionId] ?? map[0]!
-  return { x: entry.x, ground: slabs[entry.slabId]! }
+/** First room of a chapter for snapshot/re-entry; section 6 starts at the final room entry. */
+export function roomIndexForSection(sectionId: number): number {
+  if (ROOM_SPECS.length === 0) return 0
+  if (sectionId >= 6) return ROOM_SPECS.length - 1
+  const found = ROOM_SPECS.findIndex((room) => room.chapter === sectionId)
+  return found < 0 ? 0 : found
 }
 
 function makePlayer(x: number, ground: SeasonSlab): SeasonPlayer {
@@ -697,17 +631,23 @@ export function createSeasonSimulation(options?: {
   style?: 0 | 1
   acUnlocked?: boolean
   initialSeason?: SeasonId
+  room?: number
 }): SeasonSimulation {
-  const slabs = makeSlabs()
-  const start = checkpointForSection(slabs, 0)
+  const world = buildCourseWorld()
+  if (world.rooms.length === 0) throw new Error('season course has no rooms')
+  const startRoomIndex = clampRoomIndex(options?.room ?? 0, world.rooms.length)
+  const startRoom = world.rooms[startRoomIndex]!
+  const start = { x: startRoom.entryX, ground: startRoom.entrySlab }
   const acUnlocked = options?.acUnlocked ?? false
-  const initialSeason = acUnlocked ? (options?.initialSeason ?? 'autumn') : 'autumn'
-  const bells = makeBells()
+  const initialSeason = acUnlocked ? (options?.initialSeason ?? startRoom.entrySeason) : 'autumn'
+  const bells = world.bells
   for (const b of bells) {
     if (b.kind === 'vine') b.y = initialSeason === 'spring' ? b.baseY : b.retractedY
   }
-  const guards = makeGuards()
+  const guards = world.guards
   for (const g of guards) g.frozen = initialSeason === 'winter'
+  const player = makePlayer(start.x, start.ground)
+  player.face = startRoom.entryFacing
 
   return {
     style: options?.style ?? 0,
@@ -720,18 +660,19 @@ export function createSeasonSimulation(options?: {
     seasonSwitches: 0,
     aerialCombo: 0,
     bestAerialCombo: 0,
-    player: makePlayer(start.x, start.ground),
-    slabs,
-    buds: makeBuds(),
-    barriers: makeBarriers(),
-    icicles: makeIcicles(),
-    tailwinds: makeTailwinds(),
+    player,
+    slabs: world.slabs,
+    rooms: world.rooms,
+    roomIndex: startRoomIndex,
+    buds: world.buds,
+    barriers: world.barriers,
+    icicles: world.icicles,
+    tailwinds: world.tailwinds,
     bells,
     guards,
-    leaves: makeLeaves(),
-    section: 0,
+    leaves: world.leaves,
+    section: Math.min(5, startRoom.chapter),
     checkpoint: start,
-    checkpointRank: 0,
     runHits: 0,
     bestChain: 0,
     clock: 0,
@@ -754,6 +695,10 @@ export function createSeasonSimulation(options?: {
     bufferedAttack: 0,
     events: [],
   }
+}
+
+function clampRoomIndex(index: number, count: number): number {
+  return Math.max(0, Math.min(count - 1, Math.trunc(index)))
 }
 
 export function switchSeason(sim: SeasonSimulation, next: SeasonId): boolean {
@@ -871,10 +816,44 @@ export function findTargetGuard(sim: SeasonSimulation, wide = false): SnapshotGu
   return nearest
 }
 
+/** Reset only the mechanic state owned by a room (player/global scores/leaf pickups stay intact). */
+function resetRoomMechanisms(sim: SeasonSimulation, roomIndex: number): void {
+  const room = sim.rooms[roomIndex]
+  if (!room) return
+  const inRoom = (x: number): boolean => x >= room.originX && x < room.originX + room.width
+  for (const s of sim.slabs) {
+    if (!inRoom(s.x)) continue
+    s.stateTimer = 0
+    s.brokenTimer = 0
+    s.sinkOffset = 0
+  }
+  for (const b of sim.bells) {
+    if (!inRoom(b.x)) continue
+    b.lock = 0
+    b.ring = 0
+    b.kick = 0
+    b.y = b.kind === 'vine' ? (sim.season === 'spring' ? b.baseY : b.retractedY) : b.baseY
+  }
+  for (const bud of sim.buds) {
+    if (!inRoom(bud.x)) continue
+    bud.cooldown = 0
+    bud.pulse = 0
+  }
+  for (const wall of sim.barriers) {
+    if (inRoom(wall.x)) wall.meltVisual = 0
+  }
+  for (const ice of sim.icicles) {
+    if (inRoom(ice.x)) ice.meltVisual = 0
+  }
+}
+
 export function respawnAtCheckpoint(
   sim: SeasonSimulation,
   reason: 'fall' | 'water' | 'guard' | 'thorns' | 'icicle' | 'manual',
 ): void {
+  const room = sim.rooms[sim.roomIndex]
+  if (room && sim.acUnlocked) sim.season = room.entrySeason
+  resetRoomMechanisms(sim, sim.roomIndex)
   sim.player = makePlayer(sim.checkpoint.x, sim.checkpoint.ground)
   sim.player.invuln = reason === 'guard' ? 0.78 : 0.35
   sim.freeze = 0
@@ -882,17 +861,6 @@ export function respawnAtCheckpoint(
   sim.bufferedJump = 0
   sim.bufferedDash = 0
   sim.bufferedAttack = 0
-  for (const s of sim.slabs) {
-    s.stateTimer = 0
-    s.brokenTimer = 0
-    s.sinkOffset = 0
-  }
-  for (const b of sim.bells) {
-    b.lock = 0
-    b.ring = 0
-    b.kick = 0
-  }
-  for (const bud of sim.buds) bud.cooldown = 0
   for (const g of sim.guards) {
     if (g.broken) continue
     g.x = g.homeX
@@ -904,12 +872,34 @@ export function respawnAtCheckpoint(
     g.frozen = sim.season === 'winter'
   }
   sim.nearTerminal = false
+  if (room) sim.section = Math.min(5, room.chapter)
   if (reason === 'guard') sim.guardResets++
   else if (reason === 'water') sim.waterResets++
   else if (reason === 'thorns') sim.thornResets++
   else if (reason === 'icicle') sim.icicleResets++
   else if (reason === 'fall') sim.fallResets++
   sim.events.push({ type: 'respawn', reason, x: sim.player.x, y: sim.player.y })
+}
+
+/** Move to another single-screen room and reset its entry state; chapter progress is clamped to 0..5. */
+export function enterRoom(sim: SeasonSimulation, roomIndex: number): boolean {
+  const room = sim.rooms[roomIndex]
+  if (!room) return false
+  sim.roomIndex = roomIndex
+  sim.section = Math.min(5, room.chapter)
+  sim.checkpoint = { x: room.entryX, ground: room.entrySlab }
+  if (sim.acUnlocked) sim.season = room.entrySeason
+  resetRoomMechanisms(sim, roomIndex)
+  sim.player = makePlayer(room.entryX, room.entrySlab)
+  sim.player.face = room.entryFacing
+  sim.aerialCombo = 0
+  sim.freeze = 0
+  sim.nearTerminal = false
+  sim.bufferedJump = 0
+  sim.bufferedDash = 0
+  sim.bufferedAttack = 0
+  sim.events.push({ type: 'roomEnter', room: roomIndex, id: room.id })
+  return true
 }
 
 function computeBellImpulse(bell: SeasonBell, rise: number, playerX: number, playerY: number, dir: number): number {
@@ -1178,19 +1168,6 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
     if (nextSlab) {
       p.on = nextSlab
       p.y = nextSlab.y + nextSlab.sinkOffset
-      if (nextSlab.checkpointSection !== undefined && nextSlab.checkpointSection > sim.section) {
-        sim.section = nextSlab.checkpointSection
-        sim.checkpoint = checkpointForSection(sim.slabs, nextSlab.checkpointSection)
-        sim.checkpointRank = nextSlab.checkpointSection * 2
-      }
-      if (
-        nextSlab.respawnTier !== undefined &&
-        (nextSlab.respawnTier > sim.checkpointRank ||
-          (nextSlab.respawnTier === sim.checkpointRank && nextSlab.x > sim.checkpoint.ground.x))
-      ) {
-        sim.checkpointRank = nextSlab.respawnTier
-        sim.checkpoint = { x: nextSlab.x + nextSlab.w * 0.5, ground: nextSlab }
-      }
     } else {
       p.on = null
       if (p.dash) p.airDash = 0
@@ -1271,19 +1248,6 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
       sim.aerialCombo = 0
       p.land = impact > 650 ? 0.09 : 0.045
       if (impact > 240) sim.events.push({ type: 'land', x: p.x, y: p.y, speed: impact })
-      if (landing.checkpointSection !== undefined && landing.checkpointSection > sim.section) {
-        sim.section = landing.checkpointSection
-        sim.checkpoint = checkpointForSection(sim.slabs, landing.checkpointSection)
-        sim.checkpointRank = landing.checkpointSection * 2
-      }
-      if (
-        landing.respawnTier !== undefined &&
-        (landing.respawnTier > sim.checkpointRank ||
-          (landing.respawnTier === sim.checkpointRank && landing.x > sim.checkpoint.ground.x))
-      ) {
-        sim.checkpointRank = landing.respawnTier
-        sim.checkpoint = { x: landing.x + landing.w * 0.5, ground: landing }
-      }
     }
   }
 
@@ -1528,9 +1492,32 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
     }
   }
 
-  sim.nearTerminal = Math.abs(p.x - COURSE_TERMINAL.x) < 140 && Math.abs(p.y - COURSE_TERMINAL.y) < 92
+  const room = sim.rooms[sim.roomIndex]
+  if (!room) return
+  if (
+    room.exit &&
+    p.x >= room.exit.x &&
+    p.x <= room.exit.x + room.exit.w &&
+    p.y >= room.exit.y &&
+    p.y <= room.exit.y + room.exit.h
+  ) {
+    const next = sim.roomIndex + 1
+    if (next < sim.rooms.length) {
+      sim.events.push({ type: 'roomClear', room: sim.roomIndex, id: room.id })
+      enterRoom(sim, next)
+      return
+    }
+  }
 
-  if (p.y > COURSE_WORLD_HEIGHT + 45) {
+  sim.nearTerminal = Boolean(room.terminal) && Math.abs(p.x - COURSE_TERMINAL.x) < 140 && Math.abs(p.y - COURSE_TERMINAL.y) < 92
+  if (sim.nearTerminal) sim.section = 6
+
+  if (
+    p.y > room.height + 45 ||
+    p.y < -70 ||
+    p.x < room.originX - 70 ||
+    p.x > room.originX + room.width + 70
+  ) {
     respawnAtCheckpoint(sim, 'fall')
   }
 }

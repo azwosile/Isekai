@@ -12,7 +12,7 @@ assert.ok(existsSync(html), `Missing offline HTML: ${html}`)
 const shotDir = process.env.SHOT_DIR ? resolve(process.env.SHOT_DIR) : null
 if (shotDir) mkdirSync(shotDir, { recursive: true })
 const screenshot = async (page, name) => {
-  if (shotDir) await page.screenshot({ path: join(shotDir, name) })
+  if (shotDir) await page.screenshot({ path: join(shotDir, name), timeout: 120000, animations: 'disabled' })
 }
 
 const browserCandidates = [
@@ -40,39 +40,54 @@ try {
   assert.ok(response === null || response.status() === 200, 'file:// standalone failed to load')
   await page.waitForFunction(() => Boolean(window.seasonDemo), null, { timeout: 120000 })
   assert.equal(await page.evaluate(() => window.seasonDemo.getMode()), '3d')
-  await screenshot(page, 'six-chapter-3d.png')
 
   await page.evaluate(() => window.seasonDemo.enter2DNow())
   await page.waitForFunction(() => window.seasonDemo.getMode() === '2d', null, { timeout: 30000 })
   await page.waitForTimeout(350)
+  await page.click('#quickUnlockBtn')
+  await page.waitForTimeout(350)
   const start = await page.evaluate(() => window.seasonDemo.get2DState())
   assert.equal(start.section, 0)
-  assert.equal(start.onSlabId, 0)
+  assert.equal(start.roomId, '1-1')
+  assert.equal(start.acUnlocked, true)
+  assert.notEqual(start.onSlabId, null)
   assert.equal(start.hasAirJumpProp, false, 'strict no-double-jump state contract')
   assert.equal(start.nearTerminal, false)
   await screenshot(page, 'six-chapter-2d-start.png')
   console.log('2D start:', JSON.stringify({ x: start.x, y: start.y, season: start.season, leaves: start.leaves }))
 
-  const probes = [
-    [2040, 300, 'autumn', 1, 'ch2'],
-    [4700, 300, 'winter', 2, 'ch3'],
-    [7240, 300, 'spring', 3, 'ch4'],
-    [9330, 500, 'winter', 4, 'ch5'],
-    [11680, 300, 'spring', 5, 'ch6'],
-    [15850, 300, 'winter', 6, 'terminal'],
-  ]
-  for (const [x, y, season, section, name] of probes) {
-    await page.evaluate(([px, py, ps]) => window.seasonDemo.place2D(px, py, ps), [x, y, season])
-    await page.waitForTimeout(160)
+  const rooms = await page.evaluate(() => window.seasonDemo.getRooms())
+  assert.equal(rooms.length, 12, 'the single route must consist of twelve rooms')
+  assert.deepEqual(
+    rooms.map((room) => room.id),
+    ['1-1', '1-2', '2-1', '2-2', '3-1', '3-2', '4-1', '4-2', '5-1', '5-2', '6-1', '6-2'],
+  )
+  for (let index = 0; index < rooms.length; index++) {
+    await page.evaluate((roomIndex) => window.seasonDemo.enterRoomNow(roomIndex), index)
+    await page.waitForTimeout(220)
     const state = await page.evaluate(() => window.seasonDemo.get2DState())
-    assert.equal(state.section, section, `${name} section from place2D`)
-    assert.equal(state.onSlabId !== null, true, `${name} must land on a slab`)
-    assert.equal(state.nearTerminal, section === 6, `${name} printer proximity`)
+    const room = rooms[index]
+    assert.equal(state.roomIndex, index)
+    assert.equal(state.roomId, room.id)
+    assert.equal(state.roomCount, rooms.length)
+    assert.equal(state.section, Math.min(5, room.chapter), `${room.id} chapter section`)
+    assert.notEqual(state.onSlabId, null, `${room.id} must land on its entry slab`)
+    assert.equal(state.season, room.entrySeason, `${room.id} entry season`)
     assert.ok(state.leaves >= 0 && state.leaves <= 6)
-    console.log(`${name}:`, JSON.stringify({ x: state.x, y: state.y, slab: state.onSlabId, season: state.season, leaves: state.leaves }))
-    await screenshot(page, `six-chapter-2d-${name}.png`)
+    console.log(`${room.id} · ${room.title}:`, JSON.stringify({ x: state.x, y: state.y, slab: state.onSlabId, season: state.season }))
+    await screenshot(page, `six-chapter-2d-${room.id}.png`)
   }
 
+  const terminal = rooms.at(-1).terminal
+  assert.ok(terminal, 'the final room must expose its top terminal')
+  await page.evaluate(([x, y]) => window.seasonDemo.place2D(x, y, 'winter'), [terminal.x, terminal.y])
+  await page.evaluate(() => window.seasonDemo.step2D(1, { axis: 0 }))
+  await page.waitForTimeout(220)
+  const finalState = await page.evaluate(() => window.seasonDemo.get2DState())
+  assert.equal(finalState.roomId, '6-2')
+  assert.equal(finalState.nearTerminal, true)
+  assert.equal(finalState.section, 6)
+  await screenshot(page, 'six-chapter-2d-terminal.png')
   await page.setViewportSize({ width: 1280, height: 720 })
   await page.waitForTimeout(250)
   await screenshot(page, 'six-chapter-2d-1280x720-terminal.png')

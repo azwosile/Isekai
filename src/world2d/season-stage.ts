@@ -15,10 +15,11 @@ import {
   SEASON_META,
   SECTION_HINTS,
   SECTION_TITLES,
-  checkpointForSection,
   countCollectedLeaves,
   createSeasonSimulation,
+  enterRoom,
   respawnAtCheckpoint,
+  roomIndexForSection,
   stepSeasonSimulation,
   switchSeason,
   unlockAC,
@@ -174,12 +175,13 @@ export function createSeasonStageController(
 
   function getRuntimeInfo(): SeasonRuntimeInfo {
     const secIdx = Math.min(sim.section, 6)
+    const room = sim.rooms[sim.roomIndex]
     return {
       assetsLoaded,
       acUnlocked: sim.acUnlocked,
       season: sim.season,
       section: sim.section,
-      sectionTitle: SECTION_TITLES[secIdx] ?? SECTION_TITLES[0]!,
+      sectionTitle: room ? `${room.id} · ${room.title}` : (SECTION_TITLES[secIdx] ?? SECTION_TITLES[0]!),
       sectionHint: sim.nearTerminal
         ? (SECTION_HINTS[6] ?? SECTION_HINTS[0]!)
         : (SECTION_HINTS[Math.min(sim.section, 5)] ?? SECTION_HINTS[0]!),
@@ -301,21 +303,17 @@ export function createSeasonStageController(
   }
 
   function teleportToTerminal(): void {
+    const finalIndex = sim.rooms.length - 1
+    enterRoom(sim, finalIndex)
     sim.section = 6
-    sim.checkpoint = checkpointForSection(sim.slabs, 6)
-    sim.checkpointRank = 12
+    const terminal = sim.rooms[finalIndex]?.terminal
+    if (!terminal) return
     sim.player.x = COURSE_TERMINAL.x - 24
     sim.player.y = COURSE_TERMINAL.y
     sim.player.vx = 0
     sim.player.vy = 0
     sim.player.airDash = 1
-    sim.player.on =
-      sim.slabs.find(
-        (s) =>
-          Math.abs(s.y - COURSE_TERMINAL.y) < 10 &&
-          sim.player.x >= s.x - 10 &&
-          sim.player.x <= s.x + s.w + 10,
-      ) ?? null
+    sim.player.on = terminal.slab
     sim.nearTerminal = true
     if (assetsLoaded) {
       renderer.snapCamera(sim)
@@ -523,16 +521,10 @@ export function createSeasonStageController(
       syncFromStore(state)
 
       const saved = state.snapshots.world_2d
-      if (saved) {
-        sim.section = snap.section
-        sim.checkpoint = checkpointForSection(sim.slabs, snap.section)
-        sim.checkpointRank = snap.section * 2
-        sim.player.x = saved.position[0]
-        sim.player.y = saved.position[1]
-        sim.player.face = saved.facing || 1
-        sim.player.vx = 0
-        sim.player.vy = 0
-      }
+      // Room progress is intentionally not serialized across the 3D bridge. Re-enter at
+      // the first room of the saved chapter; within a 2D run, death only restarts the room.
+      enterRoom(sim, roomIndexForSection(snap.section))
+      if (saved) sim.player.face = saved.facing || 1
 
       if (assetsLoaded) {
         renderer.resize()

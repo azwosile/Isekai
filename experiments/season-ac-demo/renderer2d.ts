@@ -21,6 +21,7 @@ import {
   isBellActive,
   isSlabSolid,
   type BlossomBud,
+  type CourseRoom,
   type HangingIcicle,
   type IceBarrier,
   type SeasonBell,
@@ -556,12 +557,8 @@ export class SeasonRenderer2D {
       this.spray(p.x - p.face * 12, p.y - 4, 1, '#dff8ff', 0.42, 'shard')
     }
 
-    this.look = mix(this.look, clamp(p.vx / 540, -1, 1) * this.width * 0.095, 1 - Math.exp(-dt * 4.5))
-    const targetLift = clamp(340 - p.y, 0, 290)
-    this.lift = max(295 - p.y, mix(this.lift, targetLift, 1 - Math.exp(-dt * (targetLift > this.lift ? 14 : 6.5))))
-    const goal = clamp(p.x + this.look - this.width * 0.43, 0, max(0, COURSE_WORLD_END - this.width))
-    this.cam = mix(this.cam, goal, 1 - Math.exp(-dt * 10.5))
-    this.cam = clamp(this.cam, max(0, p.x - this.width * 0.72), min(max(0, COURSE_WORLD_END - this.width), max(0, p.x - this.width * 0.22)))
+    // Single-screen room lock: centre the current room, lift pinned to 0 (whole room stays resident).
+    this.lockRoomCamera(sim)
 
     for (let i = this.dust.length - 1; i >= 0; i--) {
       const d = this.dust[i]!
@@ -584,9 +581,29 @@ export class SeasonRenderer2D {
   }
 
   snapCamera(sim: SeasonSimulation): void {
-    this.cam = clamp(sim.player.x - this.width * 0.4, 0, max(0, COURSE_WORLD_END - this.width))
-    this.lift = clamp(340 - sim.player.y, 0, 290)
+    this.lockRoomCamera(sim)
+  }
+
+  private roomOf(sim: SeasonSimulation): CourseRoom | null {
+    return sim.rooms?.[sim.roomIndex] ?? null
+  }
+
+  /**
+   * Single-screen room lock. The camera is always centred on the current room, the full 900px
+   * room height stays resident (lift pinned to 0), and room changes snap immediately because the
+   * target is recomputed from sim.rooms[roomIndex] on every update/render — no look-ahead scroll.
+   */
+  private lockRoomCamera(sim: SeasonSimulation): CourseRoom | null {
+    const room = this.roomOf(sim)
+    this.lift = 0
     this.look = 0
+    if (room) {
+      this.cam = room.originX + room.width * 0.5 - this.width * 0.5
+    } else {
+      // Legacy data without rooms: keep the player centred, still without vertical camera motion.
+      this.cam = clamp(sim.player.x - this.width * 0.5, 0, max(0, COURSE_WORLD_END - this.width))
+    }
+    return room
   }
 
   private visible(x: number, w = 0): boolean {
@@ -690,13 +707,12 @@ export class SeasonRenderer2D {
   }
 
   /**
-   * Cool far building silhouettes. Screen-space (called before translate(-cam, lift)) with its own
-   * reduced cam/lift parallax so it sits behind every gameplay layer without touching the world transform.
+   * Cool far building silhouettes. Screen-space (called before the world translate) with its own
+   * reduced horizontal cam parallax so it sits behind every gameplay layer without touching the world transform.
    */
   private drawSkylineLayer(
     towers: readonly SkylineTower[],
     depth: number,
-    liftFactor: number,
     baseY: number,
     rgb: string,
     alpha: number,
@@ -706,7 +722,7 @@ export class SeasonRenderer2D {
     const W = this.width
     const tile = SKYLINE_TILE * scale
     const scroll = (((this.cam * depth) % tile) + tile) % tile
-    const ground = baseY + this.lift * liftFactor
+    const ground = baseY
     ctx.save()
     ctx.fillStyle = `rgba(${rgb}, ${alpha})`
     for (let ox = -scroll - tile; ox < W + 80; ox += tile) {
@@ -766,7 +782,100 @@ export class SeasonRenderer2D {
     ctx.restore()
   }
 
-  private drawBackground(): void {
+  /**
+   * Screen-space stage around the locked room: cool side vignettes in the margins (only when the
+   * logical viewport is wider than the 1240px room), slim light posts with diamond finials, and a
+   * quiet exit glow derived from room.exit. Drawn before the world layer so it never covers a route.
+   */
+  private drawRoomStage(room: CourseRoom | null): void {
+    if (!room) return
+    const ctx = this.ctx
+    const W = this.width
+    const H = this.height
+    const left = room.originX - this.cam
+    const right = left + room.width
+    ctx.save()
+    if (left > 4) {
+      const lg = ctx.createLinearGradient(0, 0, left, 0)
+      lg.addColorStop(0, 'rgba(7, 22, 34, 0.34)')
+      lg.addColorStop(0.68, 'rgba(7, 22, 34, 0.14)')
+      lg.addColorStop(1, 'rgba(7, 22, 34, 0)')
+      ctx.fillStyle = lg
+      ctx.fillRect(0, 0, left, H)
+    }
+    if (right < W - 4) {
+      const rg = ctx.createLinearGradient(right, 0, W, 0)
+      rg.addColorStop(0, 'rgba(7, 22, 34, 0)')
+      rg.addColorStop(0.32, 'rgba(7, 22, 34, 0.14)')
+      rg.addColorStop(1, 'rgba(7, 22, 34, 0.34)')
+      ctx.fillStyle = rg
+      ctx.fillRect(right, 0, W - right, H)
+    }
+    const lineL = clamp(left, 6, W - 6)
+    const lineR = clamp(right, 6, W - 6)
+    const top = 52
+    const bottom = H - 52
+    ctx.strokeStyle = 'rgba(255, 246, 218, 0.34)'
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(lineL + 0.5, top)
+    ctx.lineTo(lineL + 0.5, bottom)
+    ctx.moveTo(lineR - 0.5, top)
+    ctx.lineTo(lineR - 0.5, bottom)
+    ctx.stroke()
+    ctx.strokeStyle = 'rgba(24, 68, 84, 0.40)'
+    ctx.lineWidth = 3.5
+    ctx.beginPath()
+    ctx.moveTo(lineL - 2.5, top + 10)
+    ctx.lineTo(lineL - 2.5, bottom - 10)
+    ctx.moveTo(lineR + 2.5, top + 10)
+    ctx.lineTo(lineR + 2.5, bottom - 10)
+    ctx.stroke()
+    ctx.fillStyle = 'rgba(255, 246, 218, 0.62)'
+    for (const fx of [lineL, lineR]) {
+      for (const fy of [top - 7, bottom + 7]) {
+        ctx.beginPath()
+        ctx.moveTo(fx, fy - 5)
+        ctx.lineTo(fx + 4, fy)
+        ctx.lineTo(fx, fy + 5)
+        ctx.lineTo(fx - 4, fy)
+        ctx.closePath()
+        ctx.fill()
+      }
+    }
+    const exit = room.exit
+    if (exit) {
+      const ex = exit.x - this.cam
+      const ey = exit.y
+      if (ex + exit.w > -20 && ex < W + 20 && ey < H && ey + exit.h > 0) {
+        const glow = ctx.createLinearGradient(0, ey - 28, 0, ey + exit.h + 14)
+        glow.addColorStop(0, 'rgba(255, 242, 192, 0)')
+        glow.addColorStop(0.45, 'rgba(255, 242, 192, 0.11)')
+        glow.addColorStop(1, 'rgba(255, 242, 192, 0)')
+        ctx.fillStyle = glow
+        ctx.fillRect(ex - 10, ey - 28, exit.w + 20, exit.h + 42)
+        const pulse = 0.5 + 0.22 * sin(this.clock * 3.2)
+        ctx.strokeStyle = `rgba(255, 247, 214, ${pulse.toFixed(3)})`
+        ctx.lineWidth = 2.2
+        ctx.lineCap = 'round'
+        ctx.lineJoin = 'round'
+        const baseY = clamp(ey + 24, 74, H - 70)
+        for (let i = 0; i < 3; i++) {
+          const px = ex + exit.w - 44 - i * 11
+          ctx.globalAlpha = 0.45 + 0.3 * (i / 2)
+          ctx.beginPath()
+          ctx.moveTo(px - 5, baseY - 7)
+          ctx.lineTo(px + 2, baseY)
+          ctx.lineTo(px - 5, baseY + 7)
+          ctx.stroke()
+        }
+        ctx.globalAlpha = 1
+      }
+    }
+    ctx.restore()
+  }
+
+  private drawBackground(room: CourseRoom | null): void {
     const ctx = this.ctx
     const W = this.width
     const H = this.height
@@ -791,8 +900,8 @@ export class SeasonRenderer2D {
     ctx.fillRect(0, 320, W, H - 320)
 
     // Two cold, low-contrast skylines + a whisper of upper-tier light (all behind gameplay).
-    this.drawSkylineLayer(SKYLINE_FAR, 0.07, 0.1, 700, '66, 106, 120', 0.12, 0.9)
-    this.drawSkylineLayer(SKYLINE_NEAR, 0.15, 0.2, 772, '36, 78, 92', 0.17, 1.06)
+    this.drawSkylineLayer(SKYLINE_FAR, 0.07, 700, '66, 106, 120', 0.12, 0.9)
+    this.drawSkylineLayer(SKYLINE_NEAR, 0.15, 772, '36, 78, 92', 0.17, 1.06)
     const sun = ctx.createLinearGradient(0, 180, 0, 640)
     sun.addColorStop(0, 'rgba(255, 244, 206, 0.06)')
     sun.addColorStop(1, 'rgba(255, 244, 206, 0)')
@@ -807,10 +916,11 @@ export class SeasonRenderer2D {
       const x0 = (((velocity * this.clock - this.cam * depth) % 1320) + 1320) % 1320
       ctx.globalAlpha = alpha
       for (let x = x0 - 2640; x < W; x += 1320) {
-        ctx.drawImage(this.wash, x, top + this.lift * depth + 8 * sin(this.clock * 0.22 + depth * 10), 1590, 197)
+        ctx.drawImage(this.wash, x, top + 8 * sin(this.clock * 0.22 + depth * 10), 1590, 197)
       }
     }
     ctx.restore()
+    this.drawRoomStage(room)
     this.drawSeasonParticles(false)
   }
 
@@ -953,12 +1063,11 @@ export class SeasonRenderer2D {
    */
   private drawSlabSupports(sim: SeasonSimulation): void {
     const ctx = this.ctx
-    const viewTop = -this.lift
-    const viewBottom = this.height - this.lift
+    const viewBottom = this.height
     ctx.save()
     for (const s of sim.slabs) {
       if (!this.visible(s.x, s.w)) continue
-      if (s.y + s.sinkOffset > viewBottom + 20 || s.y + 40 < viewTop) continue
+      if (s.y + s.sinkOffset > viewBottom + 20) continue
       if (s.kind === 'stone') {
         const body = this.stoneBody(sim, s)
         const bottom = s.y + body.shown
@@ -1674,7 +1783,12 @@ export class SeasonRenderer2D {
   }
 
   private drawTerminal(sim: SeasonSimulation): void {
-    const { x, y } = COURSE_TERMINAL
+    // Room mode: only draw the terminal in the room that actually owns one (rooms before the final
+    // one have no terminal, so COURSE_TERMINAL's fallback must not paint a stray printer there).
+    const room = sim.rooms[sim.roomIndex]
+    const x = room ? room.terminal?.x : COURSE_TERMINAL.x
+    const y = room ? room.terminal?.y : COURSE_TERMINAL.y
+    if (x === undefined || y === undefined) return
     if (!this.visible(x, 180)) return
     const ctx = this.ctx
     this.ellipse(x, y, 78, 8, '#11415944')
@@ -1829,7 +1943,7 @@ export class SeasonRenderer2D {
       ctx.restore()
       this.drawAimArc(p.x, p.y - 46, targetB.x, targetB.y, color)
       const label = targetB.kind === 'thermal' ? '热铃高跃' : targetB.kind === 'vine' ? '藤铃攀跃' : '击铃借力'
-      const below = targetB.y + this.lift + 88 <= this.height - 52
+      const below = targetB.y + 88 <= this.height - 52
       this.drawDiegeticBadge(targetB.x, targetB.y + (below ? 62 : -70), 'J', vertical + label, 'rgba(18, 86, 98, 0.92)', true)
       return
     }
@@ -1853,23 +1967,20 @@ export class SeasonRenderer2D {
     }
   }
 
-  private drawForeground(): void {
+  private drawForeground(room: CourseRoom | null): void {
     const ctx = this.ctx
+    const W = this.width
+    const left = room ? room.originX - this.cam : 0
+    const right = room ? left + room.width : W
     ctx.save()
-    const d = this.cam * 1.14
-    ctx.translate(-d, this.lift * 1.08)
-    // Keep the foreground rocks below the L≈720 walk band and let them fade on the low camera.
-    ctx.globalAlpha = 0.55 + 0.45 * clamp(this.lift / 160, 0, 1)
+    // Bottom-corner paper-cut ruins anchored to the room, kept below the y≈760 walk band and
+    // fixed in screen space so the locked room never drifts behind them.
+    ctx.globalAlpha = 0.55
     for (const [x, y, w, flip] of [
-      [-320, 809, 860, 0],
-      [1120, 886, 850, 1],
-      [2540, 876, 920, 0],
-      [4120, 854, 880, 1],
-      [5840, 872, 920, 0],
-      [7820, 864, 900, 1],
-      [9820, 874, 920, 0],
+      [left - 90, 826, 520, 0],
+      [right - 430, 826, 520, 1],
     ] as const) {
-      if (x + w < d || x > d + this.width) continue
+      if (x + w < 0 || x > W) continue
       ctx.save()
       ctx.translate(x + (flip ? w : 0), y + sin(this.clock * 0.65 + x) * 3)
       if (flip) ctx.scale(-1, 1)
@@ -1881,14 +1992,15 @@ export class SeasonRenderer2D {
   }
 
   render(sim: SeasonSimulation, down = false): void {
+    const room = this.lockRoomCamera(sim)
     const ctx = this.ctx
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0)
     ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = 'medium'
 
     ctx.save()
-    this.drawBackground()
-    ctx.translate(-this.cam, this.lift)
+    this.drawBackground(room)
+    ctx.translate(-this.cam, 0)
     if (this.shake > 0.05) {
       ctx.translate(this.shake * sin(this.clock * 255), this.shake * 0.8 * cos(this.clock * 234))
     }
@@ -1984,7 +2096,7 @@ export class SeasonRenderer2D {
     for (const f of this.flashes) this.drawEffect(f)
     ctx.restore()
 
-    this.drawForeground()
+    this.drawForeground(room)
 
     if (this.flash > 0) {
       ctx.save()
