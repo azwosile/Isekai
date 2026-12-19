@@ -261,6 +261,7 @@ export interface CourseRoom {
   readonly chapter: number
   readonly slot: number
   readonly title: string
+  readonly hint?: string | undefined
   readonly originX: number
   readonly width: number
   readonly height: number
@@ -530,6 +531,7 @@ function buildCourseWorld(): {
       chapter: spec.chapter,
       slot: spec.slot,
       title: spec.title,
+      hint: spec.hint,
       originX,
       width: COURSE_ROOM_WIDTH,
       height: COURSE_ROOM_HEIGHT,

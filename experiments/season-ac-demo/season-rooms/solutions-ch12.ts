@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { findTargetBell } from '../season-course.ts'
 /**
  * Canonical input controllers for the four CH1–CH2 single-solution rooms
  * (1-1 霜溪花阶 / 1-2 回风花崖 / 2-1 荷池融闸 / 2-2 金叶回廊).
@@ -91,16 +92,18 @@ function createSolver12() {
   }
 }
 
-/** 2-1 荷台回秋 — summer ice gate + thermal bell → autumn bell → top-right → return bell → top-left. */
+/** 2-1 荷台回秋 — summer ice gate + thermal bell → two-bell airborne autumn chain + left air-dash → top-left portal. */
 function createSolver21() {
   let thermal = false
   let autumnHit = false
   let returned = false
+  let returnFrames = 0
   return {
     reset() {
       thermal = false
       autumnHit = false
       returned = false
+      returnFrames = 0
     },
     tick(sim) {
       const { x, on } = view(sim)
@@ -120,7 +123,7 @@ function createSolver21() {
         }
         return input
       }
-      // Autumn: from 荷台 ring 金风秋铃 with →; it auto-aims at 秋台 (x≈1060-1082).
+      // Autumn: from 荷台 ring 金风秋铃 with →; it carries us up into the central air.
       if (!autumnHit) {
         if (on === '荷台') {
           input.pressAttack = true
@@ -128,20 +131,22 @@ function createSolver21() {
         }
         return input
       }
-      // On 秋台 walk left into 回秋铃 range (x<=924), ring it with ←; it launches back
-      // to 归秋台 (x≈189), then keep holding ← into the exit.
+      // Next tick in the air, hit 回秋铃 with ←. Then a left air-dash 28 ticks after the
+      // hit corrects the return arc to 归秋台 and its round portal.
       if (!returned) {
-        if (on === '秋台') {
+        if (!on && findTargetBell(sim, -1)) {
           input.axis = -1
-          if (x <= 924) {
-            input.pressAttack = true
-            returned = true
-          }
+          input.pressAttack = true
+          returned = true
+          returnFrames = 0
           return input
         }
+        input.axis = 1
         return input
       }
       input.axis = -1
+      returnFrames++
+      if (returnFrames === 28) input.pressDash = true
       return input
     },
   }

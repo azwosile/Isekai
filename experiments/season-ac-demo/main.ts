@@ -168,7 +168,7 @@ async function boot(): Promise<void> {
     $('seasonRoman').textContent = meta.roman
     $('seasonHint').textContent = sim.nearTerminal
       ? SECTION_HINTS[6]!
-      : SECTION_HINTS[Math.min(sim.section, 5)]!
+      : room?.hint ?? SECTION_HINTS[Math.min(sim.section, 5)]!
     $('leafCount').textContent = String(countCollectedLeaves(sim))
     $('feelBtnText').textContent = MOVEMENT_PROFILES[sim.style].name
     $('sectionBadge').textContent = room

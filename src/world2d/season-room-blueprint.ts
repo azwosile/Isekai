@@ -94,6 +94,8 @@ export interface RoomSpec {
   /** zero-based room inside the chapter, 0..1 */
   readonly slot: 0 | 1
   readonly title: string
+  /** Optional room-specific HUD hint; default is the chapter hint. */
+  readonly hint?: string
   readonly entrySeason: SeasonId
   readonly entry: { readonly x: number; readonly slab: string; readonly facing?: -1 | 1 }
   /** A round portal: its visible centre and its trigger radius are the same object. */
