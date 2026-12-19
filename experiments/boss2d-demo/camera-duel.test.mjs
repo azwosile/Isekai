@@ -32,17 +32,31 @@ test('One dodge, first portrait, two consecutive dodges, sealing portrait', () =
   assert.equal(s.expose(), null)
 })
 
-test('Being caught keeps both the proof and the previous dodge count', () => {
-  const s = new DuelProgress()
-  assert.equal(s.avoid(true), 'caught')
-  assert.equal(s.dodges, 0)
-  s.avoid(false)
-  tune(s)
-  s.expose()
-  for (const n of [1, 2]) {
+function checkFailure(s, cause) {
+  assert.equal(s.failure, cause)
+  const frozen = {...s}
+  assert.equal(s.avoid(false), null)
+  assert.equal(s.judge(true), null)
+  assert.equal(s.judge(false), null)
+  assert.equal(s.expose(), null)
+  assert.deepEqual({...s}, frozen)
+  s.reset()
+  assert.deepEqual(s, new DuelProgress())
+}
+
+test('Caught on any shot freezes the duel until a full photo retry', () => {
+  for (const n of [0, 1, 2]) {
+    const s = new DuelProgress()
+    if (n > 0) {
+      s.avoid(false)
+      s.judge(false)
+      tune(s)
+      s.expose()
+    }
+    if (n === 2) s.avoid(false)
     assert.equal(s.avoid(true), 'caught')
-    assert.deepEqual([s.shots, s.dodges], [1, n])
-    s.avoid(false)
+    assert.equal(s.dodges, n)
+    checkFailure(s, 'caught')
   }
 })
 
@@ -65,21 +79,62 @@ test('Third miss in either photo clears the entire duel on reset', () => {
       }
     }
     assert.equal(s.misses, 3)
-    s.reset()
-    assert.deepEqual(s, new DuelProgress())
+    checkFailure(s, 'lost')
   }
+})
+
+test('Each dodge shortens pursuit and lock, reset restores first timing', () => {
+  const s = new DuelProgress()
+  const first = s.shutter
+  let previous = { track: Infinity, lock: Infinity }
+  for (let i = 0; i < 3; i++) {
+    const current = s.shutter
+    assert.ok(current.track < previous.track && current.lock < previous.lock)
+    assert.ok(current.lock >= .65)
+    s.avoid(false)
+    if (i === 0) {
+      tune(s)
+      s.expose()
+    }
+    previous = current
+  }
+  s.reset()
+  assert.equal(s.shutter, first)
+})
+
+test('The first seal target arrives earlier and stays live for less time than the last proof target', () => {
+  const s = new DuelProgress()
+  s.avoid(false)
+  s.judge(true)
+  s.judge(true)
+  const proof = s.arc
+  s.judge(true)
+  s.expose()
+  s.avoid(false)
+  s.avoid(false)
+  const seal = s.arc
+  const arrival = r => r.lap * (r.lead - r.span/2) / 360
+  assert.ok(arrival(proof) - arrival(seal) > .1)
+  assert.ok(seal.lap < proof.lap && seal.span < proof.span)
+  assert.ok(seal.lap * seal.span < .8 * proof.lap * proof.span)
 })
 
 test('Six accelerating arcs match painted zones and retain a playable timing window', () => {
   const s = new DuelProgress()
-  let lap = Infinity, span = Infinity
+  let lap = Infinity, span = Infinity, arrival = Infinity
   for (const shot of [0, 1]) {
     if (shot) s.avoid(false)
     s.avoid(false)
     for (let i = 0; i < 3; i++) {
       const r = s.arc
       assert.ok(r.lap < lap && r.span < span)
-      assert.ok(r.lap * r.span / 360 >= .18)
+      const windowMs = 1000 * r.lap * r.span / 360
+      assert.equal(Math.round(windowMs), [261,216,183,134,118,104][shot*3+i])
+      // At 30 fps the smallest target still spans three frames.
+      assert.ok(windowMs >= 100)
+      const entryTime = (r.lead - r.span/2) * r.lap / 360
+      assert.ok(entryTime < arrival)
+      arrival = entryTime
       assert.ok(r.lead > r.span/2 && r.lead+r.span/2 < 360)
       for (const sign of [-1,1]) {
         const edge = (r.center + sign*r.span/2 + 360) % 360

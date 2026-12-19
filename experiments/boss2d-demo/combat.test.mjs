@@ -17,6 +17,53 @@ test('Offline entry is synchronized with game.js', () => {
   assert.ok(html.includes(js.trim()), 'Run node pack.mjs --sync')
 })
 
+function holdRange(s) {
+  Object.assign(s.player, { x: 505, y: 660, vx: 0, vy: 0, onGround: true, face: 1 })
+  Object.assign(s.boss, { x: 625, y: 660, vx: 0, vy: 0, onGround: true, attackCooldown: 1 })
+}
+
+test('Mashing J in melee range cannot bypass recovery or score two hits in a swing', () => {
+  for (const period of [1, 2, 4, 6, 10, 20]) {
+    const s = game.createBossArenaSim()
+    const swings = [], hits = []
+    for (let tick = 0; tick < 3 / game.BOSS_STEP; tick++) {
+      holdRange(s)
+      game.stepBossArenaSim(s, { slashPressed: tick % period === 0 })
+      for (const e of s.events) {
+        if (e.type === 'slash') swings.push(tick)
+        if (e.type === 'boss_hit') hits.push(tick)
+      }
+    }
+    assert.deepEqual(hits, swings)
+    assert.ok(hits.length >= 6)
+    for (let i = 1; i < hits.length; i++) {
+      assert.ok((hits[i] - hits[i-1]) * game.BOSS_STEP >= .45)
+    }
+  }
+})
+
+test('A bell launch cannot reset the attack or turn a cancelled swing into damage', () => {
+  for (const mode of ['active', 'recovery', 'dash']) {
+    const s = game.createBossArenaSim()
+    const events = []
+    const bellTick = mode === 'active' ? 12 : mode === 'recovery' ? 33 : 5
+    for (let tick = 0; tick < 50; tick++) {
+      holdRange(s)
+      if (mode === 'dash' && tick < 5) s.boss.x = 950
+      s.bells[0].y = tick === bellTick ? 614 : 312
+      game.stepBossArenaSim(s, {
+        slashPressed: tick === 0 || (tick === bellTick && mode !== 'active'),
+        dashPressed: mode === 'dash' && tick === 4,
+      })
+      events.push(...s.events.map(e => e.type))
+    }
+    assert.equal(events.filter(x => x === 'chime').length, 1)
+    assert.equal(events.filter(x => x === 'slash').length, 1)
+    assert.equal(s.boss.hp, mode === 'dash' ? 16 : 15)
+    assert.ok(s.player.slashCd > 0)
+  }
+})
+
 const routes = ['center', 'corner', 'patrol', 'jump-dash', 'watch', 'restart']
 function play(api, phase, route, duration = 600) {
   const sim = api.createBossArenaSim(), dt = api.BOSS_STEP
@@ -146,23 +193,23 @@ function run(bells) {
       const dx = b.x - p.x
       dir = (Math.abs(dx) > (opening ? 155 : 120) || Math.sign(dx) !== p.face) ? Math.sign(dx) : 0
     }
-    const keys = { left: dir < 0, right: dir > 0, slashPressed: tick % (opening ? 28 : 30) === 0 }
+    const keys = { left: dir < 0, right: dir > 0, slashPressed: tick % (opening ? 29 : 20) === 0 }
     // Jump through the three bells in P1. In P2, leap back to the right bell,
     // stay airborne until the spike field retracts, then close in again.
     if (bells) {
-      keys.jumpPressed = tick === 0 || tick === 815
-      keys.jumpHeld = tick < 70 || (tick >= 815 && tick < 1805)
-      if (tick >= 815 && tick < 1853) {
-        keys.left = tick < 885
+      keys.jumpPressed = tick === 0 || tick === 930 || tick === 2444
+      keys.jumpHeld = tick < 70 || (tick >= 930 && tick < 1956) || (tick >= 2444 && tick < 2524)
+      if (tick >= 930 && tick < 1976) {
+        keys.left = tick < 1050
         keys.right = false
-        keys.slashPressed = tick < 1805 && tick % 18 === 0
+        keys.slashPressed = tick < 1956 && tick % 34 === 0
       }
-      if (tick === 1080) {
+      if (tick === 1249) {
         assert.equal(s.radialProjectiles.length, 36)
         assert.equal(game.setArenaSeason(s, 'summer'), true)
         assert.equal(s.radialProjectiles.length, 0)
       }
-      keys.watchPressed = tick === 1720
+      keys.watchPressed = tick === 500
     }
     game.stepBossArenaSim(s, keys)
     assert.ok(p.hp > 0 && !s.failed)

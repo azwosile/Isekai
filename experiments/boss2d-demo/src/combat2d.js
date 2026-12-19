@@ -16,6 +16,8 @@ const RIGHT_ZONE = { minX: 920, maxX: 1140, centerX: 1030 };
 const BOSS_MAX_HP = 16;
 const BOSS_ENRAGE_RATIO = 0.5;
 const PLAYER_MELEE_DAMAGE = 1;
+// A 188 ms swing followed by 262 ms of recovery. Hit-stop pauses both.
+const SLASH_INTERVAL = 0.45;
 // ---- Round 5: player watch (time slow) + enraged arena-wide spike skill ----
 const WATCH_DURATION = 3.0;        // real seconds the slow stays active
 const WATCH_COOLDOWN = 18.0;       // seconds from activation until the next use
@@ -129,7 +131,7 @@ function makePlayer(x = 220, y = FLOOR_Y) {
     // Repo SeasonPlayer fields: grace (coyote), dash ticks/dir/CD, strike/slashCD, swing parity, aim.
     grace: 0.112, dashTicks: 0, dashDir: 1, dashCd: 0, airDash: 1,
     slashTimer: 0, slashDown: false, slashHitBell: false, slashCd: 0, swing: 0, aim: 0,
-    prevSwing: 0, slashHandledSwing: false,
+    bellCd: 0, slashHandledSwing: false,
     bounce: 0, boost: 0, usedBell: -1, land: 0, refresh: 0,
     invuln: 0, hp: 5, maxHp: 5, aerialChain: 0, runClock: 0,
   };
@@ -366,10 +368,8 @@ function stepArenaSpikes(sim, dt) {
 }
 
 // ==================== Player physics: ported from season-course.ts stepSeasonSimulation ====================
-// Input buffers, jump/dash gates, horizontal acceleration, bounce gravity, landing reset and bell
-// hits all follow the repo's season-course.ts ("疾行" profile = PROF above) 1:1. The melee
-// cadence is the level2(1).html one: slashCD .185s (never an extra readout), strike .188s,
-// bufferedAttack .158s. Boss-arena rules only add HP / hurt / boss-hit handling.
+// Jump, dash and bell movement follow the season course. Normal attacks
+// have their own recovery independent of bell launches.
 function stepPlayer(sim, input, dt) {
   const p = sim.player;
   const axis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
@@ -378,6 +378,7 @@ function stepPlayer(sim, input, dt) {
 
   p.dashCd = Math.max(0, p.dashCd - dt);
   p.slashCd = Math.max(0, p.slashCd - dt);
+  p.bellCd = Math.max(0, p.bellCd - dt);
   p.slashTimer = Math.max(0, p.slashTimer - dt);
   p.bounce = Math.max(0, p.bounce - dt);
   p.invuln = Math.max(0, p.invuln - dt);
@@ -412,19 +413,20 @@ function stepPlayer(sim, input, dt) {
     p.dashCd = u.cd;
     if (!p.onGround) p.airDash = 0;
     p.slashTimer = 0;
+    p.slashHandledSwing = true;
     p.land = 0;
     p.bounce = 0;
     sim.events.push({ type: 'dash' });
   }
 
-  // Melee attack start: exactly the level2(1).html / season-course rule:
-  // bufferedAttack 0.158s, slashCD .185s, swing parity, aim assist. No extra readout.
+  // Only starting an actual attack arms the next point of boss damage.
   if (sim.bufferedAttack > 0 && p.slashCd <= 0) {
     const aimBell = findTargetBell(sim, dx, input.down, true);
     p.slashDown = input.down && !p.onGround;
     p.swing = p.swing ? 0 : 1;
     p.slashTimer = SWING_DURATION;
-    p.slashCd = 0.185;
+    p.slashCd = SLASH_INTERVAL;
+    p.slashHandledSwing = false;
     p.slashHitBell = false;
     p.aim = aimBell
       ? Math.atan2(aimBell.y - (p.y - 46), aimBell.x - p.x)
@@ -518,19 +520,15 @@ function stepPlayer(sim, input, dt) {
     p.runClock = 0;
   }
 
-  // Melee resolution (repo: active while strike > 0.008, once per swing via p.hit).
-  if (!p.slashHitBell && p.slashTimer > 0.008) {
+  // A nearby bell can still be struck for movement during recovery. Its
+  // animation must never grant a second hit or shorten the attack timer.
+  const activeStrike = p.slashTimer > 0.02 && p.slashCd > SLASH_INTERVAL - SWING_DURATION + 0.02;
+  const bellOnly = sim.bufferedAttack > 0 && p.bellCd <= 0 && (p.slashHitBell || p.slashTimer <= 0.008);
+  if (bellOnly || (!p.slashHitBell && p.slashTimer > 0.008)) {
     const activeBell = findTargetBell(sim, dx, input.down, false);
     if (activeBell) hitBell(sim, activeBell, dx, input.down);
   }
-  // Boss hit — level2(1).html stepCombat() spirit-hit rules, field for field:
-  //   a = strike > .02 || pressAttack; slashHandledSwing rearms when !a || strike > prevSwing + .01;
-  //   hit circle = (p.x + face*46, p.y - 44), radius = enemy.radius + 78;
-  //   only ONE enemy hit per swing; a bell hit (strike reset to .188) rearms the swing.
-  const swingActive = p.slashTimer > 0.02 || input.slashPressed;
-  if (!swingActive || p.slashTimer > p.prevSwing + 0.01) p.slashHandledSwing = false;
-  p.prevSwing = p.slashTimer;
-  if (swingActive && !p.slashHandledSwing && (sim.phase === 1 || sim.phase === 2)) {
+  if (activeStrike && !p.slashHandledSwing && (sim.phase === 1 || sim.phase === 2)) {
     const boss = sim.boss;
     const hx = p.x + p.face * 46;
     const hy = p.y - 44;
@@ -557,7 +555,7 @@ function hitBell(sim, bell, axis, down) {
 
   p.slashHitBell = true;
   p.slashTimer = SWING_DURATION;
-  p.slashCd = 0.1;
+  p.bellCd = 0.1;
   p.usedBell = bell.id;
   bell.ring = 1;
   bell.lit = true;

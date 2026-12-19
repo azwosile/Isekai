@@ -1,5 +1,20 @@
 html.duel #hud, html.duel #btnShowHud, html.duel #promptPill { display:none !important }
 html.duel #world3d { touch-action:none }
+/* During tuning the camera holds the eyes at centre. Feather the defocus
+   over the head and shoulders, leaving the HUD and the first proof untouched. */
+#duelLens {
+  position:fixed; inset:0; margin:auto; width:min(100vw,110vmin); z-index:3;
+  pointer-events:none;
+  mask-image:radial-gradient(ellipse 39vmin 53vmin at 50% 52%, #000 59%, transparent 100%),
+             radial-gradient(ellipse 52vmin 41vmin at 50% calc(50% + 46vmin), #000 56%, transparent 100%);
+}
+#duelLens:not([data-focus=""]) { transition:backdrop-filter .20s ease-out }
+#duelLens[data-focus="0"] { backdrop-filter:blur(1.18vmin) }
+#duelLens[data-focus="1"] { backdrop-filter:blur(.64vmin) }
+#duelLens[data-focus="2"] { backdrop-filter:blur(.28vmin) }
+@media (prefers-reduced-motion:reduce) {
+  #duelLens:not([data-focus=""]) { transition:none }
+}
 #frameHud {
   position:fixed; inset:0; z-index:6; pointer-events:none; user-select:none;
   --ice:#86ffe7; --accent:var(--ice);
@@ -144,3 +159,9 @@ html.duel #world3d { touch-action:none }
 @media (prefers-reduced-motion:reduce) {
   #frameHud[data-phase=proof] .proof {animation:none}
 }
+
+/* Standalone print-scene preview. The whole chapter uses its own dialog. */
+.duelFailure { color:#fff2d6; border:0; text-align:center; background:transparent; font-family:"Songti SC",serif }
+.duelFailure::backdrop { background:#0e102ad9 }
+.duelFailure h2 { font-size:clamp(32px,7vh,58px); letter-spacing:.2em; margin:0 auto }
+.duelFailure button { color:#202d48; background:#ffdfa2; border:1px solid #fff1c7; font:700 18px serif; border-radius:25px; padding:12px 38px; cursor:pointer }

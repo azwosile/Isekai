@@ -437,12 +437,12 @@ kbd {
         <div class="chapter">03　 /　底片终局台</div>
         <h2 id="guideTitle">战斗暂停</h2>
         <div class="notes">
-          <p><b>镜像</b> 用 <kbd>A</kbd> <kbd>D</kbd> 移动，靠近按 <kbd>J</kbd> 挥杖。避开碰撞，锁定后按 <kbd>Shift</kbd> 冲开。</p>
+          <p><b>镜像</b> 用 <kbd>A</kbd> <kbd>D</kbd> 移动，按 <kbd>J</kbd> 挥杖，脚下金条消失后可再挥。锁定后按 <kbd>Shift</kbd> 冲开。</p>
           <p><b>风铃</b> 按 <kbd>Space</kbd> 起跳，风铃亮起双环时按 <kbd>J</kbd> 借力。击铃会补充空冲，全域尖刺升起时要连续击铃。</p>
           <p><b>四季</b> 按 <kbd>1</kbd> 至 <kbd>4</kbd> 切季，<kbd>R</kbd> 轮换。冰锥出现后切 <kbd>2</kbd> 夏，火球出现后切 <kbd>4</kbd> 冬。</p>
           <p><b>缓时</b> 按 <kbd>K</kbd> 减慢对手和弹幕，持续 3 秒，冷却 18 秒。地刺仍按原速升起。</p>
           <p><b>巨掌</b> 等红框变白，按 <kbd>A</kbd> 或 <kbd>D</kbd> 加 <kbd>Shift</kbd> 冲出掌下。连续躲开三掌，才能借掌印回到桌上。</p>
-          <p><b>相机</b> 躲开第一张后反拍，再躲两张，最后拍下她完成封印。点击她的脸瞄准。指针进入亮区时按 <kbd>空格</kbd>，合焦三次再按快门。累计失误三次，重新开始相机对决。</p>
+          <p><b>相机</b> 躲一张，反拍，再躲两张，反拍封印。点她的脸瞄准，指针进入亮区按 <kbd>空格</kbd>，合焦三次再按快门。被拍中或累计失焦三次，从第一拍重来。</p>
         </div>
         <div id="practice">
           <button type="button" id="restart">重新挑战</button>
@@ -489,6 +489,8 @@ const RIGHT_ZONE = { minX: 920, maxX: 1140, centerX: 1030 };
 const BOSS_MAX_HP = 16;
 const BOSS_ENRAGE_RATIO = 0.5;
 const PLAYER_MELEE_DAMAGE = 1;
+// A 188 ms swing followed by 262 ms of recovery. Hit-stop pauses both.
+const SLASH_INTERVAL = 0.45;
 // ---- Round 5: player watch (time slow) + enraged arena-wide spike skill ----
 const WATCH_DURATION = 3.0;        // real seconds the slow stays active
 const WATCH_COOLDOWN = 18.0;       // seconds from activation until the next use
@@ -602,7 +604,7 @@ function makePlayer(x = 220, y = FLOOR_Y) {
     // Repo SeasonPlayer fields: grace (coyote), dash ticks/dir/CD, strike/slashCD, swing parity, aim.
     grace: 0.112, dashTicks: 0, dashDir: 1, dashCd: 0, airDash: 1,
     slashTimer: 0, slashDown: false, slashHitBell: false, slashCd: 0, swing: 0, aim: 0,
-    prevSwing: 0, slashHandledSwing: false,
+    bellCd: 0, slashHandledSwing: false,
     bounce: 0, boost: 0, usedBell: -1, land: 0, refresh: 0,
     invuln: 0, hp: 5, maxHp: 5, aerialChain: 0, runClock: 0,
   };
@@ -839,10 +841,8 @@ function stepArenaSpikes(sim, dt) {
 }
 
 // ==================== Player physics: ported from season-course.ts stepSeasonSimulation ====================
-// Input buffers, jump/dash gates, horizontal acceleration, bounce gravity, landing reset and bell
-// hits all follow the repo's season-course.ts ("疾行" profile = PROF above) 1:1. The melee
-// cadence is the level2(1).html one: slashCD .185s (never an extra readout), strike .188s,
-// bufferedAttack .158s. Boss-arena rules only add HP / hurt / boss-hit handling.
+// Jump, dash and bell movement follow the season course. Normal attacks
+// have their own recovery independent of bell launches.
 function stepPlayer(sim, input, dt) {
   const p = sim.player;
   const axis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
@@ -851,6 +851,7 @@ function stepPlayer(sim, input, dt) {
 
   p.dashCd = Math.max(0, p.dashCd - dt);
   p.slashCd = Math.max(0, p.slashCd - dt);
+  p.bellCd = Math.max(0, p.bellCd - dt);
   p.slashTimer = Math.max(0, p.slashTimer - dt);
   p.bounce = Math.max(0, p.bounce - dt);
   p.invuln = Math.max(0, p.invuln - dt);
@@ -885,19 +886,20 @@ function stepPlayer(sim, input, dt) {
     p.dashCd = u.cd;
     if (!p.onGround) p.airDash = 0;
     p.slashTimer = 0;
+    p.slashHandledSwing = true;
     p.land = 0;
     p.bounce = 0;
     sim.events.push({ type: 'dash' });
   }
 
-  // Melee attack start: exactly the level2(1).html / season-course rule:
-  // bufferedAttack 0.158s, slashCD .185s, swing parity, aim assist. No extra readout.
+  // Only starting an actual attack arms the next point of boss damage.
   if (sim.bufferedAttack > 0 && p.slashCd <= 0) {
     const aimBell = findTargetBell(sim, dx, input.down, true);
     p.slashDown = input.down && !p.onGround;
     p.swing = p.swing ? 0 : 1;
     p.slashTimer = SWING_DURATION;
-    p.slashCd = 0.185;
+    p.slashCd = SLASH_INTERVAL;
+    p.slashHandledSwing = false;
     p.slashHitBell = false;
     p.aim = aimBell
       ? Math.atan2(aimBell.y - (p.y - 46), aimBell.x - p.x)
@@ -991,19 +993,15 @@ function stepPlayer(sim, input, dt) {
     p.runClock = 0;
   }
 
-  // Melee resolution (repo: active while strike > 0.008, once per swing via p.hit).
-  if (!p.slashHitBell && p.slashTimer > 0.008) {
+  // A nearby bell can still be struck for movement during recovery. Its
+  // animation must never grant a second hit or shorten the attack timer.
+  const activeStrike = p.slashTimer > 0.02 && p.slashCd > SLASH_INTERVAL - SWING_DURATION + 0.02;
+  const bellOnly = sim.bufferedAttack > 0 && p.bellCd <= 0 && (p.slashHitBell || p.slashTimer <= 0.008);
+  if (bellOnly || (!p.slashHitBell && p.slashTimer > 0.008)) {
     const activeBell = findTargetBell(sim, dx, input.down, false);
     if (activeBell) hitBell(sim, activeBell, dx, input.down);
   }
-  // Boss hit — level2(1).html stepCombat() spirit-hit rules, field for field:
-  //   a = strike > .02 || pressAttack; slashHandledSwing rearms when !a || strike > prevSwing + .01;
-  //   hit circle = (p.x + face*46, p.y - 44), radius = enemy.radius + 78;
-  //   only ONE enemy hit per swing; a bell hit (strike reset to .188) rearms the swing.
-  const swingActive = p.slashTimer > 0.02 || input.slashPressed;
-  if (!swingActive || p.slashTimer > p.prevSwing + 0.01) p.slashHandledSwing = false;
-  p.prevSwing = p.slashTimer;
-  if (swingActive && !p.slashHandledSwing && (sim.phase === 1 || sim.phase === 2)) {
+  if (activeStrike && !p.slashHandledSwing && (sim.phase === 1 || sim.phase === 2)) {
     const boss = sim.boss;
     const hx = p.x + p.face * 46;
     const hy = p.y - 44;
@@ -1030,7 +1028,7 @@ function hitBell(sim, bell, axis, down) {
 
   p.slashHitBell = true;
   p.slashTimer = SWING_DURATION;
-  p.slashCd = 0.1;
+  p.bellCd = 0.1;
   p.usedBell = bell.id;
   bell.ring = 1;
   bell.lit = true;
@@ -2830,7 +2828,7 @@ class BossArenaRenderer {
 
   drawBellTarget(ctx, sim) {
     const p = sim.player;
-    if (p.slashCd > BUFFER_ATTACK) return;
+    if (p.bellCd > 0) return;
     const axis = Number(held.has('KeyD') || held.has('ArrowRight')) - Number(held.has('KeyA') || held.has('ArrowLeft'));
     const bell = findTargetBell(sim, axis, held.has('KeyS') || held.has('ArrowDown'));
     if (!bell) return;
@@ -2908,6 +2906,18 @@ class BossArenaRenderer {
 
     // level2(1).html: drawActor(...); if (player.strike > 0) drawSlash(...).
     if (p.slashTimer > 0) this.drawSlash(ctx, sim);
+    if (sim.phase < 3 && p.slashCd > 0) {
+      // A short trail below the feet shows when the wand can swing again.
+      const k = clamp(1 - p.slashCd / SLASH_INTERVAL, 0, 1);
+      const x = Math.round(p.x) - 23, y = Math.round(p.y) + 10;
+      ctx.save();
+      ctx.fillStyle = '#172039db';
+      ctx.beginPath(); ctx.roundRect(x - 3, y - 3, 52, 7, 3.5); ctx.fill();
+      ctx.fillStyle = '#ffdc91';
+      ctx.fillRect(x, y - 1, 46*k, 3);
+      drawStar(ctx, x + 46*k, y + .5, 4, '#fff2cb');
+      ctx.restore();
+    }
   }
 
   // Copied 1:1 from level2(1).html renderer drawSlash():
@@ -3380,7 +3390,7 @@ function openRepoPrintTransitionDemo() {
   cancelAnimationFrame(pendingFrame);
   printDemoLayer.hidden = false;
   clearInput();
-  printDemoFrame.src = './print-transition-demo.html?autoplay=1&duel=1&v=focus4';
+  printDemoFrame.src = './print-transition-demo.html?autoplay=1&duel=1&v=focus7';
   printDemoFrame.focus();
 }
 
@@ -3417,7 +3427,7 @@ const audioBtn = document.querySelector('#audioBtn');
 
 // Compose the failed print once, using this attempt's sky and Sylvia's blink pose.
 // Both pieces share one image space so the torn edges line up.
-function drawFailedPrint() {
+function drawFailedPrint(photo = null) {
   const card = document.querySelector('#brokenPhoto');
   const ctx = card.getContext('2d');
   ctx.setTransform(3, 0, 0, 3, 450, 246);
@@ -3441,7 +3451,9 @@ function drawFailedPrint() {
     ctx.fill(paper); ctx.clip(paper);
     ctx.fillStyle = '#284161';
     ctx.fillRect(-69, -50, 138, 87);
-    if (renderer.assets) {
+    if (photo) {
+      ctx.drawImage(photo, -69, -50, 138, 87);
+    } else if (renderer.assets) {
       const sky = renderer.assets.skies[sim.season];
       ctx.save();
       ctx.beginPath(); ctx.rect(-69, -50, 138, 87); ctx.clip();
@@ -3625,7 +3637,30 @@ function resetFight() {
   resetView();
 }
 failure.addEventListener('cancel', event => event.preventDefault());
+window.addEventListener('message', event => {
+  if (printDemoLayer.hidden || event.source !== printDemoFrame.contentWindow) return;
+  const data = event.data;
+  if (data?.type !== 'duel-failure' || failure.open) return;
+  if (data.reason !== 'caught' && data.reason !== 'lost') return;
+  clearInput();
+  failure.classList.add('desk-failure');
+  writeText(document.querySelector('#failureNote'), data.reason === 'caught'
+    ? '你被拍进了底片。从第一拍重来。' : '三次失焦，底片作废。从第一拍重来。');
+  restartButton.title = '从第一次躲拍重新试印 · Enter';
+  const photo = data.photo instanceof ImageBitmap ? data.photo : null;
+  drawFailedPrint(photo);
+  photo?.close();
+  failure.showModal();
+});
 document.querySelector('#reprint').addEventListener('click', () => {
+  if (failure.open && !printDemoLayer.hidden) {
+    failure.close();
+    clearInput();
+    printDemoFrame.focus();
+    printDemoFrame.contentWindow.postMessage({type: 'duel-retry'}, '*');
+    sfx.shutter();
+    return;
+  }
   if (!sim.failed) return;
   if (sim.phase === 3) {
     retryPalm(sim);

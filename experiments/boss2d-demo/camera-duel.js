@@ -10,24 +10,34 @@
   // One duel comprises three avoided shutters and two photographs.
   // The second and third hostile shutters form a single burst.
   const MISS_LIMIT=3, PER_PRINT=3;
+  // The white frame follows, then freezes until the shutter fires.
+  const shutters=[
+    {track:1.82, lock:.90},
+    {track:1.43, lock:.76},
+    {track:1.12, lock:.66},
+  ];
+  // A single ramp across both photos. The run-up to the leading edge
+  // (lead - span / 2) * lap / 360 also shortens at the switch to sealing.
   const arcs=[
-    {center:122, span:58, lap:2.45, lead:168},
-    {center:284, span:52, lap:2.30, lead:198},
-    {center: 64, span:48, lap:2.16, lead:171},
-    {center:239, span:44, lap:2.04, lead:206},
-    {center: 32, span:40, lap:1.94, lead:184},
-    {center:157, span:37, lap:1.84, lead:207},
+    {center:122, span:46, lap:2.04, lead:196},
+    {center:284, span:41, lap:1.90, lead:190},
+    {center: 64, span:37, lap:1.78, lead:186},
+    {center:239, span:31, lap:1.56, lead:179},
+    {center: 32, span:29, lap:1.47, lead:174},
+    {center:157, span:27, lap:1.38, lead:170},
   ];
   class DuelProgress {
     constructor(){ this.reset() }
     reset(){
-      this.shots=0;this.dodges=0;this.misses=0;this.hits=0;
+      this.shots=0;this.dodges=0;this.misses=0;this.hits=0;this.failure=null;
     }
     avoid(caught){
-      if(caught)return 'caught';
+      if(this.failure)return null;
+      if(caught)return this.failure='caught';
       this.dodges++;
       return this.dodges===2?'reload':'raise';
     }
+    get shutter(){return shutters[Math.min(this.dodges,shutters.length-1)]}
     get arc(){return arcs[this.shots*PER_PRINT+this.hits]}
     get final(){return this.shots===1}
     inZone(angle){
@@ -35,11 +45,15 @@
       return !!r && Math.abs((angle-r.center+540)%360-180)<=r.span/2;
     }
     judge(success){
-      if(!success)return ++this.misses>=MISS_LIMIT?'lost':'miss';
+      if(this.failure)return null;
+      if(!success){
+        if(++this.misses>=MISS_LIMIT)return this.failure='lost';
+        return 'miss';
+      }
       return ++this.hits===PER_PRINT?'ready':'good';
     }
     expose(){
-      if(this.shots>=2 || this.hits!==PER_PRINT || this.dodges!==(this.final?3:1))return null;
+      if(this.failure || this.shots>=2 || this.hits!==PER_PRINT || this.dodges!==(this.final?3:1))return null;
       this.hits=0;
       return ++this.shots===1?'proof':'develop';
     }
@@ -473,6 +487,10 @@
       shadow.material.opacity=clamp(1-(y-floor)*3)*.75;
     }
 
+    // Keep optical defocus below the timing dial, above the raw photo source.
+    const lensBlur=document.createElement('div');
+    lensBlur.id='duelLens';
+    lensBlur.setAttribute('aria-hidden','true');
     const hud=document.createElement('div');
     hud.id='frameHud';
     hud.innerHTML=`
@@ -500,7 +518,7 @@
       <button class="snap" aria-label="快门"></button>
       <button class="again">再拍一次</button>
       <div class="blink"></div>`;
-    document.body.append(hud);
+    document.body.append(lensBlur,hud);
     const title=hud.querySelector('strong'), meter=hud.querySelector('.meter i');
     const message=hud.querySelector('.message'), blink=hud.querySelector('.blink');
     let state='intro', clock=0, age=0, velocityX=0, velocityZ=0, flash=0;
@@ -509,18 +527,18 @@
     const startCam=view.position.clone(),startLook=stage.look.clone(), aimPoint=V(),desired=V();
     const baseView=V(),baseLook=V(),photoView=V(),photoLook=V();
     const duel=new DuelProgress();
-    const seconds={intro:2.5,track:2.25,lock:1.12,caught:1.65,raise:.83,proof:2.25,reload:1.02,
-      lost:2.35,develop:1.03,fall:2.68};
+    const seconds={intro:2.5,raise:.83,focus:Infinity,proof:2.25,reload:.72,
+      develop:1.03,fall:2.68};
     const text={
       intro:['举起相机','等她的白框停住，再跑出去'],
       track:['镜头追踪','等白框锁定，准备闪避'],
       lock:['快跑出白框！','按 A / D 或方向键移出白框'],
-      caught:['被拍到了','这一张再试一次，先等白框停住'],
+      caught:['试印失败','被她拍进了底片。'],
       raise:['闪避成功','轮到你了，准备反拍'],
       focus:['对准她的脸','点击她的脸，或用方向键将她移入取景框'],
       proof:['底片已显影','她还在动……再拍一张，才能把她封进去。'],
       reload:['还有一张！','先别举起相机，躲开她的连拍'],
-      lost:['底片失焦','三次调焦失误，重新开始相机对决'],
+      lost:['试印失败','三次失焦，底片已曝光。'],
       develop:['定影成功',''],fall:['正在封印',''],end:['封印完成','暗黑希尔薇娅已被封入照片']
     };
     const touch=matchMedia('(pointer:coarse)').matches;
@@ -534,6 +552,8 @@
     let step='seek', angle=0, pause=0, aligned=0, swept=0;
     const canPress=()=>state==='focus'&&step==='tune'&&framed&&!pause;
     function progress(){
+      // Each portrait focuses independently. A miss retains the achieved focus.
+      lensBlur.dataset.focus=state==='focus' && step!=='seek'?String(duel.hits):'';
       const n=Math.min(duel.dodges+1,3);
       if(state==='focus'||state==='raise'){
         slate.textContent=duel.final?'反拍  02 / 02  ·  封印':'反拍  01 / 02  ·  显影';
@@ -543,7 +563,7 @@
       marks.forEach((dot,i)=>dot.classList.toggle('done',i<duel.hits));
       faults.textContent='调焦失误  '+duel.misses+' / '+MISS_LIMIT;
       faults.classList.toggle('danger',duel.misses>=MISS_LIMIT-1);
-      proof.hidden=duel.shots!==1||state==='lost';
+      proof.hidden=duel.shots!==1||!!duel.failure;
     }
     function setRound(){
       const r=duel.arc;
@@ -567,7 +587,7 @@
         message.textContent=text.focus[1];
       } else if(step==='tune'){
         keys.clear();
-        setRound();pause=.38;
+        setRound();pause=duel.final?.30:.38;
         title.textContent='调焦  0 / 3';
         tone(980,1430,.15);
       } else {
@@ -592,7 +612,7 @@
         pause=.44;
       }else{
         tone(325,148,.19);
-        message.textContent=duel.misses===2?'再失误一次，对决将重新开始':'错过亮区，重试这一档';
+        message.textContent=duel.misses===2?'再失焦一次，试印就会失败':'错过亮区，重试这一档';
         pause=.78;
       }
     }
@@ -651,13 +671,19 @@
       hud.dataset.phase=next;
       title.textContent=text[next][0];message.textContent=text[next][1];
       progress();
-      if(next==='track'&&duel.dodges===2)title.textContent='最后一次追踪';
-      if(next==='track'&&duel.dodges===1)message.textContent='她要连拍两次，等白框停住再躲';
-      if(next==='raise'&&duel.final)message.textContent='最后一张，把她封入照片！';
+      if(next==='track'&&duel.dodges===1){
+        title.textContent='镜头加速';
+        message.textContent='她要连拍两次，白框一停就跑';
+      }
+      if(next==='track'&&duel.dodges===2){
+        title.textContent='最后一次追踪';
+        message.textContent='这一张最快，白框一停就跑';
+      }
+      if(next==='raise'&&duel.final)message.textContent='调焦加速，把她封入照片！';
       if(next==='lock')tone(710,970,.15);
       if(next==='reload')tone(365,715,.19);
       if(next==='proof')tone(580,1040,.5);
-      if(next==='lost'){keys.clear();tone(490,115,.72)}
+      if(duel.failure){keys.clear();tone(490,115,.72)}
       if(next==='raise')tone(530,1170,.28);
       if(next==='focus'){setFocusStep('seek');tone(1400,1200,.08)}
       if(next==='end')tone(660,1320,.58);
@@ -685,6 +711,7 @@
     }
     function clearDuel(){
       duel.reset();
+      hud.hidden=false;
       angle=aligned=pause=swept=flash=0;
       step='seek'; keys.clear();
       print.material.map?.dispose();
@@ -698,12 +725,55 @@
       aim.copy(feet);
     }
     function restart(){
+      const retry=!!duel.failure;
       clearDuel();
       heroYaw=pi;
-      clock=0;startCam.copy(view.position);startLook.copy(landing);
+      clock=0;
+      startCam.copy(retry?baseView:view.position);
+      startLook.copy(retry?baseLook:landing);
       enter('intro');window.focus();
     }
+    // Reuse the chapter's torn-photo dialog. The file:// version lives in
+    // a separate origin, so pass a single crop instead of accessing its DOM.
+    function failedPrint(){
+      hud.hidden=true;
+      keys.clear();
+      if(window.parent===window){
+        // The print scene can also be opened directly for local preview.
+        const dialog=document.createElement('dialog');
+        dialog.className='duelFailure';
+        dialog.innerHTML='<h2>试印失败</h2><p></p><button autofocus>重新试印</button>';
+        dialog.querySelector('p').textContent=text[state][1];
+        dialog.oncancel=e=>e.preventDefault();
+        dialog.querySelector('button').onclick=()=>{dialog.close();dialog.remove();restart()};
+        document.body.append(dialog);
+        dialog.showModal();
+        return;
+      }
+      let photo=null;
+      if(typeof OffscreenCanvas==='function'){
+        const crop=new OffscreenCanvas(690,435);
+        const ctx=crop.getContext('2d');
+        const caught=state==='caught';
+        const target=caught?feet.clone().add(V(0,.09,0)):eye.clone();
+        target.project(view);
+        const w=Math.min(surface.width,surface.height*(caught?.52:.92)), h=w*435/690;
+        const x=clamp(surface.width*(1+target.x)/2-w*.33,0,surface.width-w);
+        const y=clamp(surface.height*(1-target.y)/2-h*.5,0,surface.height-h);
+        ctx.drawImage(surface,x,y,w,h,0,0,690,435);
+        photo=crop.transferToImageBitmap();
+      }
+      parent.postMessage({type:'duel-failure',reason:duel.failure,photo},
+        location.protocol.startsWith('http')?location.origin:'*',photo?[photo]:[]);
+    }
+    window.addEventListener('message',event=>{
+      if(event.source===parent && event.data?.type==='duel-retry' && duel.failure)restart();
+    });
     input={key(code){
+      if(duel.failure){
+        if(code==='Enter'||code==='NumpadEnter')document.querySelector('.duelFailure button')?.click();
+        return;
+      }
       if(code==='Space'||code==='KeyK'||code==='Enter')pressShutter();
       if(code==='KeyR'&&state==='end')restart();
     }};
@@ -745,13 +815,20 @@
       view.lookAt(look); view.updateProjectionMatrix(); view.updateMatrixWorld();
     }
     function frame(dt) {
+      if(duel.failure){
+        // Render the held pose once for input-triggered misses, which can
+        // happen between two frames after WebGL has cleared the backbuffer.
+        if(!hud.hidden){stage.render(clock);failedPrint()}
+        return;
+      }
       if(!playing){
         startCam.copy(view.position);startLook.copy(stage.look);
         stage.ring.visible=false; hud.hidden=false;
         enter('intro');playing=true;
       }
       clock+=dt; age+=dt; flash=Math.max(0,flash-3.6*dt);
-      const limit=state==='focus'?Infinity:(seconds[state]||1);
+      const combat=state==='lock'||state==='track';
+      const limit=combat?duel.shutter[state]:(seconds[state]??1);
       const k=clamp(age/limit);
       const ratio=view.aspect;
       // Keep square exposures identical across portrait and landscape screens.
@@ -760,20 +837,17 @@
       const wideFov=clamp(45+Math.max(0,1.36-ratio)*41,45,84);
       const focusFov=360/pi*Math.atan(Math.tan(15.5*pi/180)/square);
       const ready=state==='intro'?ease((k-.19)*1.8):1;
-      const combat=state==='lock'||state==='track';
       const counter=state==='raise'||state==='focus';
       pose='Idle';
       if(combat)move(dt);
-      if(state==='lost'){
-        const home=1-Math.exp(-dt*6*ease((k-.21)/.37));
-        feet.x=mix(feet.x,cx,home);feet.z=mix(feet.z,cz+.13,home);
-      }
-      if (state==='track'||state==='intro'||state==='reload'||state==='proof'||state==='lost') {
-        // Lag behind the player and cap diagonal travel too. Freeze exactly here on lock.
-        const x=clamp(feet.x,cx-.34,cx+.34), z=clamp(feet.z,cz-.147,cz+.171);
+      if (state==='track'||state==='intro'||state==='reload'||state==='proof') {
+        // Keep the aim nearer to a player at the edge so they can run inward.
+        const x=clamp(feet.x,cx-.38,cx+.38), z=clamp(feet.z,cz-.147,cz+.171);
         const d=Math.hypot(x-aim.x,z-aim.z);
+        // Scale the lens with the shorter track so it can still cover the table.
+        const lensDt=dt*shutters[0].track/duel.shutter.track;
         const follow=state==='intro'?1:state==='track'
-          ? Math.min(1-Math.exp(-dt*2.65),.235*dt/Math.max(.0001,d))
+          ? Math.min(1-Math.exp(-lensDt*3.8),.34*lensDt/Math.max(.0001,d))
           : 1-Math.exp(-dt*4.2);
         aim.x=mix(aim.x,x,follow);
         aim.z=mix(aim.z,z,follow);
@@ -781,8 +855,7 @@
       let lift=ready;
       if(['focus','develop','fall','end'].includes(state))lift=0;
       if(state==='raise')lift=1-ease(k*1.75);
-      if(state==='caught')lift=1-.64*Math.sin(k*pi);
-      if(state==='lost'||state==='proof')lift=ease((k-.36)/.64);
+      if(state==='proof')lift=ease((k-.36)/.64);
       if(state==='reload')lift=1-.42*Math.sin(pi*k);
       const printing=state==='fall'||state==='end';
       boss.visible=!(state==='end'||(state==='fall'&&age>.82));
@@ -801,7 +874,7 @@
       stage.shadow.position.set(feet.x,floor+.002,feet.z);
       stage.animate(pose);stage.mixer.update(dt);stage.hair(dt,clock,pose);
       player.updateMatrixWorld(true);
-      const backing=state==='proof'||state==='lost';
+      const backing=state==='proof';
       const heroLift=state==='raise'?mix(.6,1,ease(k*2)):state==='focus'?1:
         state==='develop'?mix(1,.16,ease(k)):backing?mix(1,.6,ease(k*1.6)):printing?.16:ready*.6;
       poseHero(clock,heroLift);
@@ -880,8 +953,7 @@
         }
       } else if(age>=limit) {
         switch(state){
-          case 'lost':clearDuel();enter('track');break;
-          case 'intro':case 'proof':case 'reload':case 'caught':enter('track');break;
+          case 'intro':case 'proof':case 'reload':enter('track');break;
           case 'track':enter('lock');break;
           case 'lock':{
             const hit=Math.abs(feet.x-aim.x)<=hw && Math.abs(feet.z-aim.z)<=hd;

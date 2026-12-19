@@ -1247,7 +1247,7 @@ class BossArenaRenderer {
 
   drawBellTarget(ctx, sim) {
     const p = sim.player;
-    if (p.slashCd > BUFFER_ATTACK) return;
+    if (p.bellCd > 0) return;
     const axis = Number(held.has('KeyD') || held.has('ArrowRight')) - Number(held.has('KeyA') || held.has('ArrowLeft'));
     const bell = findTargetBell(sim, axis, held.has('KeyS') || held.has('ArrowDown'));
     if (!bell) return;
@@ -1325,6 +1325,18 @@ class BossArenaRenderer {
 
     // level2(1).html: drawActor(...); if (player.strike > 0) drawSlash(...).
     if (p.slashTimer > 0) this.drawSlash(ctx, sim);
+    if (sim.phase < 3 && p.slashCd > 0) {
+      // A short trail below the feet shows when the wand can swing again.
+      const k = clamp(1 - p.slashCd / SLASH_INTERVAL, 0, 1);
+      const x = Math.round(p.x) - 23, y = Math.round(p.y) + 10;
+      ctx.save();
+      ctx.fillStyle = '#172039db';
+      ctx.beginPath(); ctx.roundRect(x - 3, y - 3, 52, 7, 3.5); ctx.fill();
+      ctx.fillStyle = '#ffdc91';
+      ctx.fillRect(x, y - 1, 46*k, 3);
+      drawStar(ctx, x + 46*k, y + .5, 4, '#fff2cb');
+      ctx.restore();
+    }
   }
 
   // Copied 1:1 from level2(1).html renderer drawSlash():
@@ -1797,7 +1809,7 @@ function openRepoPrintTransitionDemo() {
   cancelAnimationFrame(pendingFrame);
   printDemoLayer.hidden = false;
   clearInput();
-  printDemoFrame.src = './print-transition-demo.html?autoplay=1&duel=1&v=focus4';
+  printDemoFrame.src = './print-transition-demo.html?autoplay=1&duel=1&v=focus7';
   printDemoFrame.focus();
 }
 
@@ -1834,7 +1846,7 @@ const audioBtn = document.querySelector('#audioBtn');
 
 // Compose the failed print once, using this attempt's sky and Sylvia's blink pose.
 // Both pieces share one image space so the torn edges line up.
-function drawFailedPrint() {
+function drawFailedPrint(photo = null) {
   const card = document.querySelector('#brokenPhoto');
   const ctx = card.getContext('2d');
   ctx.setTransform(3, 0, 0, 3, 450, 246);
@@ -1858,7 +1870,9 @@ function drawFailedPrint() {
     ctx.fill(paper); ctx.clip(paper);
     ctx.fillStyle = '#284161';
     ctx.fillRect(-69, -50, 138, 87);
-    if (renderer.assets) {
+    if (photo) {
+      ctx.drawImage(photo, -69, -50, 138, 87);
+    } else if (renderer.assets) {
       const sky = renderer.assets.skies[sim.season];
       ctx.save();
       ctx.beginPath(); ctx.rect(-69, -50, 138, 87); ctx.clip();
@@ -2042,7 +2056,30 @@ function resetFight() {
   resetView();
 }
 failure.addEventListener('cancel', event => event.preventDefault());
+window.addEventListener('message', event => {
+  if (printDemoLayer.hidden || event.source !== printDemoFrame.contentWindow) return;
+  const data = event.data;
+  if (data?.type !== 'duel-failure' || failure.open) return;
+  if (data.reason !== 'caught' && data.reason !== 'lost') return;
+  clearInput();
+  failure.classList.add('desk-failure');
+  writeText(document.querySelector('#failureNote'), data.reason === 'caught'
+    ? '你被拍进了底片。从第一拍重来。' : '三次失焦，底片作废。从第一拍重来。');
+  restartButton.title = '从第一次躲拍重新试印 · Enter';
+  const photo = data.photo instanceof ImageBitmap ? data.photo : null;
+  drawFailedPrint(photo);
+  photo?.close();
+  failure.showModal();
+});
 document.querySelector('#reprint').addEventListener('click', () => {
+  if (failure.open && !printDemoLayer.hidden) {
+    failure.close();
+    clearInput();
+    printDemoFrame.focus();
+    printDemoFrame.contentWindow.postMessage({type: 'duel-retry'}, '*');
+    sfx.shutter();
+    return;
+  }
   if (!sim.failed) return;
   if (sim.phase === 3) {
     retryPalm(sim);
