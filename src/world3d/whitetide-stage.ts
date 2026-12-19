@@ -28,6 +28,16 @@ import {
 } from './print-fx.ts'
 import type { SylviaFullTier } from './sylvia-full.ts'
 import {
+  SYLVIA_Q_CLIPS,
+  SYLVIA_Q_CLIP_BY_STATE,
+  SYLVIA_Q_SPECS,
+  createQMotionMachineState,
+  isQSpringBoneClipDriven,
+  resetQMotionMachineState,
+  stepQSylviaMotionState,
+  type QAnimState,
+} from './sylvia-q.ts'
+import {
   EP6_EXPRESSION_PRESETS,
   EP6_RUN_SPEED,
   EP6_WALK_SPEED,
@@ -62,7 +72,7 @@ import { Builder, crown } from '../../experiments/modern-room/forms.ts'
 import { ground as roomGround, slide as roomSlide } from '../../experiments/modern-room/walk-space.ts'
 import { livingSolids, type Block } from '../../experiments/modern-room/living-solids.ts'
 
-export type AnimName = 'Idle' | 'Walk' | 'Jump' | 'Interact'
+export type AnimName = QAnimState
 export type InteractTarget = 'ac' | 'polaroid' | 'selfie' | null
 export type SnapPhase =
   | 'idle'
@@ -114,7 +124,9 @@ export interface WhiteTideRuntimeInfo {
   readonly glbLoaded: boolean
   readonly boneCount: number
   readonly springBoneCount: number
+  readonly qClipCount: number
   readonly activeAnim: AnimName
+  readonly activeClipName: string
   readonly position: readonly [number, number, number]
   readonly yaw: number
   readonly acAcquired: boolean
@@ -162,6 +174,7 @@ export interface WhiteTideStageAdapter extends DimensionAdapter<DimensionState<M
   readonly setAdaptiveScale: (enabled: boolean) => boolean
   readonly cyclePalette: () => number
   readonly triggerInteraction: (target?: Exclude<InteractTarget, null>) => boolean
+  readonly previewQAnim: (anim: AnimName | null) => boolean
   readonly isTransitionBusy: () => boolean
   readonly mark2DDirty: () => void
   readonly resetLocal: () => void
@@ -616,13 +629,18 @@ export function mountWhiteTideStage(
   // Q-Sylvia state
   let sylviaQ: T.Group | null = null
   let mixerQ: T.AnimationMixer | null = null
-  const actionsQ = new Map<string, T.AnimationAction>()
+  const actionsQ = new Map<AnimName, T.AnimationAction>()
   let activeActionQ: T.AnimationAction | null = null
   let activeAnimQ: AnimName = 'Idle'
+  let previewAnimQ: AnimName | null = null
+  const qMotionState = createQMotionMachineState()
   let boneCount = 0
+  let qClipCount = 0
   let glbLoaded = false
   const sBones: T.Bone[] = []
-  const sRest: T.Quaternion[] = []
+  const sNames: string[] = []
+  const sMixerQuat: T.Quaternion[] = []
+  const sDirty: boolean[] = []
   const sStiff: number[] = []
   const sDamp: number[] = []
   const sGain: number[] = []
@@ -633,6 +651,7 @@ export function mountWhiteTideStage(
   const velX: number[] = []
   const angZ: number[] = []
   const velZ: number[] = []
+  let prevYawQ: number = SYLVIA_INITIAL.yaw
   let headBone: T.Bone | null = null
   const prevHeadPos = new T.Vector3()
   const curHeadPos = new T.Vector3()
@@ -811,18 +830,48 @@ export function mountWhiteTideStage(
     cam.updateProjectionMatrix()
   }
 
-  function setAnimQ(name: AnimName, immediate = false): void {
+  function restorePrePostBlendQ(): void {
+    for (let i = 0; i < sBones.length; i++) {
+      if (sDirty[i]) {
+        sBones[i]!.quaternion.copy(sMixerQuat[i]!)
+        sDirty[i] = false
+      }
+    }
+  }
+
+  function setAnimQ(name: AnimName, immediate = false, forceLoop = false): void {
     const next = actionsQ.get(name)
     if (!next) return
+    const spec = SYLVIA_Q_CLIP_BY_STATE[name]
+    const shouldLoop = forceLoop || spec.loop
+    next.setLoop(shouldLoop ? T.LoopRepeat : T.LoopOnce, shouldLoop ? Infinity : 1)
+    next.clampWhenFinished = !shouldLoop
     activeAnimQ = name
-    if (activeActionQ === next) return
-    next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play()
-    if (activeActionQ && !immediate) {
-      activeActionQ.crossFadeTo(next, 0.16, false)
-    } else if (activeActionQ) {
+    if (activeActionQ === next && !immediate) return
+    next.reset().setEffectiveTimeScale(forceLoop ? 1 : spec.timeScale).setEffectiveWeight(1).play()
+    if (activeActionQ && activeActionQ !== next && !immediate) {
+      activeActionQ.crossFadeTo(next, spec.fadeSeconds, false)
+    } else if (activeActionQ && activeActionQ !== next) {
       activeActionQ.stop()
     }
     activeActionQ = next
+  }
+
+  function previewQAnim(anim: AnimName | null): boolean {
+    if (!stageReady || !sylviaQ) return false
+    if (anim === null) {
+      previewAnimQ = null
+      resetQMotionMachineState(qMotionState)
+      setAnimQ('Idle', false, false)
+      return true
+    }
+    if (!actionsQ.has(anim)) return false
+    previewAnimQ = anim
+    qMotionState.anim = anim
+    setAnimQ(anim, true, true)
+    restorePrePostBlendQ()
+    mixerQ?.update(0.016)
+    return true
   }
 
   function impulseSpringWakeup(): void {
@@ -848,41 +897,73 @@ export function mountWhiteTideStage(
       prevHeadPos.copy(curHeadPos)
       hasHeadPrev = true
     }
+    const yawRateQ = dt > 0.0005 ? clamp(wrapAngle(yaw - prevYawQ) / dt, -12, 12) : 0
+    prevYawQ = yaw
+
     const motionBoost =
-      activeAnimQ === 'Walk' ? 1.55 : activeAnimQ === 'Jump' ? 2.1 : activeAnimQ === 'Interact' ? 1.25 : 0.78
-    const windFreq = activeAnimQ === 'Walk' ? 4.8 : activeAnimQ === 'Jump' ? 3.6 : 1.8
+      activeAnimQ === 'Run' || activeAnimQ === 'Start'
+        ? 1.95
+        : activeAnimQ === 'Walk' || activeAnimQ === 'Stop'
+          ? 1.5
+          : activeAnimQ === 'Jump'
+            ? 2.15
+            : activeAnimQ === 'TurnL' || activeAnimQ === 'TurnR'
+              ? 1.6
+              : activeAnimQ === 'Interact'
+                ? 1.25
+                : 0.78
+    const windFreq =
+      activeAnimQ === 'Run'
+        ? 6.2
+        : activeAnimQ === 'Walk' || activeAnimQ === 'Start' || activeAnimQ === 'Stop'
+          ? 4.6
+          : activeAnimQ === 'Jump'
+            ? 3.8
+            : 1.8
+
     for (let i = 0; i < sBones.length; i++) {
       const g = sGain[i]!
       const ph = sPhase[i]!
       const kind = sKind[i]!
+      const clipDriven = isQSpringBoneClipDriven(activeAnimQ, sNames[i]!)
       let tx = 0
       let tz = 0
-      if (kind === 'curl') {
+
+      if (clipDriven) {
+        // Hair1-3_L/R & Ribbon1-3_L/R are already animated by Q_* keyframes: add ONLY attenuated
+        // physical inertia (vertical bounce + turning whip) on top of mixer output so we never double-drive!
+        const inertiaGain = g * 0.32
+        tx = clamp(-vy * 0.032 + abs(yawRateQ) * 0.012, -0.14, 0.14) * inertiaGain
+        tz = clamp(vx * 0.025 + yawRateQ * 0.028 * (sSide[i] || 1), -0.14, 0.14) * inertiaGain
+      } else if (kind === 'curl') {
         tx = (-vy * 0.055 + sin(clock * windFreq * 1.2 + ph) * 0.042 * motionBoost) * g
-        tz = (vx * 0.04 + cos(clock * windFreq + ph) * 0.075 * motionBoost) * g
+        tz = (vx * 0.04 + yawRateQ * 0.022 + cos(clock * windFreq + ph) * 0.072 * motionBoost) * g
       } else if (kind === 'ribbon') {
         const outBias = sSide[i]! * 0.045
-        tx =
-          (abs(vy) * 0.04 + (activeAnimQ === 'Walk' ? 0.08 : 0) + sin(clock * windFreq + ph) * 0.045 * motionBoost) *
-          g
-        tz = (outBias + sin(clock * windFreq * 0.9 + ph) * 0.055 * motionBoost) * g
+        tx = (abs(vy) * 0.04 + sin(clock * windFreq + ph) * 0.045 * motionBoost) * g
+        tz = (outBias + yawRateQ * 0.032 * (sSide[i] || 1) + sin(clock * windFreq * 0.9 + ph) * 0.052 * motionBoost) * g
       } else {
-        tx =
-          (max(0, -vy * 0.04) +
-            (activeAnimQ === 'Walk' ? 0.075 : activeAnimQ === 'Jump' ? 0.095 : 0.015) +
-            sin(clock * windFreq * 0.85 + ph) * 0.032 * motionBoost) *
-          g
-        tz = (vx * 0.035 + sin(clock * windFreq + ph) * 0.058 * motionBoost) * g
+        // Hair1-3_C (always constant in clips) or Hair1-3_L/R during Jump/Turn
+        const trail = activeAnimQ === 'Run' ? 0.095 : activeAnimQ === 'Walk' ? 0.065 : activeAnimQ === 'Jump' ? 0.095 : 0.015
+        tx = (max(0, -vy * 0.04) + trail + sin(clock * windFreq * 0.85 + ph) * 0.032 * motionBoost) * g
+        tz = (vx * 0.035 + yawRateQ * 0.026 * (sSide[i] || 1) + sin(clock * windFreq + ph) * 0.055 * motionBoost) * g
       }
+
       const k = sStiff[i]!
       const d = sDamp[i]!
       velX[i]! += ((tx - angX[i]!) * k - velX[i]! * d) * dt
       velZ[i]! += ((tz - angZ[i]!) * k - velZ[i]! * d) * dt
-      angX[i] = clamp(angX[i]! + velX[i]! * dt, -0.26, 0.28)
-      angZ[i] = clamp(angZ[i]! + velZ[i]! * dt, -0.26, 0.26)
-      tmpEuler.set(angX[i]!, 0, angZ[i]!, 'XYZ')
-      tmpQ.setFromEuler(tmpEuler)
-      sBones[i]!.quaternion.copy(sRest[i]!).multiply(tmpQ)
+      const maxLim = clipDriven ? 0.14 : 0.24
+      angX[i] = clamp(angX[i]! + velX[i]! * dt, -maxLim, maxLim)
+      angZ[i] = clamp(angZ[i]! + velZ[i]! * dt, -maxLim, maxLim)
+      if (abs(angX[i]!) > 1e-4 || abs(angZ[i]!) > 1e-4) {
+        // Snapshot mixer quaternion before applying post-blend offset so PropertyMixer constant tracks never drift!
+        sMixerQuat[i]!.copy(sBones[i]!.quaternion)
+        sDirty[i] = true
+        tmpEuler.set(angX[i]!, 0, angZ[i]!, 'XYZ')
+        tmpQ.setFromEuler(tmpEuler)
+        sBones[i]!.quaternion.multiply(tmpQ)
+      }
     }
   }
 
@@ -1503,6 +1584,8 @@ export function mountWhiteTideStage(
     yaw = atan2(POLAROID_ANCHOR.x - SELFIE_SPOT_ANCHOR.x, POLAROID_ANCHOR.z - SELFIE_SPOT_ANCHOR.z)
     sylviaQ.position.copy(pos)
     sylviaQ.rotation.set(0, yaw, 0)
+    previewAnimQ = null
+    resetQMotionMachineState(qMotionState)
     setAnimQ('Interact', true)
     onSnapPhase('selfie-viewfinder', 0)
   }
@@ -1520,7 +1603,8 @@ export function mountWhiteTideStage(
         return true
       }
       acAcquired = true
-      interactTimer = 0.65
+      interactTimer = 1.1
+      previewAnimQ = null
       setAnimQ('Interact')
       if (remoteGroup) remoteGroup.visible = false
       if (carriedRemoteCharm) carriedRemoteCharm.visible = true
@@ -1558,7 +1642,8 @@ export function mountWhiteTideStage(
         })
         return true
       }
-      interactTimer = 0.85
+      interactTimer = 1.15
+      previewAnimQ = null
       setAnimQ('Interact')
       snapActive = true
       snapTimer = 0
@@ -1590,20 +1675,24 @@ export function mountWhiteTideStage(
     const forward =
       Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'))
     const len = hypot(right, forward)
-    const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1.12 : 0.72
+    const shiftHeld = keys.has('ShiftLeft') || keys.has('ShiftRight')
+    const speed = shiftHeld ? SYLVIA_Q_SPECS.runSpeed : SYLVIA_Q_SPECS.walkSpeed
+    let yawDelta = 0
 
     if (len > 0.05) {
+      previewAnimQ = null
       const nr = right / len
       const nf = forward / len
       const moveX = cos(orbitYaw) * nr - sin(orbitYaw) * nf
       const moveZ = -sin(orbitYaw) * nr - cos(orbitYaw) * nf
-      vel.x = lerp(vel.x, moveX * speed, 1 - Math.exp(-dt * 16))
-      vel.z = lerp(vel.z, moveZ * speed, 1 - Math.exp(-dt * 16))
+      vel.x = lerp(vel.x, moveX * speed, 1 - Math.exp(-dt * 15))
+      vel.z = lerp(vel.z, moveZ * speed, 1 - Math.exp(-dt * 15))
       const targetYaw = atan2(moveX, moveZ)
-      yaw += wrapAngle(targetYaw - yaw) * (1 - Math.exp(-dt * 14))
+      yawDelta = wrapAngle(targetYaw - yaw)
+      yaw = wrapAngle(yaw + yawDelta * (1 - Math.exp(-dt * 13)))
     } else {
-      vel.x = lerp(vel.x, 0, 1 - Math.exp(-dt * 18))
-      vel.z = lerp(vel.z, 0, 1 - Math.exp(-dt * 18))
+      vel.x = lerp(vel.x, 0, 1 - Math.exp(-dt * 16))
+      vel.z = lerp(vel.z, 0, 1 - Math.exp(-dt * 16))
     }
 
     pos.x += vel.x * dt
@@ -1646,10 +1735,20 @@ export function mountWhiteTideStage(
     interactTimer = max(0, interactTimer - dt)
     const horizSpeed = hypot(vel.x, vel.z)
     const airborneJump = !onGround && (vel.y > 0.25 || pos.y - groundY > 0.055)
-    if (airborneJump) setAnimQ('Jump')
-    else if (interactTimer > 0) setAnimQ('Interact')
-    else if (horizSpeed > 0.08) setAnimQ('Walk')
-    else setAnimQ('Idle')
+    if (previewAnimQ !== null && !airborneJump && interactTimer <= 0) {
+      setAnimQ(previewAnimQ, false, true)
+      return
+    }
+    const nextAnim = stepQSylviaMotionState(qMotionState, {
+      dt,
+      hasMoveInput: len > 0.05,
+      shiftHeld,
+      horizSpeed,
+      yawDelta,
+      airborneJump,
+      interactActive: interactTimer > 0,
+    })
+    setAnimQ(nextAnim)
   }
 
   function stepSnapSequence(dt: number): void {
@@ -2115,7 +2214,9 @@ export function mountWhiteTideStage(
       glbLoaded,
       boneCount,
       springBoneCount: sBones.length,
+      qClipCount,
       activeAnim: activeAnimQ,
+      activeClipName: SYLVIA_Q_CLIP_BY_STATE[activeAnimQ].clipName,
       position: [Number(pos.x.toFixed(3)), Number(pos.y.toFixed(3)), Number(pos.z.toFixed(3))],
       yaw: Number(yaw.toFixed(3)),
       acAcquired,
@@ -2195,6 +2296,7 @@ export function mountWhiteTideStage(
       // Q-Sylvia Tabletop controls
       if (code === 'Space') {
         if (!snapActive && !selfieActive && !printFxActive && diveState === '3d' && onGround) {
+          previewAnimQ = null
           vel.y = 1.68
           onGround = false
           setAnimQ('Jump')
@@ -2425,10 +2527,15 @@ export function mountWhiteTideStage(
     rebuildShadowSkipList()
 
     mixerQ = new T.AnimationMixer(model)
-    for (const clip of gltf.animations) {
+    const clipByName = new Map(gltf.animations.map((c) => [c.name, c]))
+    qClipCount = gltf.animations.length
+    for (const spec of SYLVIA_Q_CLIPS) {
+      const clip = clipByName.get(spec.clipName) ?? clipByName.get(spec.state)
+      if (!clip) continue
       const act = mixerQ.clipAction(clip)
-      act.setLoop(T.LoopRepeat, Infinity)
-      actionsQ.set(clip.name, act)
+      act.setLoop(spec.loop ? T.LoopRepeat : T.LoopOnce, spec.loop ? Infinity : 1)
+      act.clampWhenFinished = !spec.loop
+      actionsQ.set(spec.state, act)
     }
     setAnimQ('Idle', true)
     mixerQ.update(0.01)
@@ -2438,7 +2545,9 @@ export function mountWhiteTideStage(
       const b = model.getObjectByName(name) as T.Bone | null
       if (!b) continue
       sBones.push(b)
-      sRest.push(b.quaternion.clone())
+      sNames.push(name)
+      sMixerQuat.push(b.quaternion.clone())
+      sDirty.push(false)
       sStiff.push(stiff)
       sDamp.push(damp)
       sGain.push(gain)
@@ -2507,8 +2616,19 @@ export function mountWhiteTideStage(
     pos.set(SYLVIA_INITIAL.x, SYLVIA_INITIAL.y, SYLVIA_INITIAL.z)
     vel.set(0, 0, 0)
     yaw = SYLVIA_INITIAL.yaw
+    prevYawQ = yaw
     onGround = true
     interactTimer = 0
+    previewAnimQ = null
+    resetQMotionMachineState(qMotionState)
+    restorePrePostBlendQ()
+    for (let i = 0; i < angX.length; i++) {
+      angX[i] = 0
+      velX[i] = 0
+      angZ[i] = 0
+      velZ[i] = 0
+    }
+    hasHeadPrev = false
     orbitYaw = 0.05
     orbitPitch = 0.27
     orbitDist = 1.64
@@ -2571,6 +2691,7 @@ export function mountWhiteTideStage(
     setAdaptiveScale,
     cyclePalette: () => setPalette(paletteIdx + 1),
     triggerInteraction,
+    previewQAnim,
     isTransitionBusy: () => printFxActive || snapActive || selfieActive || diveState !== '3d',
     mark2DDirty,
     resetLocal,
@@ -2633,6 +2754,9 @@ export function mountWhiteTideStage(
         }
         if (contactShadow) contactShadow.visible = false
         if (carriedRemoteCharm) carriedRemoteCharm.visible = false
+        previewAnimQ = null
+        resetQMotionMachineState(qMotionState)
+        restorePrePostBlendQ()
         setAnimQ('Idle', true)
         sfx.playPrintStart(printDuration)
         onPrintStatusChange({ active: true, progress: printProgress, label: printPhaseLabel })
@@ -2687,7 +2811,7 @@ export function mountWhiteTideStage(
     },
     update({ dt }: Frame) {
       if (!isActive || !stageReady || !light || !apt) return
-      const step = min(dt, 0.05)
+      const step = clamp(dt, 0, 0.05)
       clock += step
       live2DTimer += step
 
@@ -2743,6 +2867,7 @@ export function mountWhiteTideStage(
         sylviaQ.visible = true
         sylviaQ.position.copy(printAnchor)
         sylviaQ.rotation.set(0, yaw, 0)
+        restorePrePostBlendQ()
         if (mixerQ) mixerQ.update(step)
 
         let cutY = 0
@@ -2815,6 +2940,7 @@ export function mountWhiteTideStage(
           contactShadow.position.set(pos.x, groundY + 0.004, pos.z)
           contactShadow.scale.setScalar(clamp(1 - max(0, pos.y - groundY) * 1.4, 0.45, 1))
         }
+        restorePrePostBlendQ()
         if (mixerQ) mixerQ.update(step)
         stepSpringsQ(step)
         updateTabletopCamera(step)

@@ -10,15 +10,15 @@
 
 | 指标 | 实测参数 |
 | :--- | :--- |
-| 文件体积 | `4.08 MB`（`4,078,768` bytes） |
-| glTF 版本 / 扩展 | glTF 2.0（`EXT_texture_webp`、`KHR_materials_specular`） |
-| 网格与面数 | 3 个蒙皮网格，合计 **103,529 tris** |
-| — `Sylvia Head`（`head`） | `51,054` tris |
-| — `Sylvia Outfit`（`outfit`） | `47,365` tris |
-| — `Sylvia Body`（`body`） | `5,110` tris |
-| 骨骼数量 | **40** 根骨骼（单 `Skin`，根节点 `Sylvia_Q_EP4_Rig` -> `Root`） |
-| 弹簧骨（Spring Bones） | **18** 根（运行时二阶阻尼驱动，见下表） |
-| 内置动画片段（4 条） | `Idle`（2.4 s）、`Walk`（0.8 s）、`Jump`（1.0 s）、`Interact`（1.2 s） |
+| 文件体积 | `4.29 MB`（`4,294,636` bytes；较 35.32 MB 原始细化 GLB 瘦身 `-87.8%`） |
+| glTF 版本 / 扩展 | glTF 2.0（`EXT_texture_webp`、`KHR_materials_specular`，无 Draco/Meshopt 外部解码依赖） |
+| 网格与面数 | 3 个蒙皮网格（静态形变已烘焙并剔除 `5,292` 处内腔遮挡面），合计 **103,529 tris** |
+| — `Sylvia Head`（`head`） | `51,054` tris（`aoMask = 0.0`） |
+| — `Sylvia Outfit`（`outfit`） | `47,365` tris（`aoMask = 0.25`） |
+| — `Sylvia Body`（`body`） | `5,110` tris（`aoMask = 0.08`） |
+| 骨骼数量 | **56** 根骨骼（单 `Skin`：原 40 骨 + 8 根肢体扭转骨 `ThighTwist/ShinTwist/UpperArmTwist/ForearmTwist_L/R` + 8 根 IK 控制骨 `CTRL_Foot/Knee/Hand/Elbow_L/R`） |
+| 弹簧骨（Spring Bones） | **18** 根（`Hair1-3_L/R` 与 `Ribbon1-3_L/R` 已在待机/走/跑/起步/急停轨道中烘焙摆动；运行时经 `restorePrePostBlendQ` 防漂移叠合微惯性与 `Curl1-3` / `Hair1-3_C` 弹簧摆动） |
+| 内置动画片段（9 条真实多帧 Clip） | `Q_Idle_Enhanced`（3.00 s，73 帧）、`Q_Walk_Enhanced`（1.00 s，25 帧）、`Q_Run_Enhanced`（0.67 s，17 帧）、`Q_Start_Run`（0.75 s，19 帧）、`Q_Stop_Run`（0.75 s，19 帧）、`Q_Turn_L`（1.00 s，25 帧）、`Q_Turn_R`（1.00 s，25 帧）、`Q_Jump_Enhanced`（1.25 s，31 帧）、`Q_Interact_Enhanced`（1.50 s，37 帧） |
 | 内嵌贴图（WebP） | `Sylvia_Head_RoseBlue_1K`（`1024×1024`）、`Sylvia_Q_Outfit_1K`（`1024×1024`）、`Sylvia_Q_Body_512`（`512×512`） |
 | 桌面手办目标比例 | **18.1 cm**（`0.181 m`；原始 glTF 绑定高度约 `1.541 m`，按 `0.181 / 1.5405 ≈ 0.1175` 统一缩放） |
 
@@ -44,13 +44,14 @@ const targetHeight = 0.181 // 18.1 cm 桌面手办比例
 model.scale.setScalar(targetHeight / rawHeight)
 
 const mixer = new THREE.AnimationMixer(model)
-const idleClip = THREE.AnimationClip.findByName(gltf.animations, 'Idle')
+const idleClip = THREE.AnimationClip.findByName(gltf.animations, 'Q_Idle_Enhanced')
 if (idleClip) mixer.clipAction(idleClip).play()
 ```
 
-### 配套实机试装演示
+### 配套实机试装与 9 动作演示
 
-- 浏览器实机预览：[`public/demos/sylvia-q-preview.html`](../../demos/sylvia-q-preview.html)（开发服访问 `/demos/sylvia-q-preview.html`，支持四套配光、4 条动画切换、18 cm 桌面手办比例切换与 18 根头发/丝带物理开关）。
+- 56 骨 9 动作轻量离线演示：[`public/demos/sylvia-q-motion.html`](../../demos/sylvia-q-motion.html)（`3.92 MB`，开发服访问 `/demos/sylvia-q-motion.html`，GZIP 内嵌轻量 Web GLB，支持 9 动作切换、拖拽旋转缩放、倍速与暂停）。
+- 早期 18 cm 书桌试装预览：[`public/demos/sylvia-q-preview.html`](../../demos/sylvia-q-preview.html)（开发服访问 `/demos/sylvia-q-preview.html`，保留早期 40 骨 / 4 动作书桌试装快照）。
 
 ---
 

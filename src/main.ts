@@ -18,6 +18,7 @@ import {
   type SeasonStageAdapter,
 } from './world2d/season-stage.ts'
 import type {
+  AnimName,
   GpuPerfSnapshot,
   InteractTarget,
   SnapPhase,
@@ -200,7 +201,7 @@ function renderPerfPanel(perf: GpuPerfSnapshot, info: WhiteTideRuntimeInfo): voi
   perfAvatarEl.textContent =
     info.avatarMode === 'ep6-full'
       ? `EP6 等身 1.72 m (${info.ep6Tier === 'high' ? '135k' : '69k'} · ${info.ep6ExpressionLabel})`
-      : `Q 版桌面 18.1 cm (${info.activeAnim})`
+      : `Q 版桌面 18.1 cm (${info.boneCount}骨 · ${info.activeAnim})`
   if (perf.igpuHint) {
     if (perfHintEl.textContent !== perf.igpuHint) perfHintEl.textContent = perf.igpuHint
     perfHintEl.hidden = false
@@ -413,7 +414,7 @@ function syncHud(state: DimensionState<MainWorld>): void {
   keyHintsEl.textContent = is3d
     ? isEp6
       ? 'WASD 漫游全屋 · Shift 小跑(2.85 m/s) · E 挥手 · B 7组表情 · G 切69k/135k · T 回Q版桌 · L 画质 · P GPU'
-      : 'WASD 移动 · Space 轻跳 · E 交互(拾遥控器/拍空调/自拍入画) · T 切EP6等身 · L 画质 · P GPU · C 光线'
+      : 'WASD 移动 · Shift 跑步 · Space 轻跳 · E 交互(拾遥控器/拍空调/自拍入画) · T 切EP6等身 · L 画质 · P GPU · C 光线'
     : 'A/D 移动 · Space 单跳(无二段跳) · Shift 冲刺 · J 挥斩 · 1–4/R 切季 · 终点按 E 蓝光打印回 3D'
 
   for (const btn of seasonButtons) {
@@ -631,7 +632,7 @@ let frameId = 0
 let lastTime = 0
 
 function tick(now: number): void {
-  const dt = lastTime ? Math.min((now - lastTime) / 1000, 0.05) : 0
+  const dt = lastTime ? Math.max(0, Math.min((now - lastTime) / 1000, 0.05)) : 0
   lastTime = now
   stage.update({ dt, pointer })
   if (!document.hidden) frameId = requestAnimationFrame(tick)
@@ -682,6 +683,7 @@ interface IsekaiAppDebugApi {
   readonly setAdaptiveScale: (enabled: boolean) => boolean | null
   readonly setPerfVisible: (visible: boolean) => void
   readonly interact3D: (target?: Exclude<InteractTarget, null>) => boolean
+  readonly previewQAnim: (anim: AnimName | null) => boolean
   readonly switchSeason: (season: SeasonId) => boolean
   readonly teleport2DToTerminal: () => boolean
   readonly switchDimension: (to: MainWorld, usePrintFx?: boolean) => Promise<boolean>
@@ -744,6 +746,7 @@ window.__isekaiApp = {
   },
   setPerfVisible: (v) => setPerfVisible(v),
   interact3D: (target) => world3dRef?.triggerInteraction(target) ?? false,
+  previewQAnim: (anim) => world3dRef?.previewQAnim(anim) ?? false,
   switchSeason: (season) => world2dRef?.setSeason(season) ?? false,
   teleport2DToTerminal: () => {
     if (!world2dRef || store.read.getState().activeDimension !== 'world_2d') return false
