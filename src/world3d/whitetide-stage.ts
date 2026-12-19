@@ -18,7 +18,8 @@ import {
 } from '../bridge/integration.ts'
 import type { SoundKit } from '../shared/audio/sound-kit.ts'
 import { SEASON_META, type SeasonId } from '../world2d/season-course.ts'
-import { TABLETOP_ANCHORS, TABLETOP_BOUNDS } from './tabletop-anchors.ts'
+import { ARCHIVE, TABLETOP_ANCHORS, TABLETOP_BOUNDS } from './tabletop-anchors.ts'
+import type { DeskScene } from '../levels/windclock/desk-scene.ts'
 import {
   BlueCloudPrintFX,
   createPrintUniforms,
@@ -150,6 +151,8 @@ export interface WhiteTideRuntimeInfo {
 }
 
 export interface WhiteTideStageOptions {
+  readonly chapter?: DeskScene
+  readonly resolveAsset?: (url: string) => string
   readonly store: MainStore
   readonly sfx: SoundKit
   readonly source2DCanvas: HTMLCanvasElement
@@ -214,7 +217,7 @@ const SELFIE_PRINT_REST = {
   y: HERO_PHOTO_ANCHOR.y + 0.002,
   z: HERO_PHOTO_ANCHOR.z + 0.028,
 } as const
-const AC_REMOTE_ANCHOR = { x: 1.08, y: SURFACE_Y, z: 7.3, radius: 0.13 } as const
+const AC_REMOTE_ANCHOR = { ...ARCHIVE.remote, radius: 0.13 } as const
 const WALL_AC_ANCHOR = { x: 0.22, y: 2.53, z: 4.24 } as const
 const POLAROID_ANCHOR = TABLETOP_ANCHORS.polaroidCamera
 const SELFIE_SPOT_ANCHOR = { x: 1.54, y: SURFACE_Y, z: 6.72, radius: 0.22 } as const
@@ -423,6 +426,7 @@ function disposeObjectTree(root: T.Object3D, seen = new Set<object>()): void {
       disposeOnce(o.skeleton)
     }
     if (o instanceof T.Mesh || o instanceof T.Points || o instanceof T.Line) {
+      if (o instanceof T.InstancedMesh) disposeOnce(o)
       disposeOnce(o.geometry)
       const mats = Array.isArray(o.material) ? o.material : [o.material]
       for (const mat of mats) {
@@ -574,6 +578,8 @@ export function mountWhiteTideStage(
 ): WhiteTideStageAdapter {
   const {
     store,
+    chapter,
+    resolveAsset = (url: string) => url,
     sfx,
     source2DCanvas,
     onRefresh2DPhoto,
@@ -653,6 +659,10 @@ export function mountWhiteTideStage(
   const velZ: number[] = []
   let prevYawQ: number = SYLVIA_INITIAL.yaw
   let headBone: T.Bone | null = null
+  let selfieCameraHandBone: T.Bone | null = null
+  let selfieCameraGroup: T.Group | null = null
+  let selfieCameraFlashMesh: T.Mesh | null = null
+  let selfieCameraViewfinderMesh: T.Mesh | null = null
   const prevHeadPos = new T.Vector3()
   const curHeadPos = new T.Vector3()
   const headVel = new T.Vector3()
@@ -669,6 +679,7 @@ export function mountWhiteTideStage(
   let printCountRef = 0
   let printPhaseLabel = '3D 桌面就绪'
   const printAnchor = new T.Vector3(HERO_PHOTO_ANCHOR.x, HERO_PHOTO_ANCHOR.y + 0.0025, HERO_PHOTO_ANCHOR.z - 0.01)
+  if (chapter) printAnchor.copy(ARCHIVE.pad)
 
   // Story props mounted inside real WhiteTide room
   let contactShadow: T.Mesh | null = null
@@ -726,6 +737,16 @@ export function mountWhiteTideStage(
   let orbitYaw = 0.05
   let orbitPitch = 0.27
   let orbitDist = 1.64
+  function resetTableOrbit() {
+    orbitYaw = chapter ? 0 : 0.05
+    orbitPitch = chapter ? 0.43 : 0.27
+    orbitDist = chapter ? 1.13 : 1.64
+    if (chapter) chapter.cameraLocked = chapter.cameraReset = false
+  }
+  if (chapter) {
+    pos.copy(chapter.desk.pos)
+    resetTableOrbit()
+  }
   let paletteIdx = 2
 
   let acAcquired = false
@@ -743,6 +764,10 @@ export function mountWhiteTideStage(
   let selfieCapturePending = false
   let selfieFlashFired = false
   let selfieEmptyDrawn = false
+  let selfieChapterEntry = false
+  const selfieOrigin = new T.Vector3()
+  const selfieTarget = new T.Vector3()
+  const selfiePhotoOrigin = new T.Vector3()
 
   let diveState: '3d' | 'entering2d' = '3d'
   let diveProgress = 0
@@ -973,6 +998,15 @@ export function mountWhiteTideStage(
     const g = c.getContext('2d')!
     g.clearRect(0, 0, c.width, c.height)
     const meta = SEASON_META[currentSeason]
+    if (chapter) {
+      g.fillStyle = '#253b50'
+      g.font = 'bold 44px "SimSun",serif'
+      g.fillText('回 声 钟 塔', 24, 61)
+      g.font = 'bold 32px Georgia'
+      g.fillText('02    /    17', 830, 60)
+      heroCaptionTex.needsUpdate = true
+      return
+    }
     g.fillStyle = '#2d4454'
     g.font = 'bold 42px "Songti SC","SimSun",serif'
     g.fillText('四 季 回 廊', 16, 62)
@@ -1001,7 +1035,9 @@ export function mountWhiteTideStage(
     g.stroke()
     g.fillStyle = acAcquired ? '#88f4ff' : '#96aab8'
     g.font = 'bold 30px Georgia,sans-serif'
-    g.fillText(acAcquired ? '24°C' : 'OFF', 18, 46)
+    const wind = chapter?.progress.wind
+    const temp = wind === 'winter' ? '16°C' : wind === 'summer' ? '28°C' : wind === 'autumn' ? '21°C' : '24°C'
+    g.fillText(acAcquired && wind !== 'off' ? temp : 'OFF', 18, 46)
     const dots = ['#ffa8c6', '#67d2f5', '#f6bf52', '#c8ecff']
     for (let i = 0; i < 4; i++) {
       g.fillStyle = acAcquired ? dots[i]! : '#465866'
@@ -1012,9 +1048,101 @@ export function mountWhiteTideStage(
     wallACLedTex.needsUpdate = true
   }
 
+  function buildSelfieCameraProp(): void {
+    if (!selfieCameraHandBone) return
+
+    const camera = new T.Group()
+    camera.name = 'Sylvia_Q_MiniSelfieCamera'
+    camera.position.set(0.012, 0.014, 0.038)
+    camera.rotation.set(-0.18, 0.08, 0.10)
+
+    const body = new T.Mesh(
+      new RoundedBoxGeometry(0.27, 0.18, 0.105, 2, 0.025),
+      makeSolidDisplayMat(0x263b4a, 1, false),
+    )
+    body.position.set(0, 0, 0)
+    camera.add(body)
+
+    const face = new T.Mesh(
+      new RoundedBoxGeometry(0.205, 0.118, 0.012, 1, 0.012),
+      makeSolidDisplayMat(0x526f7b, 1, false),
+    )
+    face.position.set(0, 0.005, 0.057)
+    camera.add(face)
+
+    const screenTex = makeCanvasTexture(96, 64, (g, w, h) => {
+      g.fillStyle = '#102a36'
+      g.fillRect(0, 0, w, h)
+      g.strokeStyle = '#75e9ef'
+      g.lineWidth = 4
+      g.strokeRect(7, 7, w - 14, h - 14)
+      g.strokeStyle = '#ffe39a'
+      g.lineWidth = 2
+      g.strokeRect(29, 18, 38, 27)
+      g.fillStyle = '#c5fbf7'
+      g.font = 'bold 11px Arial'
+      g.fillText('LIVE', 8, 57)
+    })
+    const screen = new T.Mesh(
+      new T.PlaneGeometry(0.13, 0.086),
+      makeUnlitDisplayMat(screenTex, 0.92, true),
+    )
+    screen.position.set(0, 0.005, -0.057)
+    screen.rotation.y = PI
+    camera.add(screen)
+
+    const lens = new T.Mesh(
+      new T.CylinderGeometry(0.048, 0.056, 0.035, 20).rotateX(PI / 2),
+      makeSolidDisplayMat(0x142936, 1, false),
+    )
+    lens.position.set(0, -0.005, 0.082)
+    camera.add(lens)
+
+    const lensGlass = new T.Mesh(
+      new T.CylinderGeometry(0.032, 0.032, 0.006, 20).rotateX(PI / 2),
+      makeSolidDisplayMat(0x8ef5ff, 0.9, true),
+    )
+    lensGlass.position.set(0, -0.005, 0.102)
+    camera.add(lensGlass)
+
+    selfieCameraViewfinderMesh = new T.Mesh(
+      new T.RingGeometry(0.054, 0.064, 24),
+      makeSolidDisplayMat(0x9ef6ff, 0, true),
+    )
+    selfieCameraViewfinderMesh.position.set(0, -0.005, 0.108)
+    camera.add(selfieCameraViewfinderMesh)
+
+    const shutter = new T.Mesh(
+      new T.BoxGeometry(0.038, 0.016, 0.018),
+      makeSolidDisplayMat(0xffd77a, 1, false),
+    )
+    shutter.position.set(-0.078, 0.095, 0.012)
+    camera.add(shutter)
+
+    const photoSlot = new T.Mesh(
+      new RoundedBoxGeometry(0.14, 0.012, 0.014, 1, 0.004),
+      makeSolidDisplayMat(0xdde9e6, 1, false),
+    )
+    photoSlot.position.set(0, 0.078, 0.058)
+    camera.add(photoSlot)
+
+    const grip = new T.Mesh(
+      new RoundedBoxGeometry(0.045, 0.15, 0.07, 1, 0.014),
+      makeSolidDisplayMat(0x182a36, 1, false),
+    )
+    grip.position.set(-0.105, -0.005, -0.004)
+    grip.rotation.z = -0.14
+    camera.add(grip)
+
+    selfieCameraHandBone.add(camera)
+    selfieCameraGroup = camera
+    selfieCameraGroup.visible = false
+  }
+
   function buildStoryProps(): void {
     if (!apt || !lounge || !light) return
     const paint = light.paintLiving
+    buildSelfieCameraProp()
 
     // Contact shadow under Q-Sylvia
     const shadowTex = makeCanvasTexture(96, 96, (g) => {
@@ -1088,6 +1216,10 @@ export function mountWhiteTideStage(
     )
     liveMesh.position.set(x, y + 0.002, z - 0.01)
     apt.decor.add(liveMesh)
+    if (chapter) {
+      const atlas = lounge.prints.material.uniforms.images!.value as T.Texture
+      chapter.mount(paint, atlas, live2DTexture, liveMesh.material, lounge.root, apt.decor)
+    }
 
     heroCaptionTex = makeCanvasTexture(1024, 96, () => {})
     const capMesh = new T.Mesh(
@@ -1319,6 +1451,21 @@ export function mountWhiteTideStage(
     )
     polaroidFlashLight.position.set(POLAROID_ANCHOR.x, SURFACE_Y + 0.16, POLAROID_ANCHOR.z)
     apt.decor.add(polaroidFlashLight)
+
+    if (selfieCameraGroup) {
+      selfieCameraFlashMesh = new T.Mesh(
+        new T.PlaneGeometry(0.13, 0.13),
+        makeUnlitDisplayMat(flashTex, 0, true),
+      )
+      selfieCameraFlashMesh.position.set(0, -0.005, 0.112)
+      selfieCameraGroup.add(selfieCameraFlashMesh)
+    }
+
+    if (chapter) {
+      selfieSpotMesh.visible = false
+      beaconRing.visible = false
+      beaconBeam.visible = false
+    }
   }
 
   function setPalette(idx: number): number {
@@ -1363,6 +1510,11 @@ export function mountWhiteTideStage(
   }
 
   function snapQCameraImmediate(): void {
+    if (chapter) {
+      chapter.camera(cam.position, lookTarget, orbitYaw, orbitPitch, orbitDist)
+      cam.lookAt(lookTarget)
+      return
+    }
     const tx = lerp(pos.x, HERO_PHOTO_ANCHOR.x + 0.35, 0.22)
     const ty = pos.y + 0.22
     const tz = lerp(pos.z, HERO_PHOTO_ANCHOR.z - 0.12, 0.2)
@@ -1415,7 +1567,7 @@ export function mountWhiteTideStage(
       const next = await createEp6RoamingActor(targetTier, normalizedBase, {
         paint: light.paint,
         common: roomSunCommon,
-      })
+      }, resolveAsset)
       if (disposed) {
         next.dispose()
         return null
@@ -1522,6 +1674,7 @@ export function mountWhiteTideStage(
   }
 
   function getNearbyTarget(): InteractTarget {
+    if (chapter) return null
     if (avatarMode !== 'tabletop-q' || printFxActive || snapActive || selfieActive || diveState !== '3d') {
       return null
     }
@@ -1566,13 +1719,19 @@ export function mountWhiteTideStage(
     return {
       position: [pos.x, pos.y, pos.z],
       facing: yaw,
-      safeSpawnPoint: [SYLVIA_INITIAL.x, SURFACE_Y, SYLVIA_INITIAL.z],
+      safeSpawnPoint: chapter ? [ARCHIVE.pad.x, ARCHIVE.pad.y, ARCHIVE.pad.z] : [SYLVIA_INITIAL.x, SURFACE_Y, SYLVIA_INITIAL.z],
     }
   }
 
-  function startSelfieSequence(): void {
+  function startSelfieSequence(chapterEntry = false): void {
     if (selfieActive || snapActive || printFxActive || !sylviaQ) return
     selfieActive = true
+    selfieChapterEntry = chapterEntry
+    if (selfieCameraGroup) {
+      selfieCameraGroup.visible = true
+      setSelfieCameraFlash(0)
+      setSelfieCameraViewfinder(0)
+    }
     selfieTimer = 0
     selfieCapturePending = true
     selfieFlashFired = false
@@ -1580,8 +1739,20 @@ export function mountWhiteTideStage(
     keys.clear()
     vel.set(0, 0, 0)
     onGround = true
-    pos.set(SELFIE_SPOT_ANCHOR.x, SURFACE_Y, SELFIE_SPOT_ANCHOR.z)
-    yaw = atan2(POLAROID_ANCHOR.x - SELFIE_SPOT_ANCHOR.x, POLAROID_ANCHOR.z - SELFIE_SPOT_ANCHOR.z)
+    if (chapterEntry && chapter) {
+      selfieOrigin.copy(chapter.desk.pos)
+      selfieTarget.set(ARCHIVE.wall.x, ARCHIVE.wall.y, ARCHIVE.wall.z)
+      pos.copy(selfieOrigin)
+      // Face the tabletop camera for an actual selfie. The wall is the print
+      // destination, not the subject the figurine points at during the pose.
+      yaw = atan2(cam.position.x - selfieOrigin.x, cam.position.z - selfieOrigin.z)
+    } else {
+      selfieOrigin.set(SELFIE_SPOT_ANCHOR.x, SURFACE_Y, SELFIE_SPOT_ANCHOR.z)
+      selfieTarget.copy(heroPhotoCenter)
+      pos.set(SELFIE_SPOT_ANCHOR.x, SURFACE_Y, SELFIE_SPOT_ANCHOR.z)
+      yaw = atan2(POLAROID_ANCHOR.x - SELFIE_SPOT_ANCHOR.x, POLAROID_ANCHOR.z - SELFIE_SPOT_ANCHOR.z)
+    }
+    selfiePhotoOrigin.copy(selfieOrigin)
     sylviaQ.position.copy(pos)
     sylviaQ.rotation.set(0, yaw, 0)
     previewAnimQ = null
@@ -1590,9 +1761,76 @@ export function mountWhiteTideStage(
     onSnapPhase('selfie-viewfinder', 0)
   }
 
+  function resetSelfieSeam(): void {
+    if (!seamHighlightMesh) return
+    seamHighlightMesh.position.set(
+      HERO_PHOTO_ANCHOR.x - (HERO_PHOTO_ANCHOR.w + 0.09) * 0.5,
+      HERO_PHOTO_ANCHOR.y + 0.008,
+      HERO_PHOTO_ANCHOR.z + 0.025,
+    )
+    seamHighlightMesh.rotation.set(-PI / 2, 0, 0)
+    seamHighlightMesh.scale.set(1, 1, 1)
+    ;(seamHighlightMesh.material as T.ShaderMaterial).uniforms.opacity!.value = 0
+  }
+
+  function setSelfieCameraFlash(opacity: number): void {
+    if (selfieCameraFlashMesh) {
+      ;(selfieCameraFlashMesh.material as T.ShaderMaterial).uniforms.opacity!.value = opacity
+    }
+  }
+
+  function setSelfieCameraViewfinder(opacity: number): void {
+    if (selfieCameraViewfinderMesh) {
+      ;(selfieCameraViewfinderMesh.material as T.ShaderMaterial).uniforms.opacity!.value = opacity
+    }
+  }
+
+  function updateSelfieCameraProp(t: number): void {
+    if (!selfieCameraGroup) return
+    const raise = smooth(0, 0.42, t)
+    const settle = smooth(0.42, 0.78, t)
+    const bob = settle > 0 ? sin(t * 6.4) * 0.0025 : 0
+    selfieCameraGroup.visible = true
+    selfieCameraGroup.position.set(
+      lerp(0.012, 0.018, raise),
+      lerp(0.014, 0.026, raise) + bob,
+      lerp(0.038, 0.078, raise),
+    )
+    selfieCameraGroup.rotation.set(
+      lerp(-0.18, -0.28, raise),
+      lerp(0.08, 0.025, raise),
+      lerp(0.10, 0.035, raise),
+    )
+  }
+
+  function captureSelfieCameraOrigin(): void {
+    selfiePhotoOrigin.copy(selfieOrigin)
+    if (!selfieCameraGroup) return
+    selfieCameraGroup.updateWorldMatrix(true, true)
+    selfiePhotoOrigin.set(0, 0.084, 0.068)
+    selfieCameraGroup.localToWorld(selfiePhotoOrigin)
+  }
+
   function triggerInteraction(forced?: Exclude<InteractTarget, null>): boolean {
     if (!stageReady || avatarMode !== 'tabletop-q') return false
     if (printFxActive || snapActive || selfieActive || diveState !== '3d') return false
+    if (chapter) {
+      const action = chapter.interact()
+      if (!action) return false
+      if (action === 'remote') {
+        acAcquired = acSnapped = true
+        if (remoteGroup) remoteGroup.visible = false
+        refreshWallACLed()
+      }
+      if (action === 'enter') {
+        keys.clear()
+        chapter.desk.clearTransient()
+        startSelfieSequence(true)
+      }
+      interactTimer = 0.56
+      setAnimQ('Interact', true)
+      return true
+    }
     const target = forced ?? getNearbyTarget()
     if (target === 'ac') {
       if (acAcquired) {
@@ -1678,6 +1916,26 @@ export function mountWhiteTideStage(
     const shiftHeld = keys.has('ShiftLeft') || keys.has('ShiftRight')
     const speed = shiftHeld ? SYLVIA_Q_SPECS.runSpeed : SYLVIA_Q_SPECS.walkSpeed
     let yawDelta = 0
+
+    if (chapter) {
+      const d = chapter.desk
+      const mx = (cos(orbitYaw) * right - sin(orbitYaw) * forward) / max(1, len)
+      const mz = (-sin(orbitYaw) * right - cos(orbitYaw) * forward) / max(1, len)
+      d.update(dt, mx, mz, shiftHeld)
+      pos.copy(d.pos)
+      vel.copy(d.vel)
+      onGround = d.onGround
+      if (len > 0) {
+        yawDelta = wrapAngle(atan2(mx, mz) - yaw)
+        yaw = wrapAngle(yaw + yawDelta * (1 - Math.exp(-dt * 16)))
+      }
+      interactTimer = max(0, interactTimer - dt)
+      setAnimQ(stepQSylviaMotionState(qMotionState, {
+        dt, hasMoveInput: len > 0, shiftHeld, horizSpeed: hypot(vel.x, vel.z), yawDelta,
+        airborneJump: !onGround, interactActive: interactTimer > 0 && len === 0,
+      }))
+      return
+    }
 
     if (len > 0.05) {
       previewAnimQ = null
@@ -1806,6 +2064,92 @@ export function mountWhiteTideStage(
     }
   }
 
+  function stepChapterEntrySequence(dt: number): void {
+    if (!sylviaQ || !contactShadow || !carriedRemoteCharm || !selfiePrintMesh || !selfiePrintTex || !seamHighlightMesh || !polaroidFlashLight) return
+    selfieTimer += dt
+    const t = selfieTimer
+    const wall = ARCHIVE.wall
+    updateSelfieCameraProp(t)
+    if (t < 0.78) {
+      setAnimQ('Interact')
+      setSelfieCameraViewfinder(0.24 + sin(t * 14) * 0.08)
+      onSnapPhase('selfie-viewfinder', t / 0.78)
+      return
+    }
+    if (!selfieFlashFired) {
+      selfieFlashFired = true
+      captureSelfieCameraOrigin()
+      sfx.shutter()
+      setSelfieCameraViewfinder(0)
+      carriedRemoteCharm.visible = false
+      selfiePrintMesh.visible = true
+      const c = selfiePrintTex.image as HTMLCanvasElement
+      drawSelfiePolaroidCanvas(c.getContext('2d')!, c.width, c.height, capturedSelfieBuffer, false, 1)
+      selfiePrintTex.needsUpdate = true
+      ;(selfiePrintMesh.material as T.ShaderMaterial).uniforms.develop!.value = 0.25
+    }
+    if (t < 1.9) {
+      const flashAlpha = clamp(1 - (t - 0.78) / 0.2, 0, 1)
+      setSelfieCameraFlash(flashAlpha)
+      ;(polaroidFlashLight.material as T.ShaderMaterial).uniforms.opacity!.value = chapter ? 0 : flashAlpha
+      if (!chapter) polaroidFlashLight.lookAt(cam.position)
+      const k = clamp((t - 0.78) / 1.12, 0, 1)
+      const e = k * k * (3 - 2 * k)
+      const arc = sin(k * PI) * 0.18
+      selfiePrintMesh.position.set(
+        lerp(selfiePhotoOrigin.x, wall.x, e),
+        lerp(selfiePhotoOrigin.y + 0.1, wall.y, e) + arc,
+        lerp(selfiePhotoOrigin.z, wall.z + 0.03, e),
+      )
+      selfiePrintMesh.rotation.set(0, lerp(-0.18, 0, e), 0)
+      selfiePrintMesh.scale.setScalar(1 + sin(k * PI) * 0.10)
+      ;(selfiePrintMesh.material as T.ShaderMaterial).uniforms.develop!.value = clamp(0.25 + k * 1.15, 0.25, 1)
+      onSnapPhase(t < 0.98 ? 'selfie-flash' : 'selfie-eject', k)
+      return
+    }
+    if (t < 2.35) {
+      setSelfieCameraFlash(0)
+      ;(polaroidFlashLight.material as T.ShaderMaterial).uniforms.opacity!.value = 0
+      const sk = clamp((t - 1.9) / 0.45, 0, 1)
+      const glow = sin(sk * PI)
+      seamHighlightMesh.position.set(wall.x, wall.y, wall.z + 0.018)
+      seamHighlightMesh.rotation.set(0, 0, 0)
+      seamHighlightMesh.scale.set(wall.w / 0.085, wall.h / (HERO_PHOTO_ANCHOR.d + 0.14), 1)
+      ;(seamHighlightMesh.material as T.ShaderMaterial).uniforms.opacity!.value = glow * 0.96
+      selfiePrintMesh.position.set(wall.x, wall.y, wall.z + 0.03)
+      selfiePrintMesh.rotation.set(0, 0, 0)
+      if (sk > 0.5 && !selfieEmptyDrawn) {
+        selfieEmptyDrawn = true
+        const c = selfiePrintTex.image as HTMLCanvasElement
+        drawSelfiePolaroidCanvas(c.getContext('2d')!, c.width, c.height, null, true, 1)
+        selfiePrintTex.needsUpdate = true
+        ;(selfiePrintMesh.material as T.ShaderMaterial).uniforms.develop!.value = 1
+      }
+      if (sk > 0.68) selfiePrintMesh.visible = false
+      if (sk > 0.22) {
+        sylviaQ.visible = false
+        contactShadow.visible = false
+      }
+      onSnapPhase('selfie-seam', sk)
+      return
+    }
+    const dk = clamp((t - 2.35) / 0.8, 0, 1)
+    setSelfieCameraFlash(0)
+    ;(seamHighlightMesh.material as T.ShaderMaterial).uniforms.opacity!.value = 0
+    if (chapter) chapter.dive = dk
+    onSnapPhase('selfie-dive', dk)
+    if (dk < 1) return
+    selfieActive = false
+    selfieChapterEntry = false
+    if (selfieCameraGroup) selfieCameraGroup.visible = false
+    if (chapter) chapter.dive = 1
+    diveProgress = 0
+    resetSelfieSeam()
+    sfx.chime(4)
+    onSnapPhase('idle', 0)
+    onRequestEnter2D(currentSnapshot())
+  }
+
   function stepSelfieSequence(dt: number): void {
     if (
       !selfieActive ||
@@ -1819,8 +2163,14 @@ export function mountWhiteTideStage(
     ) {
       return
     }
+    if (selfieChapterEntry) {
+      stepChapterEntrySequence(dt)
+      return
+    }
+
     selfieTimer += dt
     const t = selfieTimer
+    updateSelfieCameraProp(t)
 
     if (t < 0.78) {
       setAnimQ('Interact')
@@ -1830,12 +2180,15 @@ export function mountWhiteTideStage(
 
     if (!selfieFlashFired) {
       selfieFlashFired = true
+      captureSelfieCameraOrigin()
       sfx.shutter()
       sylviaQ.visible = false
       contactShadow.visible = false
       carriedRemoteCharm.visible = false
-      selfieCompleted = true
-      recordSelfieCompleted(store)
+      if (!selfieChapterEntry) {
+        selfieCompleted = true
+        recordSelfieCompleted(store)
+      }
       selfiePrintMesh.visible = true
       const c = selfiePrintTex.image as HTMLCanvasElement
       drawSelfiePolaroidCanvas(c.getContext('2d')!, c.width, c.height, capturedSelfieBuffer, false, 1)
@@ -1845,6 +2198,7 @@ export function mountWhiteTideStage(
 
     if (t < 2.04) {
       const flashAlpha = clamp(1 - (t - 0.78) / 0.2, 0, 1)
+      setSelfieCameraFlash(flashAlpha)
       ;(polaroidFlashLight.material as T.ShaderMaterial).uniforms.opacity!.value = flashAlpha
       polaroidFlashLight.lookAt(cam.position)
 
@@ -1852,9 +2206,9 @@ export function mountWhiteTideStage(
       const ease = k * k * (3 - 2 * k)
       ;(selfiePrintMesh.material as T.ShaderMaterial).uniforms.develop!.value = clamp(0.25 + k * 1.15, 0.25, 1)
 
-      const sx = POLAROID_ANCHOR.x - 0.14
-      const sy = SURFACE_Y + 0.1
-      const sz = POLAROID_ANCHOR.z - 0.08
+      const sx = selfiePhotoOrigin.x
+      const sy = selfiePhotoOrigin.y + 0.02
+      const sz = selfiePhotoOrigin.z
       const arcLift = sin(k * PI) * 0.34
       selfiePrintMesh.position.set(
         lerp(sx, SELFIE_PRINT_REST.x, ease),
@@ -1868,6 +2222,7 @@ export function mountWhiteTideStage(
     }
 
     if (t < 2.38) {
+      setSelfieCameraFlash(0)
       ;(polaroidFlashLight.material as T.ShaderMaterial).uniforms.opacity!.value = 0
       const sk = clamp((t - 2.04) / 0.34, 0, 1)
       const glow = sin(sk * PI)
@@ -1894,15 +2249,19 @@ export function mountWhiteTideStage(
     }
 
     selfieActive = false
+    setSelfieCameraFlash(0)
+    if (selfieCameraGroup) selfieCameraGroup.visible = false
     diveProgress = 0
+    resetSelfieSeam()
     sfx.chime(4)
     onSnapPhase('idle', 0)
     onRequestEnter2D(currentSnapshot())
   }
 
   function updateAnimatedProps(dt: number): void {
+    const blowing = acAcquired && chapter?.progress.wind !== 'off'
     if (wallACVane) {
-      const targetVane = acAcquired ? 0.88 : 0.06
+      const targetVane = blowing ? 0.88 : 0.06
       wallACVane.rotation.x = lerp(wallACVane.rotation.x, targetVane, 1 - Math.exp(-dt * 6))
     }
     for (let i = 0; i < acAirRibbons.length; i++) {
@@ -1913,7 +2272,8 @@ export function mountWhiteTideStage(
         WALL_AC_ANCHOR.y - 0.15 - phase * 0.42,
         WALL_AC_ANCHOR.z + 0.16 + phase * 0.72,
       )
-      ;(m.material as T.ShaderMaterial).uniforms.opacity!.value = acAcquired ? sin(phase * PI) * 0.42 : 0
+      m.visible = blowing
+      ;(m.material as T.ShaderMaterial).uniforms.opacity!.value = blowing ? sin(phase * PI) * 0.42 : 0
     }
 
     if (remoteGroup && remoteGroup.visible) {
@@ -1922,7 +2282,7 @@ export function mountWhiteTideStage(
 
     const qVisible = avatarMode === 'tabletop-q' && (sylviaQ?.visible ?? false) && !selfieActive && !printFxActive
     if (carriedRemoteCharm) {
-      carriedRemoteCharm.visible = acAcquired && qVisible
+      carriedRemoteCharm.visible = acAcquired && qVisible && !chapter
       if (carriedRemoteCharm.visible) {
         carriedRemoteCharm.position.set(
           pos.x + cos(yaw) * 0.11,
@@ -1985,8 +2345,8 @@ export function mountWhiteTideStage(
     const phi = lerp(0.08, PI * 0.5 - 0.36, pull)
     const yawAngle = lerp(0, 0.28, smooth(0.08, 0.9, p))
     const dist = lerp(0.76, 0.92, pull) - sin(smooth(0.14, 0.9, p) * PI) * 0.14
-    const tx = lerp(HERO_PHOTO_ANCHOR.x, printAnchor.x, smooth(0.04, 0.55, p))
-    const tz = lerp(HERO_PHOTO_ANCHOR.z, printAnchor.z, smooth(0.04, 0.55, p))
+    const tx = chapter ? printAnchor.x : lerp(HERO_PHOTO_ANCHOR.x, printAnchor.x, smooth(0.04, 0.55, p))
+    const tz = chapter ? printAnchor.z : lerp(HERO_PHOTO_ANCHOR.z, printAnchor.z, smooth(0.04, 0.55, p))
     const ty = lerp(
       HERO_PHOTO_ANCHOR.y,
       lerp(printAnchor.y + 0.04 + clamp(cutY, 0, 1) * 0.09, printAnchor.y + 0.105, settle),
@@ -2002,6 +2362,67 @@ export function mountWhiteTideStage(
   }
 
   function updateTabletopCamera(dt: number): void {
+    if (chapter) {
+      if (chapter.cameraReset) resetTableOrbit()
+      chapter.camera(baseEyeVec, baseTargetVec, orbitYaw, orbitPitch, orbitDist)
+      if (selfieActive && selfieChapterEntry) {
+        const t = selfieTimer
+        if (t < 0.8) {
+          scratchA.set(selfieOrigin.x + 0.88, selfieOrigin.y + 0.56, selfieOrigin.z + 0.92)
+          scratchB.set(selfieOrigin.x, selfieOrigin.y + 0.10, selfieOrigin.z - 0.04)
+          const e = smooth(0, 0.32, t)
+          cam.position.lerpVectors(baseEyeVec, scratchA, e)
+          lookTarget.lerpVectors(baseTargetVec, scratchB, e)
+        } else if (t < 2.35) {
+          const k = clamp((t - 0.78) / 1.12, 0, 1)
+          const e = k * k * (3 - 2 * k)
+          scratchA.set(
+            lerp(selfieOrigin.x + 0.88, selfieTarget.x + 0.82, e),
+            lerp(selfieOrigin.y + 0.56, selfieTarget.y + 0.36, e),
+            lerp(selfieOrigin.z + 0.92, selfieTarget.z + 0.92, e),
+          )
+          scratchB.set(
+            lerp(selfieOrigin.x, selfieTarget.x, e),
+            lerp(selfieOrigin.y + 0.10, selfieTarget.y, e),
+            lerp(selfieOrigin.z - 0.04, selfieTarget.z, e),
+          )
+          cam.position.lerp(scratchA, 1 - Math.exp(-dt * 8.5))
+          lookTarget.lerp(scratchB, 1 - Math.exp(-dt * 9.5))
+        } else {
+          const dk = clamp((t - 2.35) / 0.8, 0, 1)
+          const e = dk * dk * dk * (dk * (dk * 6 - 15) + 10)
+          scratchA.set(selfieTarget.x + 0.82, selfieTarget.y + 0.36, selfieTarget.z + 0.92)
+          const fitDist = ARCHIVE.wall.h / (2 * Math.tan((cam.fov * PI) / 360))
+          scratchB.set(selfieTarget.x, selfieTarget.y, selfieTarget.z + max(0.42, fitDist * 1.14))
+          cam.position.lerpVectors(scratchA, scratchB, e)
+          scratchA.copy(selfieTarget).z += 0.03
+          scratchB.copy(selfieTarget).z += 0.03
+          lookTarget.lerpVectors(scratchA, scratchB, e)
+        }
+        cam.lookAt(lookTarget)
+        return
+      }
+      if (diveState === 'entering2d') {
+        const wall = ARCHIVE.wall
+        chapter.dive = diveProgress = min(1, diveProgress + dt / 0.96)
+        const depth = min(wall.w / cam.aspect, wall.h) * 0.75 / (2 * Math.tan(cam.fov * PI / 360))
+        const t = smooth(0, 1, diveProgress)
+        scratchA.set(wall.x, wall.y + 0.015, wall.z + depth)
+        scratchB.set(wall.x, wall.y + 0.015, wall.z)
+        cam.position.lerpVectors(baseEyeVec, scratchA, t)
+        lookTarget.lerpVectors(baseTargetVec, scratchB, t)
+        if (diveProgress >= 1) {
+          diveState = '3d'
+          diveProgress = 0
+          onRequestEnter2D(currentSnapshot())
+        }
+      } else {
+        cam.position.lerp(baseEyeVec, 1 - Math.exp(-dt * 11))
+        lookTarget.lerp(baseTargetVec, 1 - Math.exp(-dt * 14))
+      }
+      cam.lookAt(lookTarget)
+      return
+    }
     const targetX = lerp(pos.x, HERO_PHOTO_ANCHOR.x + 0.35, 0.22)
     const targetY = pos.y + 0.22
     const targetZ = lerp(pos.z, HERO_PHOTO_ANCHOR.z - 0.12, 0.2)
@@ -2043,6 +2464,43 @@ export function mountWhiteTideStage(
     }
 
     if (selfieActive) {
+      if (selfieChapterEntry) {
+        const t = selfieTimer
+        if (t < 0.8) {
+          scratchA.set(selfieOrigin.x + 0.88, selfieOrigin.y + 0.56, selfieOrigin.z + 0.92)
+          scratchB.set(selfieOrigin.x, selfieOrigin.y + 0.10, selfieOrigin.z - 0.04)
+          const e = smooth(0, 0.32, t)
+          cam.position.lerpVectors(baseEyeVec, scratchA, e)
+          lookTarget.lerpVectors(baseTargetVec, scratchB, e)
+        } else if (t < 2.35) {
+          const k = clamp((t - 0.78) / 1.12, 0, 1)
+          const e = k * k * (3 - 2 * k)
+          scratchA.set(
+            lerp(selfieOrigin.x + 0.88, selfieTarget.x + 0.82, e),
+            lerp(selfieOrigin.y + 0.56, selfieTarget.y + 0.36, e),
+            lerp(selfieOrigin.z + 0.92, selfieTarget.z + 0.92, e),
+          )
+          scratchB.set(
+            lerp(selfieOrigin.x, selfieTarget.x, e),
+            lerp(selfieOrigin.y + 0.10, selfieTarget.y, e),
+            lerp(selfieOrigin.z - 0.04, selfieTarget.z, e),
+          )
+          cam.position.lerp(scratchA, 1 - Math.exp(-dt * 8.5))
+          lookTarget.lerp(scratchB, 1 - Math.exp(-dt * 9.5))
+        } else {
+          const dk = clamp((t - 2.35) / 0.8, 0, 1)
+          const e = dk * dk * dk * (dk * (dk * 6 - 15) + 10)
+          scratchA.set(selfieTarget.x + 0.82, selfieTarget.y + 0.36, selfieTarget.z + 0.92)
+          const fitDist = ARCHIVE.wall.h / (2 * Math.tan((cam.fov * PI) / 360))
+          scratchB.set(selfieTarget.x, selfieTarget.y, selfieTarget.z + max(0.42, fitDist * 1.14))
+          cam.position.lerpVectors(scratchA, scratchB, e)
+          scratchA.copy(selfieTarget).z += 0.03
+          scratchB.copy(selfieTarget).z += 0.03
+          lookTarget.lerpVectors(scratchA, scratchB, e)
+        }
+        cam.lookAt(lookTarget)
+        return
+      }
       const t = selfieTimer
       if (t < 0.8) {
         scratchA.set(POLAROID_ANCHOR.x - 0.04, SURFACE_Y + 0.155, POLAROID_ANCHOR.z - 0.03)
@@ -2136,6 +2594,9 @@ export function mountWhiteTideStage(
     const oldZ = ep6Pos.z
     if (desiredStep > 0) {
       roomSlide(ep6Pos, sin(ep6Heading) * desiredStep, cos(ep6Heading) * desiredStep)
+      if (chapter && ep6Pos.x > ARCHIVE.cabinet.minX - 0.27 && ep6Pos.x < ARCHIVE.cabinet.maxX + 0.27) {
+        ep6Pos.z = max(ep6Pos.z, ARCHIVE.cabinet.maxZ + 0.28)
+      }
       ep6Pos.y = roomGround(ep6Pos.x, ep6Pos.z)
     }
 
@@ -2294,6 +2755,18 @@ export function mountWhiteTideStage(
       }
 
       // Q-Sylvia Tabletop controls
+      if (chapter && diveState === '3d' && !printFxActive) {
+        if (code === 'Space') chapter.desk.jump()
+        if (code === 'KeyK') chapter.rewind()
+        if (code === 'KeyE') triggerInteraction()
+        if (code === 'KeyB') {
+          keys.clear()
+          chapter.desk.retry()
+          chapter.cameraReset = true
+        }
+        if (code === 'KeyF') chapter.cameraReset = true
+        return
+      }
       if (code === 'Space') {
         if (!snapActive && !selfieActive && !printFxActive && diveState === '3d' && onGround) {
           previewAnimQ = null
@@ -2330,6 +2803,10 @@ export function mountWhiteTideStage(
     'pointerdown',
     (e) => {
       if (!isActive || dragId !== -1 || diveState !== '3d' || snapActive || selfieActive || printFxActive) return
+      if (chapter && e.button === 2 && avatarMode === 'tabletop-q') {
+        chapter.rewind()
+        return
+      }
       dragId = e.pointerId
       dragX = e.clientX
       dragY = e.clientY
@@ -2351,6 +2828,7 @@ export function mountWhiteTideStage(
         ep6CamYaw -= dx * 0.0056
         ep6CamPitch = clamp(ep6CamPitch + dy * 0.0044, -0.35, 1.12)
       } else {
+        if (chapter) chapter.cameraLocked = true
         orbitYaw -= dx * 0.0055
         orbitPitch = clamp(orbitPitch + dy * 0.0042, 0.24, 1.18)
       }
@@ -2385,7 +2863,7 @@ export function mountWhiteTideStage(
   // Async initialization of real WhiteTide room + Q-Sylvia GLB + BlueCloudPrintFX
   const ready = (async () => {
     const t0 = performance.now()
-    const palRes = await fetch(`${normalizedBase}assets/room/palettes.json`)
+    const palRes = await fetch(resolveAsset(`${normalizedBase}assets/room/palettes.json`))
     if (!palRes.ok) throw new Error(`Failed to fetch room palettes (${palRes.status})`)
     const paletteData = (await palRes.json()) as RoomPalettes
     if (disposed) return
@@ -2393,8 +2871,8 @@ export function mountWhiteTideStage(
     light = lighting(renderer, scene, paletteData)
     light.setQuality(quality)
     const roomSource = {
-      rawUrl: `${normalizedBase}assets/room/surfaces.bin.gz`,
-      layoutUrl: `${normalizedBase}assets/room/surfaces.json`,
+      rawUrl: resolveAsset(`${normalizedBase}assets/room/surfaces.bin.gz`),
+      layoutUrl: resolveAsset(`${normalizedBase}assets/room/surfaces.json`),
       shots: BEDROOM_MINI_SHOTS,
       buildOriginal: false,
     }
@@ -2413,6 +2891,7 @@ export function mountWhiteTideStage(
         sharedFoliageGeo,
       }),
       livingRoom(light.paint, {
+        ...(chapter ? { moving: chapter.moving } : {}),
         sharedFoliageGeo,
         materials: {
           living: light.paintLiving,
@@ -2420,7 +2899,7 @@ export function mountWhiteTideStage(
           foliage: light.paintFoliage,
         },
       }),
-      new GLTFLoader().loadAsync(qGlbUrl),
+      new GLTFLoader().loadAsync(resolveAsset(qGlbUrl)),
     ])
 
     if (disposed) {
@@ -2560,6 +3039,7 @@ export function mountWhiteTideStage(
       sSide.push(name.endsWith('_L') ? 1 : name.endsWith('_R') ? -1 : 0)
     }
     headBone = model.getObjectByName('Head') as T.Bone | null
+    selfieCameraHandBone = model.getObjectByName('Hand_R') as T.Bone | null
     glbLoaded = true
 
     buildStoryProps()
@@ -2629,9 +3109,11 @@ export function mountWhiteTideStage(
       velZ[i] = 0
     }
     hasHeadPrev = false
-    orbitYaw = 0.05
-    orbitPitch = 0.27
-    orbitDist = 1.64
+    resetTableOrbit()
+    if (chapter) {
+      chapter.reset()
+      pos.copy(chapter.desk.pos)
+    }
 
     acAcquired = false
     acSnapped = false
@@ -2642,6 +3124,7 @@ export function mountWhiteTideStage(
     snapTimer = 0
     selfieActive = false
     selfieTimer = 0
+    selfieChapterEntry = false
     diveState = '3d'
     diveProgress = 0
 
@@ -2650,7 +3133,10 @@ export function mountWhiteTideStage(
     if (carriedRemoteCharm) carriedRemoteCharm.visible = false
     if (flyingPolaroid) flyingPolaroid.visible = false
     if (selfiePrintMesh) selfiePrintMesh.visible = false
-    if (seamHighlightMesh) (seamHighlightMesh.material as T.ShaderMaterial).uniforms.opacity!.value = 0
+    resetSelfieSeam()
+    if (selfieCameraGroup) selfieCameraGroup.visible = false
+    setSelfieCameraFlash(0)
+    setSelfieCameraViewfinder(0)
     if (polaroidFlashLight) (polaroidFlashLight.material as T.ShaderMaterial).uniforms.opacity!.value = 0
     if (contactShadow) contactShadow.visible = true
     if (sylviaQ) {
@@ -2733,6 +3219,11 @@ export function mountWhiteTideStage(
 
       const pending = consumePendingPrintFx(store)
       if (pending.shouldPlay) {
+        if (chapter) {
+          chapter.desk.place('cabinet')
+          chapter.dive = 0
+          resetTableOrbit()
+        }
         // Ensure Q-Sylvia tabletop mode for 2D -> 3D Blue-Cloud Print transition
         avatarMode = 'tabletop-q'
         recordAvatarMode(store, 'tabletop-q')
@@ -2789,11 +3280,17 @@ export function mountWhiteTideStage(
     },
     exit() {
       isActive = false
+      chapter?.desk.clearTransient()
       keys.clear()
       dragging = false
       dragId = -1
       snapActive = false
       selfieActive = false
+      selfieChapterEntry = false
+      resetSelfieSeam()
+      if (selfieCameraGroup) selfieCameraGroup.visible = false
+      setSelfieCameraFlash(0)
+      setSelfieCameraViewfinder(0)
       diveState = '3d'
       onSnapPhase('idle', 0)
       if (printFxActive) {
@@ -2817,6 +3314,7 @@ export function mountWhiteTideStage(
 
       if (storeSnapDirty) {
         storeSnapDirty = false
+        if (chapter) refreshWallACLed()
         const snap = readIntegrationSnapshot(store.read.getState())
         if (snap.season !== currentSeason || snap.leaves !== collectedLeaves || snap.acUnlocked !== acSnapped) {
           currentSeason = snap.season
@@ -2840,11 +3338,12 @@ export function mountWhiteTideStage(
       if (live2DTimer >= photoInterval) {
         let shouldRefreshPhoto = true
         if (avatarMode === 'ep6-full' && !printFxActive) {
-          if (ep6Pos.z <= 4.2 || cam.position.distanceToSquared(heroPhotoCenter) > 28) {
+          const focus = chapter?.focus ?? heroPhotoCenter
+          if (ep6Pos.z <= 4.2 || cam.position.distanceToSquared(focus) > 28) {
             shouldRefreshPhoto = false
           } else {
             cam.getWorldDirection(camForwardVec)
-            toPhotoVec.subVectors(heroPhotoCenter, cam.position).normalize()
+            toPhotoVec.subVectors(focus, cam.position).normalize()
             shouldRefreshPhoto = camForwardVec.dot(toPhotoVec) > 0.2
           }
         }
@@ -2861,6 +3360,10 @@ export function mountWhiteTideStage(
       updateAnimatedProps(step)
 
       if (printFxActive && sylviaQ) {
+        if (chapter) {
+          chapter.desk.update(step, 0, 0, false, false)
+          chapter.updateView(step)
+        }
         printProgress = clamp(printProgress + step / printDuration, 0, 1)
         printPhaseLabel = resolvePrintPhaseLabel(printProgress)
 
@@ -2882,7 +3385,7 @@ export function mountWhiteTideStage(
           setSylviaQPrintMaterial(false)
           if (printFx) printFx.apply(1, clock, printAnchor, yaw)
           if (contactShadow) {
-            const groundY = getTabletopGroundY(pos.x, pos.z)
+            const groundY = chapter?.desk.shadowY ?? getTabletopGroundY(pos.x, pos.z)
             contactShadow.visible = true
             contactShadow.position.set(pos.x, groundY + 0.004, pos.z)
             contactShadow.scale.setScalar(1)
@@ -2891,6 +3394,7 @@ export function mountWhiteTideStage(
           orbitYaw = 0.24
           orbitPitch = 0.36
           orbitDist = 1.12
+          if (chapter) resetTableOrbit()
           impulseSpringWakeup()
           sfx.playPrintComplete()
           printPhaseLabel = '成型完成 · 3D 自由移动'
@@ -2898,7 +3402,7 @@ export function mountWhiteTideStage(
           store.dispatch({ type: 'isekai:print-completed', count: printCountRef })
           store.dispatch({
             type: 'isekai:toast',
-            text: `蓝光云图打印成型完成（第 ${printCountRef} 次 · ${printDuration.toFixed(1)}s）！已恢复 3D 桌面控制`,
+            text: chapter ? '打印完成 · 两个磁吸点已锁定。' : `蓝光云图打印成型完成（第 ${printCountRef} 次 · ${printDuration.toFixed(1)}s）！已恢复 3D 桌面控制`,
           })
           updatePrompt()
         }
@@ -2908,6 +3412,11 @@ export function mountWhiteTideStage(
         })
         aoPass.resolve()
       } else if (avatarMode === 'ep6-full' && ep6Actor) {
+        if (chapter) {
+          // Keep the hidden figurine grounded on its moving support.
+          chapter.desk.update(step, 0, 0, false)
+          chapter.updateView(step)
+        }
         stepEp6Roam(step)
         const dynamicShadow = quality >= 1
         light.draw(
@@ -2930,15 +3439,17 @@ export function mountWhiteTideStage(
         aoPass.resolve()
       } else if (sylviaQ) {
         stepTabletopMovement(step)
+        chapter?.updateView(step)
         stepSnapSequence(step)
         stepSelfieSequence(step)
 
         sylviaQ.position.copy(pos)
         sylviaQ.rotation.set(0, yaw, 0)
         if (contactShadow) {
-          const groundY = getTabletopGroundY(pos.x, pos.z)
-          contactShadow.position.set(pos.x, groundY + 0.004, pos.z)
-          contactShadow.scale.setScalar(clamp(1 - max(0, pos.y - groundY) * 1.4, 0.45, 1))
+          const groundY = chapter?.desk.shadowY ?? getTabletopGroundY(pos.x, pos.z)
+          const contact = chapter && pos.z > TABLETOP_BOUNDS.minZ ? max(groundY, SURFACE_Y + 0.029) : groundY
+          contactShadow.position.set(pos.x, contact + 0.004, pos.z)
+          contactShadow.scale.setScalar(clamp(1 - max(0, pos.y - groundY) * 1.4, chapter ? 0.65 : 0.45, 1))
         }
         restorePrePostBlendQ()
         if (mixerQ) mixerQ.update(step)
@@ -2952,6 +3463,7 @@ export function mountWhiteTideStage(
         aoPass.resolve()
 
         // Capture real 3D selfie directly from resolved WebGL2 framebuffer at viewfinder lock!
+        chapter?.project(cam)
         if (selfieActive && selfieCapturePending && selfieTimer >= 0.48 && sylviaQ.visible) {
           selfieCapturePending = false
           const bctx = capturedSelfieBuffer.getContext('2d')!

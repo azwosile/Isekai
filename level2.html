@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#101f36">
+    <meta name="color-scheme" content="dark">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='20' fill='%23112940'/%3E%3Cpath d='M20 1L25 15L36 20L25 25L20 39L15 25L4 20L15 15Z' fill='%23fbd593'/%3E%3C/svg%3E">
+    <title>风的刻度 · 第二关 — Isekai 试印版人生</title>
+  </head>
+  <body>
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="clock" viewBox="0 0 64 64">
+        <circle cx="32" cy="32" r="25"/><circle cx="32" cy="32" r="20.5" stroke-dasharray="1 4.37" stroke-width="3"/>
+        <path d="M32 1l3.6 6.2L32 13l-3.6-5.8zM32 51l3.6 5.8L32 63l-3.6-6.2zM1 32l6-3 6 3-6 3zM51 32l6-3 6 3-6 3z" fill="currentColor"/>
+        <path d="M32 32l10-9m-10 9 16 4" stroke-width="2.8"/><path d="M32 16l3.3 12.4L44 32l-8.7 3.6L32 48l-3.3-12.4L20 32l8.7-3.6Z" fill="currentColor"/>
+      </symbol>
+      <symbol id="sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
+      <symbol id="mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l6 6m0-6-6 6"/></symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M8.5 5v14M15.5 5v14" stroke-width="3"/></symbol>
+      <symbol id="book" viewBox="0 0 24 24"><path d="M2 5q5-2 10 1 5-3 10-1v14q-5-2-10 1-5-3-10-1zM12 6v14M5 9l4 .5M5 12l4 .5M15 9.5l4-.5m-4 4 4-.5"/></symbol>
+      <symbol id="off" viewBox="0 0 24 24"><path d="M12 2v9M7 5a8.5 8.5 0 1 0 10 0"/></symbol>
+      <symbol id="spring" viewBox="0 0 24 24"><path d="M12 6C6 0 3 6 6 10c-7-1-6 7 0 7-1 6 6 6 7 1 5 6 11-1 5-5 7-3 3-9-2-6C18 1 10 0 12 6Z"/><circle cx="12" cy="12" r="2"/></symbol>
+      <symbol id="summer" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></symbol>
+      <symbol id="autumn" viewBox="0 0 24 24"><path d="M20 3c-3 3-10 0-14 7q-3 6 1 8c9 5 15-7 13-15ZM3 22l13-13m-6 6v-5m0 5h5"/></symbol>
+      <symbol id="winter" viewBox="0 0 24 24"><path d="M12 1v22M2.5 6.5l19 11m0-11-19 11M9 3l3 3 3-3m0 18-3-3-3 3M3 10l4-1-1-4m12 0-1 4 4 1M3 14l4 1-1 4m12 0-1-4 4-1"/></symbol>
+      <symbol id="magnet" viewBox="0 0 24 24"><path d="M4 4h5v10a3 3 0 0 0 6 0V4h5v10a8 8 0 0 1-16 0zM4 8h5m6 0h5"/></symbol>
+      <symbol id="photo" viewBox="0 0 24 24"><path d="M4 3h16v18H4zM5 14l6-6 5 5 2-2 2 2M4 16h16"/><circle cx="16" cy="7" r="1"/></symbol>
+    </svg>
+    <main id="stage" aria-label="风的刻度"></main>
+    <div id="vignette"></div>
+    <section id="play" hidden>
+      <article id="quest" aria-live="polite">
+        <div class="crest"><svg><use href="#clock"/></svg><span>02</span></div>
+        <div class="objective">
+          <div class="source"><span>风的刻度</span><i></i><span id="place">白潮客厅</span></div>
+          <strong id="objective">取回空调遥控器</strong>
+          <p id="hint"></p>
+          <div id="steps" aria-label="关卡进度"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+      </article>
+      <section id="wind" aria-label="空调风向">
+        <div id="modeBar"></div>
+        <p id="windName">空调待机</p>
+      </section>
+      <nav class="tools" aria-label="游戏选项">
+        <button id="soundBtn" aria-label="切换音效" title="音效 · M"><svg><use href="#sound"/></svg></button>
+        <button id="guideBtn" aria-label="操作手册" title="操作手册 · H"><svg><use href="#book"/></svg></button>
+        <button id="pauseBtn" aria-label="暂停" title="暂停 · Esc"><svg><use href="#pause"/></svg></button>
+      </nav>
+      <aside id="pack">
+        <span id="packWatch" hidden><svg><use href="#clock"/></svg>02:17</span>
+        <span id="packSlot" hidden><svg><use href="#magnet"/></svg><b></b></span>
+        <span id="packPower" hidden><svg><use href="#photo"/></svg><b></b></span>
+      </aside>
+      <div id="pin" hidden><span></span><i></i></div>
+      <div id="toast" role="status"></div>
+      <div id="promptWrap"><button id="action" hidden><kbd>E</kbd><span></span></button></div>
+      <div id="dash" hidden>空冲就绪</div>
+      <div id="keys"></div>
+      <div id="rightKeys">
+        <button id="retry"><kbd>B</kbd>归位</button>
+        <button id="avatar"><kbd>T</kbd>等身</button>
+        <button id="gpu"><kbd>P</kbd>性能</button>
+      </div>
+      <div id="touch" hidden>
+        <div id="move"><button data-key="KeyW">↑</button><button data-key="KeyA">←</button><button data-key="KeyS">↓</button><button data-key="KeyD">→</button></div>
+        <div id="acts"><button data-key="ShiftLeft">跑</button><button data-key="KeyK">回溯</button><button data-key="KeyJ">斩</button><button data-key="Space">跳</button></div>
+      </div>
+    </section>
+    <aside id="stats" hidden></aside>
+    <div id="veil"></div>
+    <div id="printing" hidden><div><span></span><b></b></div><progress max="100" value="0"></progress></div>
+    <dialog id="menu">
+      <div class="ornament"><svg><use href="#clock"/></svg></div>
+      <div class="eyebrow">ISEKAI　 /　CHAPTER 02</div>
+      <h1>风的刻度</h1>
+      <p id="menuText"></p>
+      <section id="help">
+        <p><b>相片桌</b> 拿起遥控器和手表，靠近马蹄磁铁按 E 调整铁铃。切夏风让相片贴到墙上，过桥入画。</p>
+        <p><b>回声钟塔</b> 用 J 连斩风铃，按 E 接通两处磁吸点。用春风唤醒花苞，K 复原碎铃，冬风冰封守卫。</p>
+        <p><b>蓝图架</b> 打印回墙下，切秋风、踩上落地的金边相纸。按 K 回溯，按 4 定格，向左连跳三次。</p>
+        <div id="commands"></div>
+      </section>
+      <div class="row" id="settings">
+        <button id="quality">L　画质</button>
+        <button id="palette">C　光照</button>
+        <button id="toggleSound">M　音效</button>
+      </div>
+      <div class="row">
+        <button id="resume" class="primary">继续</button>
+        <button id="restart">重新试玩</button>
+        <a id="original" href="./index.html">第一关</a>
+      </div>
+    </dialog>
+    <div id="load" role="status">
+      <svg><use href="#clock"/></svg>
+      <small>ISEKAI　 /　CHAPTER 02</small>
+      <h1>风的刻度</h1>
+      <span>正在展开相纸…</span>
+    </div>
+    <script type="module" src="/src/levels/windclock/main.ts"></script>
+  </body>
+</html>

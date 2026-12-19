@@ -54,3 +54,6 @@ tmp/
 temp/
 *.tmp
 .agent-scratch/
+
+# Local full-workspace snapshots are kept outside the repository history.
+archives/

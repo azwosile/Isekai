@@ -104,3 +104,27 @@ export const TABLETOP_ANCHORS = {
     clearHeightM: 2.465,
   },
 } as const
+
+// Chapter 02. The pinboard faces +Z (lounge-furnish.ts, z=4.148). The
+// binding clips and the crossing land on the same narrow archive cabinet.
+export const ARCHIVE = {
+  top: TABLETOP_BOUNDS.surfaceY,
+  cabinet: { minX: -1.35, maxX: 1.13, minZ: 4.21, maxZ: 5.06 },
+  wall: { x: 0.44, y: 1.48, z: 4.234, w: 0.91, h: 0.59 },
+  pad: { x: 0.57, y: 0.862, z: 4.65, w: 0.52, d: 0.41 },
+  lift: { x: 0.065, y: 0.851, z: 4.67, peak: 1.416 },
+  // y is always the walkable top, not the centre of the geometry.
+  metal: [
+    { x: -0.326, z: 4.65, w: 0.386, d: 0.408, levels: [0.858, 1.568, 1.568] },
+    { x: -0.71, z: 4.61, w: 0.376, d: 0.40, levels: [0.875, 0.875, 1.72] },
+  ],
+  shelf: { x: -1.105, z: 4.597, y: 1.873, w: 0.411, d: 0.468 },
+  remote: { x: 1.08, y: TABLETOP_BOUNDS.surfaceY, z: 7.30 },
+  spawn: { x: 0.902, y: TABLETOP_BOUNDS.surfaceY, z: 7.63 },
+  rail: {
+    none: TABLETOP_ANCHORS.props.magnet,
+    slot_a: { x: -0.16, z: 7.049, yaw: 0.14 },
+    slot_b: { x: 0.18, z: 7.049, yaw: 0 },
+    slot_c: { x: 0.52, z: 7.049, yaw: -0.14 },
+  },
+} as const

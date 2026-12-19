@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#080d1c" />
+    <title>自拍入画 · 独立镜头样片</title>
+  </head>
+  <body>
+    <main class="demo-shell">
+      <canvas id="stage" aria-label="3D 小人自拍入画镜头演示"></canvas>
+      <canvas id="paper2d" aria-label="2D 小人相片画面"></canvas>
+      <div class="vignette"></div>
+      <header class="demo-head">
+        <div>
+          <div class="eyebrow">ISEKAI / CAMERA PORTAL STUDY</div>
+          <h1>自拍入画</h1>
+          <p>一台小相机，把立体的人送进平面的相片。</p>
+        </div>
+        <button id="replay" type="button">重新演示</button>
+      </header>
+      <div class="shot-caption" id="shotCaption">建立空间 · 3D 小人待机</div>
+      <div class="timeline"><span id="timelineFill"></span></div>
+      <div class="mode-chip" id="modeChip">3D STUDIO</div>
+      <div class="hint">点击画面或按 R 重播 · 自动循环</div>
+    </main>
+    <script type="module" src="/src/demos/selfie-portal-demo.ts"></script>
+  </body>
+</html>

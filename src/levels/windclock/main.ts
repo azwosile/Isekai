@@ -1,0 +1,416 @@
+import { createStage } from '../../bridge/runtime.ts'
+import { createMainStore, triggerMiniPrinterReturn, type MainWorld } from '../../bridge/integration.ts'
+import type { DimensionState, PlayerSnapshot } from '../../shared/state/types.ts'
+import { SoundKit } from '../../shared/audio/sound-kit.ts'
+import { mountWhiteTideStage, type WhiteTideStageAdapter } from '../../world3d/whitetide-stage.ts'
+import { WindProgress, WINDS, type Wind } from './progress.ts'
+import { DeskScene } from './desk-scene.ts'
+import { TowerStage } from './tower-stage.ts'
+import { HUD, el } from './hud.ts'
+import './windclock.css'
+
+// Development and Pages use the repository assets. The single HTML build
+// supplies the exact same bytes, on demand, without changing fetch globally.
+declare global {
+  interface Window {
+    __windAsset?: (url: string) => string
+    __windclock?: { read: typeof read; ready: Promise<void> }
+  }
+}
+
+const resolveAsset = (url: string) => window.__windAsset?.(url) ?? url
+const store = createMainStore()
+const progress = new WindProgress(store)
+const sound = new SoundKit()
+const scene = new DeskScene(progress, sound)
+const host = el('#stage')
+const canvas2 = document.createElement('canvas')
+canvas2.hidden = true
+canvas2.tabIndex = 0
+canvas2.setAttribute('aria-label', '回声钟塔 · 手绘攀爬关卡')
+host.append(canvas2)
+const tower = new TowerStage(canvas2, progress, sound, resolveAsset(import.meta.env.BASE_URL + 'assets/world2d/assets2d.json'))
+const lifetime = new AbortController()
+const { signal } = lifetime
+const hud = new HUD(scene, tower, setWind)
+const menu = el<HTMLDialogElement>('#menu')
+const mode = () => store.read.getState().activeDimension
+const paper = () => mode() === 'world_2d'
+const full = () => !paper() && store.read.getState().worldFlags['world3d.avatarMode'] === 'ep6-full'
+const pointer = { x: 0, y: 0 }
+let world: WhiteTideStageAdapter
+let raf = 0
+let last = 0
+let started = false
+let played = 0
+let completedAt = 0
+let returnFade = 0
+let lastStats = 0
+let endingShown = false
+let loadingActor = false
+const locked = () => !started || menu.open || loadingActor || !!store.read.getState().pending ||
+  (!paper() && world.isTransitionBusy())
+
+const stage = createStage<MainWorld, DimensionState<MainWorld>>({
+  reality_3d: canvas => {
+    world = mountWhiteTideStage(canvas, {
+      store, sfx: sound, chapter: scene, resolveAsset, source2DCanvas: canvas2,
+      onRefresh2DPhoto: (dt, showAnchor) => tower.photo(dt, showAnchor),
+      onRequestEnter2D: snapshot => { void enter(snapshot) },
+      onPromptChange: () => {},
+      onSnapPhase: () => {},
+      onPrintStatusChange: s => hud.printStatus(s),
+    })
+    return world
+  },
+  world_2d: () => tower,
+}, key => {
+  if (key === 'world_2d') return canvas2
+  const c = document.createElement('canvas')
+  c.tabIndex = 0
+  c.setAttribute('aria-label', '白潮客厅 · 希尔薇娅与相片桌')
+  host.append(c)
+  return c
+}, store.read.getState)
+
+store.on('isekai:toast', e => {
+  if (!e.text.startsWith('EP6 ') && !e.text.startsWith('已切至 EP6')) hud.say(e.text)
+  else if (e.text.startsWith('已切至')) hud.say('等身视角 · T 返回相片桌')
+}, signal)
+store.on('isekai:print-completed', () => {
+  progress.syncChapter()
+  refreshHUD()
+}, signal)
+
+function setWind(w: Wind) {
+  if (locked() || full()) return
+  if (!progress.remote) { hud.say('先拾取桌面的遥控器。'); return }
+  if (!progress.setWind(w)) return
+  if (w !== 'off') {
+    tower.season(w)
+    sound.season(w)
+  } else sound.tone(277, 0.16, 'triangle', 0.05, 140)
+  refreshHUD()
+}
+
+function refreshHUD() {
+  if (!started) return
+  hud.update(performance.now(), paper(), full(), world.isTransitionBusy(), true)
+  hud.showPerf(world.getRuntimeInfo(), paper())
+}
+
+function resetInput() {
+  tower.clear()
+  // Release held movement keys in the shared 3D controller as well.
+  window.dispatchEvent(new Event('blur'))
+  for (const b of document.querySelectorAll('#touch button.down')) b.classList.remove('down')
+}
+
+function fail(message: string, error: unknown) {
+  console.error(error)
+  hud.say(message)
+}
+
+async function enter(snapshot: PlayerSnapshot) {
+  if (!progress.canEnter || paper()) return
+  try {
+    const ok = await store.switchTo('world_2d', 'wall-photo', (req, s) => stage.activate(req.to, s), snapshot)
+    if (ok) {
+      resetInput()
+      returnFade = 0.21
+      hud.say('回声钟塔 · 按住 J 可连续借力。')
+    }
+  } catch (e) { fail('入画失败，请在接纸台重试。', e) }
+  finally { scene.dive = 0; last = 0; refreshHUD() }
+}
+
+async function print() {
+  if (!paper() || locked() || !tower.tower.nearGate) return
+  const { player: p, checkpoint } = tower.tower.sim
+  const snapshot: PlayerSnapshot = { position: [p.x, p.y], facing: p.face, safeSpawnPoint: [checkpoint.x, checkpoint.ground.y] }
+  try {
+    const ok = await triggerMiniPrinterReturn(store, (req, s) => stage.activate(req.to, s), snapshot)
+    if (ok) {
+      progress.syncChapter()
+      resetInput()
+      returnFade = 0.26
+    }
+  } catch (e) { fail('打印未完成，请重试。', e) }
+  finally { last = 0; refreshHUD() }
+}
+
+function mute() {
+  sound.muted = !sound.muted
+  store.dispatch({ type: 'AUDIO_MUTED', muted: sound.muted })
+  document.querySelector('#soundBtn use')!.setAttribute('href', sound.muted ? '#mute' : '#sound')
+  el('#toggleSound').textContent = sound.muted ? 'M　已静音' : 'M　音效开'
+  if (!sound.muted) sound.chime(1)
+}
+
+function settings() {
+  const info = world.getRuntimeInfo()
+  el('#quality').textContent = 'L　' + ['流畅', '平衡', '极清'][info.gpu.quality]
+  el('#palette').textContent = 'C　' + info.paletteName
+  el('#toggleSound').textContent = sound.muted ? 'M　已静音' : 'M　音效开'
+}
+
+function openPage(kind: 'help' | 'pause' | 'ending' | 'restart') {
+  if (!started) return
+  resetInput()
+  const end = kind === 'ending'
+  const confirm = kind === 'restart'
+  if (end) endingShown = true
+  menu.dataset.page = kind
+  el('#help').hidden = kind !== 'help'
+  el('#settings').hidden = end || confirm
+  el('#commands').textContent = 'WASD 移动　空格跳跃　Shift 跑步 / 空冲　E 交互　J 挥斩　K / 右键回溯　0 停风　1–4 切季　B 归位　F 回正镜头　T 等身　P 性能　Esc 暂停'
+  el('#menu h1').textContent = end ? '取回轮廓蓝图' : confirm ? '从头开始？' : kind === 'help' ? '操作手册' : '相纸之间'
+  const mins = Math.floor(completedAt / 60), secs = Math.floor(completedAt % 60)
+  el('#menuText').textContent = end
+    ? `「原来，风也有自己的刻度。」\n磁吸 2 / 2　·　回溯 ${scene.desk.rewinds + tower.tower.rewinds} 次　·　${mins} 分 ${String(secs).padStart(2, '0')} 秒`
+    : confirm ? '当前进度会清空，确定要重新试玩第二关吗？'
+    : kind === 'help' ? '第二关 · 风的刻度' : '已暂停　 /　风的刻度'
+  el('#resume').textContent = end ? '等身漫游' : confirm ? '取消' : '继续'
+  el('#restart').textContent = confirm ? '确定重开' : '重新试玩'
+  el('#original').hidden = Boolean(window.__windAsset) || confirm
+  settings()
+  if (!menu.open) menu.showModal()
+  menu.scrollTop = 0
+  el('#resume').focus()
+}
+
+function closePage() {
+  menu.close()
+  last = 0
+  if (!document.hidden) run()
+}
+
+async function restart() {
+  resetInput()
+  endingShown = false
+  completedAt = played = returnFade = 0
+  store.dispatch({ type: 'RESET' })
+  store.dispatch({ type: 'AUDIO_MUTED', muted: sound.muted })
+  progress.begin()
+  tower.reset()
+  world.resetLocal()
+  if (stage.current !== 'reality_3d') await stage.activate('reality_3d')
+  tower.photo(0, false)
+  world.mark2DDirty()
+  closePage()
+  refreshHUD()
+  hud.say('已回到白潮相片桌。')
+}
+
+async function avatar() {
+  if (locked() || paper()) return
+  loadingActor = true
+  resetInput()
+  try {
+    await world.toggleAvatarMode()
+    if (full() && progress.collected) {
+      world.cycleEp6Expression()
+      world.toggleEp6Wave()
+    }
+  } catch (e) { fail('等身模型加载失败，仍可继续桌面探索。', e) }
+  finally { loadingActor = false; refreshHUD() }
+}
+
+function activate(key: string) {
+  if (locked()) return
+  if (key === '4') { setWind('winter'); return }
+  if (key === 'K') { if (paper()) tower.rewind(); else scene.rewind(); return }
+  if (paper()) {
+    if (tower.interact()) void print()
+  } else world.triggerInteraction()
+  refreshHUD()
+}
+
+function hotkey(e: KeyboardEvent) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return
+  const code = e.code
+  if (e.type === 'keyup') { tower.key(code, false); return }
+  if (!started) { e.stopImmediatePropagation(); return }
+  if (menu.open) {
+    e.stopImmediatePropagation()
+    if (e.repeat) return
+    if (code === 'Escape' || code === 'KeyH') { e.preventDefault(); closePage(); return }
+    if (code === 'KeyM') mute()
+    if (code === 'KeyL') { world.cycleQuality(); settings() }
+    if (code === 'KeyC') { world.cyclePalette(); settings() }
+    return
+  }
+  if (e.target instanceof HTMLButtonElement && (code === 'Space' || code === 'Enter')) {
+    e.stopImmediatePropagation()
+    return
+  }
+  if (locked()) {
+    e.stopImmediatePropagation()
+    if (code === 'Space') e.preventDefault()
+    return
+  }
+  if (code === 'Space' || code.startsWith('Arrow') || code === 'KeyH' || code === 'KeyK') e.preventDefault()
+  if (e.repeat) return
+  if (code === 'Escape' || code === 'KeyH') {
+    e.stopImmediatePropagation()
+    e.preventDefault()
+    openPage(code === 'Escape' ? 'pause' : 'help')
+    return
+  }
+  if (code === 'KeyM') mute()
+  if (code === 'KeyP') { hud.perf = !hud.perf; refreshHUD() }
+  if (code === 'KeyT' && !paper()) {
+    e.stopImmediatePropagation()
+    void avatar()
+    return
+  }
+  if (/^(Digit|Numpad)[0-4]$/.test(code)) setWind(WINDS[Number(code.at(-1))]!)
+  if (!full() && code === 'KeyR') setWind(WINDS[(WINDS.indexOf(progress.wind) % 4) + 1]!)
+  if (paper()) {
+    if (code === 'KeyE') activate('E')
+    else tower.key(code, true)
+  }
+}
+
+function button(id: string, fn: () => void) {
+  const b = el<HTMLButtonElement>('#' + id)
+  b.addEventListener('click', () => { b.blur(); fn() }, { signal })
+}
+button('soundBtn', mute)
+button('pauseBtn', () => openPage('pause'))
+button('guideBtn', () => openPage('help'))
+button('resume', () => { closePage(); if (menu.dataset.page === 'ending' && !full()) void avatar() })
+button('restart', () => {
+  if (menu.dataset.page === 'ending' || menu.dataset.page === 'restart') void restart()
+  else openPage('restart')
+})
+button('quality', () => { world.cycleQuality(); settings() })
+button('palette', () => { world.cyclePalette(); settings() })
+button('toggleSound', mute)
+button('action', () => activate(hud.key))
+button('avatar', () => { void avatar() })
+button('retry', () => {
+  if (locked()) return
+  resetInput()
+  if (paper()) tower.tower.retry()
+  else { scene.desk.retry(); scene.cameraReset = true }
+})
+button('gpu', () => { hud.perf = !hud.perf; refreshHUD() })
+window.addEventListener('keydown', hotkey, { signal, capture: true })
+window.addEventListener('keyup', hotkey, { signal, capture: true })
+window.addEventListener('blur', () => tower.clear(), { signal })
+host.addEventListener('contextmenu', e => e.preventDefault(), { signal })
+host.addEventListener('pointerdown', e => {
+  if (locked() || !paper()) return
+  if (e.button === 2) tower.rewind()
+  else if (e.button === 0 && e.pointerType === 'mouse') tower.key('KeyJ', true)
+}, { signal })
+window.addEventListener('pointerup', e => {
+  if (paper() && e.button === 0 && e.pointerType === 'mouse') tower.key('KeyJ', false)
+}, { signal })
+menu.addEventListener('cancel', e => { e.preventDefault(); closePage() }, { signal })
+document.addEventListener('visibilitychange', () => {
+  resetInput()
+  last = 0
+  if (document.hidden) cancelAnimationFrame(raf)
+  else run()
+}, { signal })
+const touch = matchMedia('(any-pointer: coarse)').matches || new URLSearchParams(location.search).has('touch')
+if (touch) {
+  document.body.classList.add('touch')
+  el('#touch').hidden = false
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-key]')) {
+    const code = b.dataset.key!
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault()
+      if (locked()) return
+      b.setPointerCapture(e.pointerId)
+      b.classList.add('down')
+      window.dispatchEvent(new KeyboardEvent('keydown', { code }))
+    }, { signal })
+    b.addEventListener('lostpointercapture', () => {
+      b.classList.remove('down')
+      window.dispatchEvent(new KeyboardEvent('keyup', { code }))
+    }, { signal })
+  }
+}
+
+function tick(now: number) {
+  if (!started || document.hidden || menu.open) return
+  const dt = last ? Math.max(0, Math.min(0.05, (now - last) / 1000)) : 0
+  last = now
+  played += dt
+  stage.update({ dt, pointer })
+  hud.update(now, paper(), full(), world.isTransitionBusy())
+  if (returnFade > 0) {
+    returnFade = Math.max(0, returnFade - dt)
+    el('#veil').style.opacity = String(returnFade * 3.75)
+  }
+  if (hud.perf && now - lastStats > 350) { lastStats = now; hud.showPerf(world.getRuntimeInfo(), paper()) }
+  if (progress.collected && !completedAt) {
+    completedAt = played
+    hud.say('已收录 · 轮廓蓝图')
+  }
+  if (completedAt && played - completedAt > 0.95 && !endingShown && !loadingActor) {
+    openPage('ending')
+    return
+  }
+  raf = requestAnimationFrame(tick)
+}
+
+function run() {
+  cancelAnimationFrame(raf)
+  if (started && !document.hidden && !menu.open) raf = requestAnimationFrame(tick)
+}
+
+function fit() {
+  stage.resize({ width: host.clientWidth, height: host.clientHeight, dpr: Math.min(2, devicePixelRatio || 1) })
+}
+const observer = new ResizeObserver(() => { if (started) fit() })
+observer.observe(host)
+
+function read() {
+  const d = scene.desk, t = tower.tower, sim = t.sim
+  return {
+    state: store.read.getState(), elapsed: played, completedAt, menu: menu.open,
+    world3d: world?.getRuntimeInfo(), frames3D: scene.rendered, frames2D: tower.frames, previews: tower.previews,
+    desk: { position: { ...d.pos }, velocity: { ...d.vel }, platform: d.platform, action: d.nearby(), shadow: d.shadowY,
+      jumps: d.jumps, rewinds: d.rewinds, recoveries: d.recoveries, clock: d.clock,
+      papers: d.field.papers.map(p => ({ tile: p.tile, ...p.now, phase: p.phase, frozen: p.frozen, available: p.canRewind, history: p.history?.size ?? 0 })),
+      metals: d.field.metal.map(m => m.y) },
+    tower: { x: sim.player.x, y: sim.player.y, on: sim.player.on?.id, section: sim.section,
+      season: sim.season, hits: [...t.hits], rewinds: t.rewinds, clock: sim.clock, terminal: t.nearGate, guardDown: t.guardDown,
+      bells: t.bells.map(b => ({ id: b.id, x: b.x, y: b.y })), glass: t.glass.map(g => ({ ...g })) },
+  }
+}
+
+async function boot() {
+  progress.begin()
+  await stage.activate('reality_3d')
+  await Promise.all([world.ready, tower.ready])
+  if (signal.aborted) return
+  fit()
+  tower.photo(0.016, false)
+  world.mark2DDirty()
+  started = true
+  stage.update({ dt: 0, pointer })
+  refreshHUD()
+  el('#play').hidden = false
+  el('#load').hidden = true
+  run()
+}
+
+const ready = boot()
+window.__windclock = { read, ready }
+ready.catch(error => {
+  console.error(error)
+  el('#load span').textContent = '未能展开相纸。请使用支持 WebGL 2 的浏览器并开启图形加速。' + String(error)
+})
+if (import.meta.hot) import.meta.hot.dispose(() => {
+  lifetime.abort()
+  cancelAnimationFrame(raf)
+  observer.disconnect()
+  stage.dispose()
+  tower.dispose()
+  sound.dispose()
+})

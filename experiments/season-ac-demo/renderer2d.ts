@@ -44,6 +44,9 @@ export interface Assets2D {
 export interface Render2DOptions {
   readonly hideActor?: boolean
   readonly hideTerminalBadge?: boolean
+  /** Optional local course additions. Called in world space, beneath the actor. */
+  readonly drawCourse?: (ctx: CanvasRenderingContext2D) => void
+  readonly terminal?: { readonly x: number; readonly y: number }
 }
 
 interface FlareFx {
@@ -1439,8 +1442,8 @@ export class SeasonRenderer2D {
     this.ctx.restore()
   }
 
-  private drawTerminal(sim: SeasonSimulation, hideTerminalBadge = false): void {
-    const { x, y } = COURSE_TERMINAL
+  private drawTerminal(sim: SeasonSimulation, hideTerminalBadge = false, at: { x: number; y: number } = COURSE_TERMINAL): void {
+    const { x, y } = at
     if (!this.visible(x, 180)) return
     const ctx = this.ctx
     this.ellipse(x, y, 78, 8, '#11415944')
@@ -1588,8 +1591,9 @@ export class SeasonRenderer2D {
     for (const bud of sim.buds) this.drawBlossomBud(sim, bud)
     for (const bar of sim.barriers) this.drawIceBarrier(sim, bar)
     for (const ic of sim.icicles) this.drawHangingIcicle(sim, ic)
-    this.drawTerminal(sim, hideTerminalBadge)
+    this.drawTerminal(sim, hideTerminalBadge, options?.terminal)
     sim.leaves.forEach((l, i) => this.drawCollectibleLeaf(l, i))
+    options?.drawCourse?.(ctx)
     sim.bells.forEach((b, i) => this.drawBell(sim, b, i))
     sim.guards.forEach((g) => this.drawGuard(sim, g))
 
