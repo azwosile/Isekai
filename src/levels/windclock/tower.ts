@@ -329,7 +329,8 @@ function makeTower() {
   }]
   sim.icicles = [
     { id: 0, x: 2745, y: -255, w: 38, h: 130, meltVisual: 0 },
-    { id: 1, x: 4015, y: -592, w: 38, h: 132, meltVisual: 0 },
+    // Leave headroom for the full autumn relay arc from bell 14 to 15.
+    { id: 1, x: 4015, y: -846, w: 38, h: 132, meltVisual: 0 },
   ]
   sim.buds = []
   // Autumn (3): Golden gale tailwind tunnel across Gap 3->4.
@@ -412,7 +413,19 @@ export class BellTower {
     }
     return null
   }
-  get nearReturn() { return this.returnPad !== null }
+  // On landing, the right half of the pad overlaps the relay. Keep the
+  // left half available for an intentional return, even before activation.
+  get interaction() {
+    if (this.nearGate) return 'terminal'
+    const pad = this.returnPad
+    const node = this.node
+    if (pad && (!node || this.sim.player.x < pad.x)) return 'return'
+    if (!node) return null
+    if (node.level === 1) return this.ironLit ? 'first' : 'unlit'
+    return this.upperIronLit || this.glass.every(g => g.struck) ? 'second' : 'unlit'
+  }
+
+  get canRewindGlass() { return this.progress.watch && this.nearestGlass() !== null }
   get node() {
     const p = this.sim.player
     if (this.atFirst && this.progress.level === 0 && Math.abs(p.x - NODES[0].x) < 355) return NODES[0]
@@ -502,16 +515,13 @@ export class BellTower {
   }
 
   interact(): 'first' | 'second' | 'terminal' | 'return' | 'unlit' | null {
-    if (this.nearGate) return 'terminal'
-    if (this.nearReturn) return 'return'
-    const n = this.node
-    if (!n) return null
-    const lit = n.level === 1 ? this.ironLit : (this.upperIronLit || this.glass.every(g => g.struck))
-    if (!lit) return 'unlit'
+    const action = this.interaction
+    if (action !== 'first' && action !== 'second') return action
+    const n = this.node!
     if (!this.progress.activate(n.level)) return null
     this.sync(0)
     this.sim.checkpoint = { x: n.x, ground: this.sim.player.on! }
-    return n.level === 1 ? 'first' : 'second'
+    return action
   }
 
   retry() {

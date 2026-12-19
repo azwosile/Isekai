@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createMainStore } from '../../bridge/integration.ts'
 import { ARCHIVE, TABLETOP_ANCHORS as A } from '../../world3d/tabletop-anchors.ts'
+import { SoundKit } from '../../shared/audio/sound-kit.ts'
+import { DeskScene } from './desk-scene.ts'
+import { deskGuide, towerGuide } from './guide.ts'
 import { DeskWorld } from './desk.ts'
 import { WindProgress, type Slot } from './progress.ts'
 import {
@@ -264,6 +267,7 @@ test('desk + tower • 2 architectural sketch drafts, 4 Prism Petal Spirits with
   p.activate(1)
   p.activate(2)
   await store.switchTo('reality_3d', 'mini-printer', () => true)
+  p.finishReturn('terminal')
   assert.ok(p.takeBlueprint())
   desk.place('desk')
   desk.pos.x = A.polaroidCamera.x - 0.30
@@ -296,7 +300,7 @@ test('timelines • wall-selfie and Dark Sylvia Boss ambush progress cleanly acr
   assert.equal(b4.diveProgress, 1)
 })
 
-test('polish ? Boss strides in from room interior & Level 2 tower parkour has swaying bells + dual icicles', () => {
+test('polish · Boss strides in from room interior & Level 2 tower parkour has swaying bells + dual icicles', () => {
   const pre = evaluateBossAmbushFrame(BOSS_AMBUSH_TIMELINE.bossAppear - 0.1)
   const mid = evaluateBossAmbushFrame((BOSS_AMBUSH_TIMELINE.bossAppear + BOSS_AMBUSH_TIMELINE.bossArrive) * 0.5)
   const arr = evaluateBossAmbushFrame(BOSS_AMBUSH_TIMELINE.bossArrive)
@@ -310,4 +314,145 @@ test('polish ? Boss strides in from room interior & Level 2 tower parkour has sw
   const tower = new BellTower(p)
   assert.equal(tower.sim.icicles.length, 2)
   assert.ok(tower.bells[3]!.sway >= 35 && tower.bells[5]!.sway >= 40)
+})
+
+test('tower • the landing pad, relay and watch select the same actions as the guide', async () => {
+  const p = setup()
+  p.mount()
+  await p.store.switchTo('world_2d', 'wall-photo', () => true)
+  const t = new BellTower(p)
+  const player = t.sim.player
+  player.on = t.sim.slabs[1]!
+  t.hits.add(10)
+  t.hits.add(11)
+  player.x = 1410
+  assert.equal(t.interaction, 'return')
+  assert.equal(towerGuide(t).key, 'pad-or-node')
+  player.x = 1474
+  assert.ok(t.returnPad)
+  assert.equal(towerGuide(t).key, 'node-1')
+  assert.equal(t.interact(), 'first')
+  assert.equal(t.interact(), 'return')
+
+  player.on = t.sim.slabs[2]!
+  player.x = 2215
+  player.y = player.on.y
+  p.setWind('summer')
+  t.step({ axis: 0, down: false, holdJump: false })
+  assert.equal(t.interaction, 'return')
+  assert.equal(towerGuide(t).key, 'glass-rewind-1')
+  assert.ok(t.canRewindGlass && t.rewind())
+  assert.ok(!t.canRewindGlass)
+  assert.equal(t.interaction, 'return')
+})
+
+test('tower • autumn relay clears both bells and the icicle across 51 jump timings', () => {
+  const idle = { axis: 0, holdAttack: true, down: false, holdJump: false } as const
+  for (let jumpX = 3300; jumpX <= 3550; jumpX += 5) {
+    const p = setup()
+    p.setWind('autumn')
+    const t = new BellTower(p)
+    const sim = t.sim
+    sim.section = 3
+    sim.checkpoint = { ground: sim.slabs[3]!, x: 3275 }
+    t.retry()
+    t.sync(0, true)
+    t.spirits[1]!.state = 'defeated'
+    t.glass[0]!.struck = true
+    for (let f = 0; f < 59; f++) t.step(idle)
+    assert.ok(t.rewind())
+    for (let f = 0; f < 64; f++) t.step(idle)
+    sim.events.length = 0
+    let jumped = false
+    for (let f = 0; f < 405 && sim.player.on?.id !== 4; f++) {
+      const pressJump: boolean = !jumped && sim.player.x >= jumpX
+      jumped ||= pressJump
+      t.step({ ...idle, axis: 1, pressJump, holdJump: jumped })
+    }
+    assert.ok(!sim.events.some(e => e.type === 'respawn'), 'respawn after jump at ' + jumpX)
+    assert.ok(t.hits.has(14) && t.hits.has(15))
+    assert.equal(sim.player.on?.id, 4, 'jump at ' + jumpX)
+  }
+})
+
+test('tower • early return after relay II keeps the wall open and the blueprint locked', async () => {
+  const p = setup()
+  p.mount()
+  await p.store.switchTo('world_2d', 'wall-photo', () => true)
+  p.activate(1)
+  p.activate(2)
+  const t = new BellTower(p)
+  const desk = new DeskWorld(p)
+  t.sim.player.on = t.sim.slabs[5]!
+  t.sim.player.x = 5980
+  assert.equal(t.interact(), 'return')
+  await p.store.switchTo('reality_3d', 'mini-printer', () => true)
+  p.finishReturn('return')
+  desk.place('cabinet')
+  assert.equal(desk.nearby(), 'enter')
+  assert.equal(deskGuide(desk).key, 'return-terminal')
+  assert.ok(!p.takeBlueprint())
+
+  await p.store.switchTo('world_2d', 'wall-photo', () => true)
+  t.sim.player.on = t.sim.slabs[7]!
+  t.sim.player.x = 7190
+  assert.equal(t.interact(), null)
+  t.guardSpirit.state = 'defeated'
+  assert.equal(t.interact(), 'terminal')
+  await p.store.switchTo('reality_3d', 'mini-printer', () => true)
+  p.finishReturn('terminal')
+  assert.equal(desk.nearby(), null)
+  assert.equal(deskGuide(desk).key, 'drop-lift')
+})
+
+test('desk • real pickup actions notify once, and completed drafts stay out of the Tab cycle', async () => {
+  const p = new WindProgress(createMainStore())
+  p.begin()
+  const sound = new SoundKit()
+  sound.muted = true
+  sound.playPrintComplete = () => {} // No browser timers in the simulation.
+  const scene = new DeskScene(p, sound)
+  const desk = scene.desk
+  const cards: string[] = []
+  scene.onItemPickup = id => cards.push(id)
+  const { x, y, z } = ARCHIVE.watchStand
+  Object.assign(desk.pos, { x, y, z })
+  tick(desk, 0.05)
+  scene.interact()
+  scene.interact()
+  assert.deepEqual(cards, ['watch'])
+  desk.place('desk')
+  scene.interact()
+  scene.interact()
+  scene.selectMagnetSlot('slot_b')
+  assert.deepEqual(cards, ['watch', 'magnet_b'])
+  Object.assign(desk.pos, { x: ARCHIVE.eraser.x, y: ARCHIVE.eraser.y, z: ARCHIVE.eraser.z })
+  scene.interact()
+  assert.equal(scene.switchEraserZone(), 1)
+  for (let i = 0; i < 6 && !p.sketch2Erased; i++) {
+    scene.scrubEraserTo(i % 2 ? 0.05 : 0.35, 7.47, 1 / 60)
+  }
+  assert.ok(p.sketch2Erased)
+  assert.equal(scene.eraserZone, 0)
+  assert.equal(scene.switchEraserZone(), 0)
+  scene.stopErasing()
+  scene.interact()
+  assert.deepEqual(cards, ['watch', 'magnet_b', 'eraser'])
+  scene.stopErasing()
+  p.mount()
+  await p.store.switchTo('world_2d', 'wall-photo', () => true)
+  p.activate(1)
+  p.activate(2)
+  await p.store.switchTo('reality_3d', 'mini-printer', () => true)
+  p.finishReturn('terminal')
+  desk.place('cabinet')
+  const shelf = ARCHIVE.shelf
+  Object.assign(desk.pos, { x: shelf.x, y: shelf.y, z: shelf.z })
+  tick(desk, 0.05)
+  scene.interact()
+  assert.equal(cards.at(-1), 'blueprint')
+  scene.reset()
+  Object.assign(desk.pos, { x: ARCHIVE.eraser.x, y: ARCHIVE.eraser.y, z: ARCHIVE.eraser.z })
+  scene.interact()
+  assert.equal(cards.at(-1), 'eraser')
 })

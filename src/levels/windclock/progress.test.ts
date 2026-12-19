@@ -3,13 +3,13 @@ import test from 'node:test'
 import { createMainStore, readIntegrationSnapshot, triggerMiniPrinterReturn } from '../../bridge/integration.ts'
 import { FLAGS, WINDS, WindProgress } from './progress.ts'
 
-test('windclock • inherits Chapter 1 AC remote, starts with nine chapter flags and keeps seasons in sync', () => {
+test('windclock • inherits Chapter 1 AC remote, starts with ten chapter flags and keeps seasons in sync', () => {
   const store = createMainStore()
   const progress = new WindProgress(store)
   progress.begin()
   assert.deepEqual(
     Object.values(FLAGS).map(k => store.read.getState().worldFlags[k]),
-    ['off', false, false, 'none', 0, false, false, false, false],
+    ['off', false, false, 'none', 0, false, false, false, false, false],
   )
   assert.ok(progress.remote)
   assert.ok(!progress.takeRemote())
@@ -64,7 +64,18 @@ test('windclock • relay levels, blueprint collection, and Boss camera projecti
   assert.ok(p.activate(2))
   assert.ok(!p.takeBlueprint())
   assert.ok(await triggerMiniPrinterReturn(store, () => true))
+  p.finishReturn('return')
   assert.equal(p.level, 2)
+  assert.equal(store.read.getState().progress.step, 'terminal')
+  assert.ok(p.canEnter)
+  assert.ok(!p.takeBlueprint())
+  assert.ok(await store.switchTo('world_2d', 'wall-photo', () => true))
+  assert.ok(!await triggerMiniPrinterReturn(store, () => false))
+  assert.ok(!p.terminalPrinted)
+  assert.ok(await triggerMiniPrinterReturn(store, () => true))
+  p.finishReturn('terminal')
+  assert.ok(p.terminalPrinted && !p.canEnter)
+  assert.equal(store.read.getState().progress.step, 'ascend')
   assert.ok(p.takeBlueprint())
   assert.ok(!p.takeBlueprint())
   assert.equal(store.read.getState().progress.step, 'project')
@@ -75,6 +86,7 @@ test('windclock • relay levels, blueprint collection, and Boss camera projecti
   store.dispatch({ type: 'RESET' })
   p.begin()
   assert.equal(store.read.getState().inventory.length, 1)
+  assert.ok(p.canEnter && !p.terminalPrinted)
   assert.equal(p.level, 0)
   assert.equal(p.slot, 'none')
   assert.equal(p.wind, 'off')

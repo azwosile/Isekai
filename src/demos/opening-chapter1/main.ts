@@ -385,7 +385,7 @@ async function main(): Promise<void> {
         const baseHref = link2.dataset.baseHref ?? link2.getAttribute('href') ?? './level2.html'
         link2.dataset.baseHref = baseHref
         link2.href = buildLevel2HandoffUrl(baseHref, handoff)
-        link2.textContent = '??????????? ? ???? ?'
+        link2.textContent = '携四季遥控器前往第二关 · 风的刻度 →'
       }
     }
 

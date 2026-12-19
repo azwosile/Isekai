@@ -67,10 +67,10 @@ export class DeskWorld {
     if (this.inRecovery) return null
     const { x, y, z } = this.pos
     const p = this.progress
-    if (this.support === 'shelf' && p.level === 2 && !p.collected) return 'collect'
+    if (this.support === 'shelf' && p.terminalPrinted && !p.collected) return 'collect'
     if (p.collected && !p.projected && !this.atCabinet && y < 1.05 &&
         hypot(x - A.polaroidCamera.x, z - A.polaroidCamera.z) < 0.62) return 'project'
-    if (this.atCabinet && this.onGround && p.canEnter && p.level < 2 &&
+    if (this.atCabinet && this.onGround && p.canEnter &&
         abs(x - ARCHIVE.wall.x) < 0.50 && y < 1.18 && z < 5.05) return 'enter'
     // Strictly require standing squarely on top of the book-stack watch pedestal (no mid-air floor-jump snatch!).
     if (!p.watch && this.support === 'stand' && hypot(x - STAND.x, z - STAND.z) < 0.28) return 'watch'

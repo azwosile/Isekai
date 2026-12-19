@@ -9,7 +9,7 @@ import {
   type Chapter1HandoffPayload,
 } from './chapter-handoff.ts'
 
-test('chapter-handoff ? roundtrips via URL query and sessionStorage with safe clamping', () => {
+test('chapter-handoff · roundtrips via URL query and sessionStorage with safe clamping', () => {
   const mem = new Map<string, string>()
   const storage = {
     getItem: (k: string) => mem.get(k) ?? null,

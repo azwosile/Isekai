@@ -27,6 +27,7 @@ export const FLAGS = {
   erased: 'l2.sketchErased',
   erased2: 'l2.sketchErased2',
   projected: 'l2.blueprintProjected',
+  terminal: 'l2.towerTerminalPrinted',
 } as const
 
 // Shared cross-dimensional mechanics for Chapter 02.
@@ -73,7 +74,8 @@ export class WindProgress {
   get upperAligned() { return this.slot === 'slot_c' }
   // Option B: Q-Sylvia can cross the Summer bridge and photograph herself into
   // the empty wall frame immediately, allowing natural two-way discovery.
-  get canEnter() { return true }
+  get terminalPrinted() { return this.flags[FLAGS.terminal] === true }
+  get canEnter() { return !this.terminalPrinted }
 
   private write(key: string, value: Wind | Slot | Level | boolean, source: MainWorld) {
     if (this.flags[key] === value) return
@@ -101,6 +103,7 @@ export class WindProgress {
     this.write(FLAGS.projected, false, 'reality_3d')
     this.write(FLAGS.slot, 'none', 'reality_3d')
     this.write(FLAGS.level, 0, 'world_2d')
+    this.write(FLAGS.terminal, false, 'world_2d')
     this.write(FLAGS.collected, false, 'reality_3d')
     this.syncChapter()
   }
@@ -108,7 +111,8 @@ export class WindProgress {
   syncChapter() {
     const step = this.projected ? 'ambush'
       : this.collected ? 'project'
-      : this.level === 2 ? 'ascend'
+      : this.terminalPrinted ? 'ascend'
+      : this.level === 2 ? 'terminal'
       : this.level === 1
         ? (!this.sketchErased ? 'erase' : this.sawUpperIronGap && !this.upperAligned ? 'align-upper' : this.sawSketchWall2 && !this.sketch2Erased ? 'erase-2' : this.watch ? 'relay' : 'watch')
       : this.aligned ? 'climb'
@@ -121,7 +125,8 @@ export class WindProgress {
       progress: {
         level: 'windclock',
         step,
-        goals: this.projected ? [] : [this.collected ? '回到桌面相机投射轮廓蓝图' : '取回软木板高处的轮廓蓝图'],
+        goals: this.projected ? [] : step === 'terminal' ? ['击败护盾灵，从塔顶终端打印返回']
+          : [this.collected ? '回到桌面相机投射轮廓蓝图' : '取回软木板高处的轮廓蓝图'],
       },
     })
   }
@@ -225,8 +230,15 @@ export class WindProgress {
     return true
   }
 
+  // Both exits use the mini-printer. Only a successful terminal exit unlocks the shelf.
+  finishReturn(exit: 'return' | 'terminal') {
+    if (this.state.activeDimension !== 'reality_3d') return
+    if (exit === 'terminal' && this.level === 2) this.write(FLAGS.terminal, true, 'world_2d')
+    this.syncChapter()
+  }
+
   takeBlueprint() {
-    if (this.state.activeDimension !== 'reality_3d' || this.collected || this.level !== 2) return false
+    if (this.state.activeDimension !== 'reality_3d' || this.collected || !this.terminalPrinted) return false
     this.write(FLAGS.collected, true, 'reality_3d')
     this.store.dispatch({ type: 'ITEM_ACQUIRED', item: {
       id: 'blueprint-02', name: '轮廓蓝图 · 风的刻度', origin: 'reality_3d',

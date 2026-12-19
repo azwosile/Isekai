@@ -365,7 +365,7 @@ function makeEraserSleeveTexture(): T.CanvasTexture | null {
   g.font = 'bold 21px "Segoe UI", system-ui, sans-serif'
   g.textAlign = 'center'
   g.textBaseline = 'middle'
-  g.fillText('MONO ? 02', 118, 60)
+  g.fillText('MONO · 02', 118, 60)
   g.fillStyle = '#536c8a'
   g.font = '600 9px "Segoe UI", system-ui, sans-serif'
   g.fillText('PLASTIC ERASER', 118, 77)

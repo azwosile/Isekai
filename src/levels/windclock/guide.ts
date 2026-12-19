@@ -51,7 +51,16 @@ export function deskGuide(d: DeskWorld): Guide {
   }
 
   // Phase 3: Both wall magnet levels are lifted -> ascend the wall to the blueprint shelf.
-  if (p.level === 2) {
+  if (p.level === 2 && !p.terminalPrinted) {
+    const ready = d.nearby() === 'enter'
+    return {
+      key: 'return-terminal', part: 4, title: '回钟塔完成终端打印',
+      tip: ready ? '按 E 重新入画，穿过荆棘，在塔顶终端打印返回。'
+        : '蓝图尚未解锁。按 B 回接纸台，再按 E 进入钟塔。',
+      pin: ready ? undefined : ARCHIVE.pad, label: '接纸台',
+    }
+  }
+  if (p.terminalPrinted) {
     if (!d.atCabinet) {
       return {
         key: 'return-cabinet', part: 5, title: '回到墙边档案柜',
@@ -142,7 +151,7 @@ export function deskGuide(d: DeskWorld): Guide {
     }
     return {
       key: 'use-eraser', part: 3, title: '用桌面橡皮擦擦除废稿',
-      tip: '蓝白橡皮擦就在桌面 2D 画片左下方，靠近按 E 拿起它在废稿上来回涂擦（可按 Tab 切换两处废稿）。',
+      tip: '靠近画片左下方的蓝白橡皮擦，按 E 拿起，在废稿上来回涂擦。',
       clue: '靠近橡皮擦按 E 进入俯视涂擦，按住鼠标左键或 WASD 来回擦除至 100%。',
       pin: atEraser, label: '橡皮擦',
     }
@@ -236,10 +245,10 @@ export function deskGuide(d: DeskWorld): Guide {
 export function towerGuide(t: BellTower): Guide {
   const p = t.progress
   const sim = t.sim
-  const node = t.node
+  const action = t.interaction
   const guide = (key: string, title: string, tip: string, clue?: string): Guide => ({ key, part: 4, title, tip, clue })
 
-  if (t.nearGate) {
+  if (action === 'terminal') {
     return guide('tower-terminal', '启动小型打印终端', '按 E 打印回软木板下的接纸台，沿升起的墙外路径取蓝图。')
   }
 
@@ -252,18 +261,16 @@ export function towerGuide(t: BellTower): Guide {
       : guide('tower-shatter-guard', '斩碎冰封的折光护盾灵', '折光护盾灵已被寒霜冻住，走近按 J 一击斩碎！')
   }
 
-  if (node) {
-    if (node.level === 1 && !t.ironLit) {
-      return guide('node1-unlit', '两只铁铃都要响起', '回路还缺一次击铃，按 B 回到起跳台重试。')
-    }
-    if (node.level === 2 && !t.upperIronLit && !t.glass.every(g => g.struck)) {
-      return guide('node2-unlit', '回路尚未接通', '需先连斩高层铁铃登顶，按 B 返回重试。')
-    }
-    return guide(
-      'node-' + node.level,
-      '接通磁吸点 ' + (node.level === 1 ? 'Ⅰ' : 'Ⅱ'),
-      '按 E 激活磁吸，看看相纸外侧的' + node.label + '会发生什么。',
-    )
+  if (action === 'return' && t.node) {
+    return guide('pad-or-node', '向右靠近磁吸点', '向右走到磁吸标记再按 E。留在返回口按 E 会回到桌面。')
+  }
+  if (action === 'unlit') {
+    return guide('node-unlit', '回路尚未接通', '还缺一次击铃，按 B 回到起跳台重试。')
+  }
+  if (action === 'first' || action === 'second') {
+    const node = t.node!
+    return guide('node-' + node.level, '接通磁吸点 ' + (node.level === 1 ? 'Ⅰ' : 'Ⅱ'),
+      '按 E 升起墙外的' + node.label + '。如需回桌，先走到返回口左侧。')
   }
 
   if (p.level === 0) {
@@ -295,8 +302,8 @@ export function towerGuide(t: BellTower): Guide {
       return guide(
         'tower-sketch-wall-2',
         '废稿石门 II 挡住了磁吸点 Ⅱ',
-        '退到本层左侧「回相片桌」回桌面，用橡皮擦（按 Tab 切至区域 2）将其擦净。',
-        '按 E 返回相片桌，靠近橡皮擦按 E 后按 Tab 切到废稿 II 擦净即可。',
+        '退到本层左侧「回相片桌」，拿起橡皮擦清除废稿 II。',
+        '按 E 回桌，再靠近橡皮按 E。确认正在擦废稿 II，来回涂擦至 100%。',
       )
     }
     return guide('tower-node2', '激活磁吸点 Ⅱ', '向右走到磁吸点 Ⅱ 前按 E 升起墙外长尾夹。')
@@ -352,12 +359,12 @@ export function towerGuide(t: BellTower): Guide {
         'tower-summer-ice',
         '前方冰障与垂冰挡路',
         '脆风铃前立着寒冰屏障与垂冰，换一种暖季融化它们。',
-        '按 2 切换夏风融化冰障与垂冰，再用 K 复原刚刚碎裂的脆风铃。',
+        '按 2 切换夏风融化冰障与垂冰，等风铃完整后向右起跳。',
       )
     }
     if (g0.restoring) return guide('glass-restoring-1', '碎片正在倒流合拢', '等金色风铃复原，再向右起跳挥斩（空中可借荷叶中转）。')
     if (g0.broken) {
-      return guide('glass-rewind-1', '回溯刚刚碎裂的脆风铃', '你带着手表，试着把散落的金片拉回几秒前。', '按 K 或鼠标右键复原脆风铃，再起跳连斩。')
+      return guide('glass-rewind-1', '回溯刚刚碎裂的脆风铃', '按 K 或右键复原脆风铃，等碎片合拢再起跳。', '靠近金色碎片按 K，等铃身合拢再向右起跳，按住 D 和 J。')
     }
     return guide('glass-cross-1', '连斩复原的脆风铃', '向右起跳，按住 D 与 J 连斩登上三层石台。')
   }
@@ -378,7 +385,7 @@ export function towerGuide(t: BellTower): Guide {
     return guide(
       'glass-rewind-2',
       '回溯上层脆风铃',
-      p.watch ? '上层的脆风铃也碎裂了，用手表将它复原。' : '需要手表才能复原碎裂的脆风铃。',
+      p.watch ? '按 K 或右键复原脆风铃，再切到秋风。' : '需要手表才能复原碎裂的脆风铃。',
       '按 K 复原脆风铃，再按 3 切换秋风借顺风通道与脆叶台飞跃长沟。',
     )
   }

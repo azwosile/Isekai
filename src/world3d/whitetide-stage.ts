@@ -3776,7 +3776,7 @@ export function mountWhiteTideStage(
           store.dispatch({
             type: 'isekai:toast',
             text: chapter
-              ? (chapter.progress.level === 2 ? '打印完成 · 两处墙外金属已升至高位。' : '已打印回接纸台。')
+              ? (chapter.progress.terminalPrinted ? '终端打印完成 · 可登墙取下轮廓蓝图。' : '已打印回接纸台。')
               : `蓝光云图打印成型完成（第 ${printCountRef} 次 · ${printDuration.toFixed(1)}s）！已恢复 3D 桌面控制`,
           })
           updatePrompt()

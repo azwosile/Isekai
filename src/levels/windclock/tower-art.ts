@@ -805,7 +805,7 @@ export function drawTower(
     if (pad.x < cam - 150 || pad.x > cam + width + 150) continue
     c.save()
     c.translate(pad.x, pad.y)
-    returnPadArt(c, time, !preview && t.returnPad?.slabId === pad.slabId)
+    returnPadArt(c, time, !preview && t.interaction === 'return' && t.returnPad?.slabId === pad.slabId)
     c.restore()
   }
 

@@ -50,7 +50,7 @@ export class DeskScene {
   private introClock = 0
   private eraseExitTimer = 0
   private rubSoundCooldown = 0
-  private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+  private readonly reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
   private readonly viewPoint = new T.Vector3()
   private readonly auxPoint = new T.Vector3()
   private readonly v = new T.Vector3()
@@ -145,6 +145,8 @@ export class DeskScene {
   }
 
   switchEraserZone(): SketchIndex {
+    // The finished draft has no strokes left. Keep the player on the remaining one.
+    if (this.progress.sketchErased || this.progress.sketch2Erased) return this.eraserZone
     this.eraserZone = this.eraserZone === 0 ? 1 : 0
     const z = SCRUB_ZONES[this.eraserZone]
     this.eraserPos.x = z.centerX
@@ -187,8 +189,8 @@ export class DeskScene {
         const other: SketchIndex = this.eraserZone === 0 ? 1 : 0
         this.notice(
           this.eraserZone === 0
-            ? '废稿拱门 I 已擦净！可按 Tab 顺手切到五层废稿 II，或按 E 退出。'
-            : '废稿石门 II 已擦净！可按 Tab 切回一层废稿 I，或按 E 退出。',
+            ? '废稿 I 已擦净，已切至废稿 II，继续涂擦即可。'
+            : '废稿 II 已擦净，已切至废稿 I，继续涂擦即可。',
         )
         this.eraserZone = other
         this.eraserPos.x = SCRUB_ZONES[other].centerX
@@ -205,29 +207,17 @@ export class DeskScene {
     this.scrubEraserTo(this.eraserPos.x + dx * speed * dt, this.eraserPos.z + dz * speed * dt, dt)
   }
 
-  private magnetToast(next: Slot): string {
-    const upper = this.progress.sawUpperIronGap || this.progress.level >= 1
-    if (upper) {
-      return next === 'slot_c'
-        ? '磁铁移至 C 槽 · 高层铁铃弧线接通了！'
-        : next === 'slot_b'
-          ? '磁铁移至 B 槽（低层已通，高层仍偏左）。'
-          : '磁铁移至 A 槽。'
-    }
-    return next === 'slot_b'
-      ? '磁铁移至 B 槽 · 桌上画片的铁铃弧线接通了！'
-      : next === 'slot_a'
-        ? '磁铁移至 A 槽。'
-        : '磁铁移至 C 槽。'
+  private magnetFeedback(slot: Slot) {
+    this.rail = 1.65
+    const aligned = this.progress.level === 0 ? slot === 'slot_b' : slot === 'slot_c'
+    this.sfx.tone(220, 0.14, 'triangle', 0.06, aligned ? 880 : 370)
+    if (aligned) this.onItemPickup?.(slot === 'slot_b' ? 'magnet_b' : 'magnet_c')
+    else this.notice(`磁铁移至 ${slot.slice(-1).toUpperCase()} 槽，${this.progress.level ? '高层' : '低层'}铁铃尚未对齐。`)
   }
 
   selectMagnetSlot(slot: Slot): boolean {
     if (this.progress.level >= 2 || slot === 'none') return false
-    const next = this.progress.setSlot(slot)
-    this.rail = 1.65
-    const hitRight = (this.progress.level === 0 && this.progress.aligned) || (this.progress.level === 1 && this.progress.upperAligned)
-    this.sfx.tone(220, 0.14, 'triangle', 0.06, hitRight ? 880 : 370)
-    this.notice(this.magnetToast(next))
+    if (this.progress.slot !== slot) this.magnetFeedback(this.progress.setSlot(slot))
     return true
   }
 
@@ -238,17 +228,12 @@ export class DeskScene {
     }
     const action = this.desk.nearby()
     if (action === 'watch') {
-      this.progress.takeWatch()
-      this.sfx.chime(3)
-      this.notice('已拾取手表：按 K 或右键可回溯金边相纸与脆风铃。')
+      if (this.progress.takeWatch()) {
+        this.sfx.chime(3)
+        this.onItemPickup?.('watch')
+      }
     } else if (action === 'magnet') {
-      const next = this.progress.push()
-      this.rail = 1.65
-      const hitRight = (this.progress.level === 0 && this.progress.aligned) || (this.progress.level === 1 && this.progress.upperAligned)
-      this.sfx.tone(220, 0.14, 'triangle', 0.06, hitRight ? 880 : 370)
-      this.notice(this.magnetToast(next))
-      if (next === 'slot_b' && this.progress.level === 0) this.onItemPickup?.('magnet_b')
-      else if (next === 'slot_c' && this.progress.level === 1) this.onItemPickup?.('magnet_c')
+      this.magnetFeedback(this.progress.push())
     } else if (action === 'eraser') {
       this.startErasing()
       if (!this.shownEraserCard) { this.shownEraserCard = true; this.onItemPickup?.('eraser') }
@@ -257,7 +242,7 @@ export class DeskScene {
     } else if (action === 'collect') {
       if (this.progress.takeBlueprint()) {
         this.sfx.playPrintComplete()
-        this.notice('已取回轮廓蓝图！现在带它回到相片桌的拍立得相机前，投射蓝图吧。')
+        this.onItemPickup?.('blueprint')
       }
     } else if (action === 'project') {
       // Handled by whitetide-stage.ts -> launches Dark Sylvia Boss Ambush Finale!
@@ -374,6 +359,7 @@ export class DeskScene {
 
   reset() {
     this.desk.reset()
+    this.shownEraserCard = false
     this.cameraLocked = false
     this.cameraReset = false
     this.dive = this.rail = 0

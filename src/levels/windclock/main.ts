@@ -157,26 +157,27 @@ function finishEcho() {
 
 async function enter(snapshot: PlayerSnapshot) {
   if (!progress.canEnter || paper()) return
+  hud.hideItemPickup()
   try {
     const ok = await store.switchTo('world_2d', 'wall-photo', (req, s) => stage.activate(req.to, s), snapshot)
     if (ok) {
       resetInput()
       returnFade = 0.21
-      hud.say(progress.aligned ? '回声钟塔 · 按住 J 可连续借力。' : '回声钟塔 · 先试试前方的铁风铃。')
+      if (progress.level === 0) hud.say(progress.aligned ? '回声钟塔 · 按住 J 可连续借力。' : '回声钟塔 · 先试试前方的铁风铃。')
     }
   } catch (e) { fail('入画失败，请在接纸台重试。', e) }
   finally { scene.dive = 0; last = 0; refreshHUD() }
 }
 
-async function print(allowEarly = false) {
+async function print(exit: 'terminal' | 'return') {
   if (!paper() || locked()) return
-  if (!allowEarly && !tower.tower.nearGate) return
+  if (tower.tower.interaction !== exit) return
   const { player: p, checkpoint } = tower.tower.sim
   const snapshot: PlayerSnapshot = { position: [p.x, p.y], facing: p.face, safeSpawnPoint: [checkpoint.x, checkpoint.ground.y] }
   try {
     const ok = await triggerMiniPrinterReturn(store, (req, s) => stage.activate(req.to, s), snapshot)
     if (ok) {
-      progress.syncChapter()
+      progress.finishReturn(exit)
       resetInput()
       returnFade = 0.26
     }
@@ -202,6 +203,7 @@ function settings() {
 function openPage(kind: 'help' | 'pause' | 'ending' | 'restart') {
   if (!started) return
   if (scene.echo) finishEcho()
+  hud.hideItemPickup()
   resetInput()
   const end = kind === 'ending'
   const confirm = kind === 'restart'
@@ -267,12 +269,12 @@ async function avatar() {
 function activate(key: string) {
   if (scene.echo) { finishEcho(); return }
   if (locked()) return
+  if (key === 'B' && paper()) { tower.tower.retry(); return }
   if (key === '4') { setWind('winter'); return }
   if (key === 'K') { if (paper()) tower.rewind(); else scene.rewind(); return }
   if (paper()) {
     const res = tower.interact()
-    if (res === 'terminal') void print(false)
-    else if (res === 'return') void print(true)
+    if (res === 'terminal' || res === 'return') void print(res)
     else if (res === 'first' || res === 'second') beginEcho(res === 'first' ? 1 : 2)
   } else world.triggerInteraction()
   refreshHUD()
@@ -372,6 +374,8 @@ button('quality', () => { world.cycleQuality(); settings() })
 button('palette', () => { world.cyclePalette(); settings() })
 button('toggleSound', mute)
 button('action', () => activate(hud.key))
+button('returnAction', () => { if (paper() && tower.tower.interaction === 'return') activate('E') })
+button('itemDismiss', () => hud.hideItemPickup())
 button('avatar', () => { void avatar() })
 button('retry', () => {
   if (locked()) return
@@ -496,7 +500,7 @@ async function boot() {
   if (chapter1Handoff) {
     hud.showItemPickup(
       'handoff_remote',
-      `????????? ${chapter1Handoff.clearedRooms}/${chapter1Handoff.roomCount} ? ?? ${chapter1Handoff.leaves}/6 ? ?? ${chapter1Handoff.chimes}??????????`,
+      `房间 ${chapter1Handoff.clearedRooms}/${chapter1Handoff.roomCount} · 金叶 ${chapter1Handoff.leaves}/6 · 风铃 ${chapter1Handoff.chimes}`,
     )
   }
   run()
@@ -511,6 +515,7 @@ async function qaPrepareBoss() {
   progress.activate(1)
   progress.activate(2)
   await store.switchTo('reality_3d', 'mini-printer', () => true)
+  progress.finishReturn('terminal')
   progress.takeBlueprint()
   scene.desk.place('desk')
   scene.desk.pos.x = 1.54
@@ -524,6 +529,7 @@ ready.catch(error => {
   el('#load span').textContent = '未能展开相纸。请使用支持 WebGL 2 的浏览器并开启图形加速。' + String(error)
 })
 if (import.meta.hot) import.meta.hot.dispose(() => {
+  hud.hideItemPickup()
   lifetime.abort()
   cancelAnimationFrame(raf)
   observer.disconnect()
