@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1d2d" />
+    <title>折光花灵 · 白潮战斗场</title>
+    <style>
+      :root {
+        --paper: #fff7e8;
+        --muted: #c7d1d7;
+        --cyan: #9de6dc;
+        --gold: #ffdc91;
+        --pink: #ff9fb9;
+        --panel: rgba(8, 25, 38, 0.76);
+        --line: rgba(255, 247, 225, 0.22);
+        --serif: "Songti SC", "STSong", "SimSun", Georgia, serif;
+        --sans: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      }
+
+      * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #0d1d2d; color: var(--paper); font-family: var(--sans); }
+      body { display: grid; place-items: center; }
+      #app { position: relative; width: 100%; height: 100%; overflow: hidden; }
+      canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+      .hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 2px 12px rgba(0, 0, 0, .58); }
+      .top-left { position: absolute; top: clamp(16px, 3vw, 34px); left: clamp(16px, 3.5vw, 52px); }
+      .eyebrow { color: var(--cyan); font: 700 11px/1.2 ui-monospace, Consolas, monospace; letter-spacing: .22em; }
+      h1 { margin: 10px 0 5px; font: 600 clamp(26px, 3.4vw, 45px)/1.05 var(--serif); letter-spacing: .08em; }
+      .roman { color: rgba(255, 247, 232, .68); font: 600 10px/1 Georgia, serif; letter-spacing: .28em; }
+      .goal { display: inline-flex; align-items: center; gap: 9px; margin-top: 16px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--paper); font-size: 13px; backdrop-filter: blur(12px); }
+      .goal i { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 12px var(--gold); }
+
+      .encounter { position: absolute; top: clamp(16px, 3vw, 34px); right: clamp(16px, 3.5vw, 52px); width: min(310px, 32vw); padding: 15px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); backdrop-filter: blur(13px); }
+      .encounter-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+      .encounter-name { font: 700 16px var(--serif); letter-spacing: .12em; }
+      .encounter-state { color: var(--cyan); font: 700 10px ui-monospace, Consolas, monospace; letter-spacing: .08em; white-space: nowrap; }
+      .hp-meta { display: flex; align-items: center; justify-content: space-between; margin-top: 11px; color: var(--muted); font-size: 11px; }
+      .hp-meta strong { color: var(--gold); font: 700 12px ui-monospace, Consolas, monospace; }
+      .hp-track { height: 8px; margin-top: 6px; overflow: hidden; border-radius: 999px; background: rgba(255, 255, 255, .14); }
+      .hp-fill { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f69bb8, #ffdc91); transition: width .18s ease; }
+      .pips { display: flex; gap: 7px; margin-top: 10px; }
+      .pip { width: 11px; height: 11px; transform: rotate(45deg); border: 1px solid rgba(255, 248, 225, .46); background: rgba(255,255,255,.15); }
+      .pip.on { border-color: #ffe8a6; background: #f3a6bb; box-shadow: 0 0 14px rgba(255, 208, 139, .66); }
+      .phase { margin-top: 12px; color: rgba(255, 247, 232, .7); font-size: 11px; }
+      .phase b { color: var(--cyan); font-weight: 600; }
+
+      .notice { position: absolute; left: 50%; top: 27%; transform: translate(-50%, -50%); width: min(460px, 75vw); padding: 10px 18px; border: 1px solid rgba(255, 235, 173, .34); border-radius: 999px; background: rgba(8, 27, 39, .66); color: #fff1be; text-align: center; font-size: 13px; opacity: 0; transition: opacity .18s ease, transform .18s ease; backdrop-filter: blur(9px); }
+      .notice.show { opacity: 1; transform: translate(-50%, -50%) translateY(-4px); }
+      .notice b { color: #fff9df; }
+
+      .bottom { position: absolute; left: clamp(16px, 3.5vw, 52px); right: clamp(16px, 3.5vw, 52px); bottom: clamp(16px, 3vw, 32px); display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; }
+      .panel { padding: 10px 13px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); backdrop-filter: blur(12px); }
+      .keys { color: var(--muted); font-size: 12px; line-height: 1.55; }
+      .keys b { color: var(--gold); font-weight: 700; }
+      kbd { display: inline-grid; min-width: 1.7em; height: 1.65em; place-items: center; margin: 0 2px; padding: 0 5px; border: 1px solid rgba(255, 248, 225, .45); border-radius: 5px; background: rgba(0,0,0,.22); color: var(--paper); font: 700 11px ui-monospace, Consolas, monospace; }
+      .readout { min-width: 236px; color: var(--muted); font-size: 11px; line-height: 1.55; }
+      .readout strong { display: block; margin-bottom: 2px; color: var(--gold); font: 700 11px ui-monospace, Consolas, monospace; letter-spacing: .08em; }
+      .readout span { color: var(--paper); }
+
+      .back { position: absolute; left: clamp(16px, 3.5vw, 52px); top: 50%; transform: translateY(-50%); pointer-events: auto; color: rgba(255,247,232,.66); font-size: 12px; text-decoration: none; transition: color .16s ease; }
+      .back:hover { color: var(--gold); }
+      .mobile-controls { display: none; position: absolute; left: 12px; right: 12px; bottom: 78px; justify-content: space-between; pointer-events: auto; }
+      .mobile-controls .cluster { display: flex; gap: 7px; }
+      .mobile-controls button { width: 46px; height: 42px; border: 1px solid rgba(255, 247, 225, .34); border-radius: 10px; background: rgba(8, 25, 38, .72); color: var(--paper); font: 700 14px var(--sans); }
+      .mobile-controls button:active { background: rgba(255, 220, 145, .25); }
+      @media (max-width: 760px) {
+        .encounter { top: 110px; left: 16px; right: 16px; width: auto; }
+        .top-left { top: 14px; left: 16px; }
+        h1 { font-size: 27px; }
+        .goal { margin-top: 10px; font-size: 11px; }
+        .back { display: none; }
+        .bottom { bottom: 12px; }
+        .readout { display: none; }
+        .mobile-controls { display: flex; }
+        .keys { font-size: 10px; }
+      }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+    </style>
+  </head>
+  <body>
+    <main id="app" aria-label="折光花灵白潮战斗场">
+      <canvas id="stage" aria-label="白潮绘本战斗场景"></canvas>
+      <div class="hud">
+        <a class="back" href="./index.html">← 返回演示中心</a>
+        <header class="top-left">
+          <div class="eyebrow">ISEKAI · WHITE-TIDE ENCOUNTER TEST</div>
+          <h1>折光花灵 · 白潮战斗场</h1>
+          <div class="roman">PRISM PETAL SPIRIT / LIGHT GUARDIAN</div>
+          <div class="goal"><i></i><span id="goalText">靠近花灵，在花瓣收拢时用 J 打断蓄力</span></div>
+        </header>
+        <section class="encounter" aria-label="敌人状态">
+          <div class="encounter-head"><span class="encounter-name">折光花灵</span><span id="stateText" class="encounter-state">FLOATING</span></div>
+          <div class="hp-meta"><span>棱镜稳定度</span><strong id="hpText">3 / 3</strong></div>
+          <div class="hp-track"><span id="hpFill" class="hp-fill"></span></div>
+          <div id="pips" class="pips"><i class="pip on"></i><i class="pip on"></i><i class="pip on"></i></div>
+          <div class="phase">当前阶段 <b id="phaseText">观察</b>　·　距离 <b id="distanceText">--</b></div>
+        </section>
+        <div id="notice" class="notice" role="status" aria-live="polite"></div>
+        <footer class="bottom">
+          <div class="panel keys"><kbd>A</kbd><kbd>D</kbd> 移动　<kbd>Space</kbd> 跳跃　<kbd>Shift</kbd> 空冲　<kbd>J</kbd> 挥击　<kbd>R</kbd> 重置</div>
+          <div class="panel readout"><strong>战斗节奏</strong><span id="readoutText">先观察花瓣环，再寻找接近窗口</span></div>
+        </footer>
+        <div class="mobile-controls" aria-label="触屏操作">
+          <div class="cluster"><button data-key="a">←</button><button data-key="d">→</button></div>
+          <div class="cluster"><button data-key=" ">跳</button><button data-key="shift">冲</button><button data-key="j">斩</button></div>
+        </div>
+      </div>
+    </main>
+    <script>
+      (() => {
+        'use strict'
+        const canvas = document.querySelector('#stage')
+        const ctx = canvas.getContext('2d')
+        const stateText = document.querySelector('#stateText')
+        const hpText = document.querySelector('#hpText')
+        const hpFill = document.querySelector('#hpFill')
+        const pips = [...document.querySelectorAll('.pip')]
+        const phaseText = document.querySelector('#phaseText')
+        const distanceText = document.querySelector('#distanceText')
+        const goalText = document.querySelector('#goalText')
+        const notice = document.querySelector('#notice')
+        const readoutText = document.querySelector('#readoutText')
+
+        const W = 1440, H = 810, FLOOR = 610, TAU = Math.PI * 2
+        const keys = new Set(), pressed = new Set()
+        const player = { x: 300, y: FLOOR, vy: 0, face: 1, onGround: true, mode: 'idle', modeTime: 0, attackTime: 0, attackHit: false, dash: 0, invuln: 0, hurt: 0 }
+        const enemy = { x: 1040, y: FLOOR, hp: 3, maxHp: 3, mode: 'idle', timer: 1.05, flash: 0, alpha: 1, hitStop: 0 }
+        const effects = { petals: [], projectiles: [], sparks: [], texts: [], shake: 0, slow: 1 }
+        const images = {}
+        let heroImage = null, dpr = 1, last = performance.now(), time = 0, noticeTimer = 0, audioContext = null
+
+        const clamp = (n, min, max) => Math.max(min, Math.min(max, n))
+        const held = (key) => keys.has(key)
+        const asset = (name, path) => { const image = new Image(); image.src = path; images[name] = image; return image }
+        asset('sky', '../assets/world2d/sky.webp')
+        asset('platform', '../assets/world2d/white-tide-platform.png')
+        asset('enemyIdle', '../assets/enemies/prism-petal-spirit-idle.png')
+        asset('enemyCharge', '../assets/enemies/prism-petal-spirit-charge-clean.png')
+        asset('enemyHit', '../assets/enemies/prism-petal-spirit-hit-clean.png')
+        asset('enemyStagger', '../assets/enemies/prism-petal-spirit-stagger.png')
+        const heroSource = asset('hero', '../assets/world2d/mini-dark-sylvia.png')
+
+        function resize() {
+          dpr = Math.min(2, window.devicePixelRatio || 1)
+          const rect = canvas.getBoundingClientRect()
+          canvas.width = Math.max(1, Math.round(rect.width * dpr))
+          canvas.height = Math.max(1, Math.round(rect.height * dpr))
+        }
+
+        function removeGreen(image) {
+          if (!image.naturalWidth) return null
+          const off = document.createElement('canvas')
+          off.width = image.naturalWidth
+          off.height = image.naturalHeight
+          const offCtx = off.getContext('2d')
+          offCtx.drawImage(image, 0, 0)
+          const data = offCtx.getImageData(0, 0, off.width, off.height)
+          for (let i = 0; i < data.data.length; i += 4) {
+            const r = data.data[i], g = data.data[i + 1], b = data.data[i + 2]
+            if (g > 132 && g > r * 1.2 && g > b * 1.14) data.data[i + 3] = 0
+            else if (g > 116 && g > r * 1.08 && g > b * 1.04) data.data[i + 3] = Math.max(0, Math.min(255, Math.round((g - r) * 2.7)))
+          }
+          offCtx.putImageData(data, 0, 0)
+          return off
+        }
+        heroSource.addEventListener('load', () => { heroImage = removeGreen(heroSource) })
+
+        function showNotice(message, duration = 1.5) {
+          notice.innerHTML = message
+          notice.classList.add('show')
+          noticeTimer = duration
+        }
+        function updateNotice(dt) {
+          if (noticeTimer <= 0) return
+          noticeTimer -= dt
+          if (noticeTimer <= 0) notice.classList.remove('show')
+        }
+        function ping() {
+          try {
+            audioContext ||= new AudioContext()
+            const oscillator = audioContext.createOscillator()
+            const gain = audioContext.createGain()
+            oscillator.frequency.value = 520
+            oscillator.type = 'sine'
+            gain.gain.setValueAtTime(.045, audioContext.currentTime)
+            gain.gain.exponentialRampToValueAtTime(.001, audioContext.currentTime + .12)
+            oscillator.connect(gain).connect(audioContext.destination)
+            oscillator.start(); oscillator.stop(audioContext.currentTime + .12)
+          } catch (_) { /* audio is optional */ }
+        }
+        function spawnPetals(x, y, count, bright = false) {
+          for (let i = 0; i < count; i += 1) {
+            const angle = Math.random() * TAU
+            const speed = 80 + Math.random() * 250
+            effects.petals.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 80, life: .65 + Math.random() * .75, size: 5 + Math.random() * 9, rot: Math.random() * TAU, vr: (Math.random() - .5) * 8, color: bright ? ['#ffe7a4', '#ff9fbc', '#a4e1d5'][i % 3] : ['#ff9fbc', '#a7dced', '#ffc979'][i % 3] })
+          }
+        }
+        function spawnSparks(x, y, count = 12) {
+          for (let i = 0; i < count; i += 1) {
+            const angle = Math.random() * TAU, speed = 90 + Math.random() * 180
+            effects.sparks.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: .3 + Math.random() * .4 })
+          }
+        }
+        function floatText(x, y, text, color = '#fff0ae') { effects.texts.push({ x, y, text, color, life: .9 }) }
+
+        function reset() {
+          Object.assign(player, { x: 300, y: FLOOR, vy: 0, face: 1, onGround: true, mode: 'idle', modeTime: 0, attackTime: 0, attackHit: false, dash: 0, invuln: 0, hurt: 0 })
+          Object.assign(enemy, { x: 1040, y: FLOOR, hp: 3, maxHp: 3, mode: 'idle', timer: 1.05, flash: 0, alpha: 1, hitStop: 0 })
+          effects.petals.length = 0; effects.projectiles.length = 0; effects.sparks.length = 0; effects.texts.length = 0; effects.shake = 0; effects.slow = 1
+          goalText.textContent = '靠近花灵，在花瓣收拢时用 J 打断蓄力'
+          readoutText.textContent = '先观察花瓣环，再寻找接近窗口'
+          showNotice('战斗测试开始　靠近花灵并观察它的蓄力圈', 2.2)
+          updateHud()
+        }
+        function setPlayerMode(mode) { if (player.mode !== mode) { player.mode = mode; player.modeTime = 0 } }
+        function attack() {
+          if (player.mode === 'attack' || player.hurt > 0) return
+          player.attackTime = 0; player.attackHit = false; setPlayerMode('attack'); ping()
+        }
+        function jump() {
+          if (player.onGround && player.hurt <= 0 && player.mode !== 'attack') { player.vy = -520; player.onGround = false; setPlayerMode('jump'); ping() }
+        }
+        function dash() {
+          if (!player.onGround && player.dash <= 0 && player.hurt <= 0) { player.dash = .2; setPlayerMode('dash'); spawnPetals(player.x, player.y - 70, 9) }
+        }
+        function hitEnemy() {
+          if (enemy.mode === 'defeated' || enemy.hitStop > 0) return
+          const interrupted = enemy.mode === 'charge'
+          enemy.hp = Math.max(0, enemy.hp - 1)
+          enemy.flash = .18; enemy.hitStop = .22; enemy.mode = enemy.hp <= 0 ? 'defeated' : 'hit'; enemy.timer = enemy.hp <= 0 ? 1.25 : .42
+          effects.shake = .18; effects.slow = .35; spawnPetals(enemy.x, enemy.y - 140, interrupted ? 28 : 18, true); spawnSparks(enemy.x, enemy.y - 120, 18); floatText(enemy.x, enemy.y - 270, interrupted ? 'BREAK' : 'HIT')
+          if (enemy.hp <= 0) { goalText.textContent = '棱镜已破裂，观察花灵消散后重生'; readoutText.textContent = '完成一次三格生命战斗循环，等待下一轮' } else if (interrupted) { goalText.textContent = '打断成功　趁花灵失衡再靠近一击'; readoutText.textContent = '蓄力窗口被打断，花瓣环不会生成' } else { goalText.textContent = '命中有效　保持距离，等待下一次蓄力'; readoutText.textContent = '普通命中会造成伤害，蓄力时命中反馈更强' }
+          ping()
+        }
+        function hurtPlayer() {
+          if (player.invuln > 0 || player.hurt > 0) return
+          player.hurt = .44; player.invuln = .9; player.vy = -230; setPlayerMode('hurt'); player.x = clamp(player.x - 75, 70, 1260); effects.shake = .12; spawnPetals(player.x, player.y - 90, 10); floatText(player.x, player.y - 200, 'OUCH', '#ffb9c7'); goalText.textContent = '被花瓣环击中　跳跃或空冲可以躲开'; readoutText.textContent = '受击后有短暂无敌时间，拉开距离再回到节奏'
+        }
+
+        function updatePlayer(dt) {
+          player.modeTime += dt; player.invuln = Math.max(0, player.invuln - dt)
+          if (player.hurt > 0) { player.hurt -= dt; player.vy += 1100 * dt; player.y += player.vy * dt; if (player.y >= FLOOR) { player.y = FLOOR; player.vy = 0; player.onGround = true }; if (player.hurt <= 0) setPlayerMode('idle'); return }
+          const axis = (held('d') || held('arrowright') ? 1 : 0) - (held('a') || held('arrowleft') ? 1 : 0)
+          if (player.mode === 'attack') {
+            player.attackTime += dt
+            if (!player.attackHit && player.attackTime > .08 && player.attackTime < .24 && Math.abs(enemy.x - player.x) < 190 && enemy.mode !== 'defeated') { player.attackHit = true; hitEnemy() }
+            if (player.attackTime >= .32) setPlayerMode('idle')
+          } else if (player.mode === 'dash') {
+            player.dash -= dt; player.x += player.face * 720 * dt; if (player.dash <= 0) setPlayerMode(player.onGround ? 'idle' : 'jump')
+          } else {
+            if (axis) { player.face = axis; player.x += axis * (held('shift') ? 330 : 235) * dt; if (player.onGround) setPlayerMode('run') }
+            else if (player.onGround) setPlayerMode('idle')
+            if (!player.onGround) { player.vy += 1100 * dt; player.y += player.vy * dt; if (player.y >= FLOOR) { player.y = FLOOR; player.vy = 0; player.onGround = true; setPlayerMode(axis ? 'run' : 'idle') } }
+          }
+          player.x = clamp(player.x, 70, 1260)
+        }
+        function updateEnemy(dt) {
+          enemy.flash = Math.max(0, enemy.flash - dt); enemy.hitStop = Math.max(0, enemy.hitStop - dt)
+          if (enemy.mode === 'idle') {
+            enemy.timer -= dt
+            if (enemy.timer <= 0 && Math.abs(enemy.x - player.x) < 560) { enemy.mode = 'charge'; enemy.timer = .88; goalText.textContent = '花瓣正在收拢　J 是打断窗口'; readoutText.textContent = '看到环形光圈时挥击，成功会出现 BREAK'; showNotice('<b>蓄力窗口</b>　现在靠近并按 J', 1.25) }
+          } else if (enemy.mode === 'charge') {
+            enemy.timer -= dt
+            if (enemy.timer <= 0) { enemy.mode = 'cast'; enemy.timer = 1.05; effects.projectiles.push({ x: enemy.x - 110, y: enemy.y - 120, vx: -400, spin: 0, life: 2.4 }); goalText.textContent = '花瓣环已发射　跳跃或空冲躲避'; readoutText.textContent = '花瓣环会沿地面偏上位置飞行，留意碰撞范围'; showNotice('花瓣环已发射　跳起或空冲', 1.2) }
+          } else if (enemy.mode === 'cast') {
+            enemy.timer -= dt; if (enemy.timer <= 0) { enemy.mode = 'idle'; enemy.timer = 1.25 }
+          } else if (enemy.mode === 'hit') {
+            enemy.timer -= dt; if (enemy.timer <= 0) { enemy.mode = 'idle'; enemy.timer = .7; goalText.textContent = '花灵恢复漂浮　继续寻找下一次蓄力'; readoutText.textContent = '靠近、挥击、后撤，重复三次即可完成测试' }
+          } else if (enemy.mode === 'defeated') {
+            enemy.timer -= dt; enemy.alpha = Math.max(0, enemy.timer / 1.25); if (enemy.timer <= 0) { enemy.mode = 'idle'; enemy.timer = 1.2; enemy.hp = enemy.maxHp; enemy.alpha = 1; goalText.textContent = '花灵重新显影　继续测试下一轮'; readoutText.textContent = '棱镜稳定度恢复为 3 格，战斗循环已重置'; showNotice('折光花灵重新显影', 1.1) }
+          }
+        }
+        function updateProjectiles(dt) {
+          for (let i = effects.projectiles.length - 1; i >= 0; i -= 1) {
+            const projectile = effects.projectiles[i]; projectile.x += projectile.vx * dt; projectile.spin += dt * 7; projectile.life -= dt
+            if (Math.hypot(projectile.x - player.x, projectile.y - (player.y - 100)) < 56) { hurtPlayer(); projectile.life = 0 }
+            if (projectile.life <= 0 || projectile.x < -100) effects.projectiles.splice(i, 1)
+          }
+        }
+        function updateEffects(dt) {
+          for (let i = effects.petals.length - 1; i >= 0; i -= 1) { const p = effects.petals[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 360 * dt; p.rot += p.vr * dt; p.life -= dt; if (p.life <= 0) effects.petals.splice(i, 1) }
+          for (let i = effects.sparks.length - 1; i >= 0; i -= 1) { const p = effects.sparks[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; if (p.life <= 0) effects.sparks.splice(i, 1) }
+          for (let i = effects.texts.length - 1; i >= 0; i -= 1) { const t = effects.texts[i]; t.y -= 42 * dt; t.life -= dt; if (t.life <= 0) effects.texts.splice(i, 1) }
+          effects.shake = Math.max(0, effects.shake - dt); effects.slow += (1 - effects.slow) * Math.min(1, dt * 8)
+        }
+
+        function drawSky() {
+          ctx.fillStyle = '#0d1d2d'; ctx.fillRect(0, 0, W, H)
+          const sky = images.sky
+          if (sky.complete && sky.naturalWidth) { const scale = Math.max(W / sky.naturalWidth, H / sky.naturalHeight); const width = sky.naturalWidth * scale, height = sky.naturalHeight * scale; ctx.globalAlpha = .52; ctx.drawImage(sky, (W - width) / 2, (H - height) / 2, width, height); ctx.globalAlpha = 1 }
+          const glow = ctx.createRadialGradient(720, 300, 20, 720, 300, 650); glow.addColorStop(0, 'rgba(142,225,220,.2)'); glow.addColorStop(.55, 'rgba(45,111,133,.12)'); glow.addColorStop(1, 'rgba(4,18,29,.62)'); ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H)
+          ctx.strokeStyle = 'rgba(255, 238, 183, .16)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(1180, 170, 110, 0, TAU); ctx.arc(1180, 170, 150, 0, TAU); ctx.stroke()
+          ctx.fillStyle = 'rgba(6, 24, 36, .3)'; ctx.fillRect(0, FLOOR + 15, W, H - FLOOR)
+        }
+        function drawArena() {
+          const platform = images.platform
+          if (platform.complete && platform.naturalWidth) { ctx.globalAlpha = .88; ctx.drawImage(platform, 0, 0, platform.naturalWidth, platform.naturalHeight, 0, FLOOR - 30, W, 165); ctx.globalAlpha = 1 }
+          ctx.strokeStyle = 'rgba(255,236,178,.66)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, FLOOR + 4); ctx.lineTo(W, FLOOR + 4); ctx.stroke()
+          ctx.strokeStyle = 'rgba(255,246,212,.1)'; ctx.lineWidth = 1; for (let x = 0; x < W; x += 98) { ctx.beginPath(); ctx.moveTo(x, FLOOR + 54); ctx.lineTo(x + 48, FLOOR + 54); ctx.stroke() }
+        }
+        function drawEnemy() {
+          if (enemy.alpha <= 0) return
+          const bob = Math.sin(time * 2.15) * 8, image = enemy.mode === 'charge' ? images.enemyCharge : enemy.mode === 'hit' ? images.enemyHit : enemy.mode === 'defeated' ? images.enemyStagger : images.enemyIdle
+          ctx.save(); ctx.globalAlpha = enemy.alpha; ctx.fillStyle = 'rgba(4, 17, 27, .42)'; ctx.beginPath(); ctx.ellipse(enemy.x, enemy.y + 9, 78, 12, 0, 0, TAU); ctx.fill(); ctx.restore()
+          if (image.complete && image.naturalWidth) { ctx.save(); ctx.globalAlpha = enemy.alpha; if (enemy.mode === 'hit') { ctx.translate(Math.sin(time * 90) * 4, 0); ctx.filter = enemy.flash > 0 ? 'brightness(1.8) saturate(1.25)' : 'none' }; ctx.drawImage(image, enemy.x - 140, enemy.y - 300 + bob, 280, 306); ctx.restore() }
+          if (enemy.mode === 'charge') { ctx.save(); ctx.globalAlpha = .62 + Math.sin(time * 15) * .12; ctx.strokeStyle = '#ffe6a0'; ctx.lineWidth = 3; ctx.setLineDash([9, 9]); ctx.beginPath(); ctx.arc(enemy.x, enemy.y - 150 + bob, 138 + Math.sin(time * 6) * 5, 0, TAU); ctx.stroke(); ctx.restore() }
+          if (enemy.mode === 'cast') { ctx.save(); ctx.globalAlpha = .5 + Math.sin(time * 12) * .15; ctx.strokeStyle = '#ffb1c5'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(enemy.x, enemy.y - 142 + bob, 124, 0, TAU); ctx.stroke(); ctx.restore() }
+        }
+        function drawPlayer() {
+          ctx.save(); ctx.globalAlpha = player.invuln > 0 ? .52 : 1; ctx.fillStyle = 'rgba(4, 17, 27, .38)'; ctx.beginPath(); ctx.ellipse(player.x, player.y + 8, 38, 9, 0, 0, TAU); ctx.fill()
+          if (heroImage) { const frame = player.mode === 'attack' ? 11 : player.mode === 'run' ? 4 + (Math.floor(player.modeTime * 12) % 4) : player.mode === 'dash' ? 9 : 0; const fw = heroImage.width / 4, fh = heroImage.height / 3; ctx.translate(player.x, player.y); ctx.scale(player.face, 1); ctx.drawImage(heroImage, (frame % 4) * fw, Math.floor(frame / 4) * fh, fw, fh, -78, -190, 156, 190) }
+          else { ctx.fillStyle = '#f4d8de'; ctx.beginPath(); ctx.arc(player.x, player.y - 125, 23, 0, TAU); ctx.fill(); ctx.fillStyle = '#8dd8dc'; ctx.fillRect(player.x - 25, player.y - 99, 50, 64) }
+          ctx.restore()
+          if (player.mode === 'attack') { ctx.save(); ctx.globalAlpha = Math.max(0, 1 - player.attackTime / .32); ctx.strokeStyle = '#fff0ac'; ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(player.x + player.face * 20, player.y - 112, 78, -1.15 * player.face, .72 * player.face); ctx.stroke(); ctx.restore() }
+          if (player.mode === 'dash') { ctx.save(); ctx.globalAlpha = .45; ctx.strokeStyle = '#a9e7dd'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(player.x - player.face * 80, player.y - 98); ctx.lineTo(player.x - player.face * 20, player.y - 98); ctx.stroke(); ctx.restore() }
+        }
+        function drawProjectiles() { for (const p of effects.projectiles) { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.spin); ctx.strokeStyle = '#fff4cd'; ctx.lineWidth = 3; ctx.fillStyle = '#f69bb8'; ctx.beginPath(); ctx.moveTo(-34, 0); ctx.quadraticCurveTo(0, -22, 34, 0); ctx.quadraticCurveTo(0, 22, -34, 0); ctx.fill(); ctx.stroke(); ctx.strokeStyle = '#b9e5e4'; ctx.beginPath(); ctx.moveTo(-22, 0); ctx.lineTo(22, 0); ctx.stroke(); ctx.restore() } }
+        function drawEffects() { for (const p of effects.petals) { ctx.save(); ctx.globalAlpha = Math.max(0, p.life); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = p.color; ctx.strokeStyle = 'rgba(255,248,227,.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -p.size); ctx.quadraticCurveTo(p.size * .9, -p.size * .15, 0, p.size); ctx.quadraticCurveTo(-p.size * .9, -p.size * .15, 0, -p.size); ctx.fill(); ctx.stroke(); ctx.restore() }; for (const p of effects.sparks) { ctx.save(); ctx.globalAlpha = Math.max(0, p.life / .7); ctx.fillStyle = '#fff2ac'; ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, TAU); ctx.fill(); ctx.restore() }; for (const t of effects.texts) { ctx.save(); ctx.globalAlpha = Math.min(1, t.life * 2); ctx.fillStyle = t.color; ctx.font = '700 22px ui-monospace, Consolas, monospace'; ctx.textAlign = 'center'; ctx.fillText(t.text, t.x, t.y); ctx.restore() } }
+        function updateHud() {
+          const labels = { idle: 'FLOATING', charge: 'CHARGE · BREAKABLE', cast: 'PETAL RING', hit: 'STAGGER', defeated: 'DISPERSE' }
+          stateText.textContent = labels[enemy.mode] || 'FLOATING'; hpText.textContent = `${enemy.hp} / ${enemy.maxHp}`; hpFill.style.width = `${enemy.hp / enemy.maxHp * 100}%`; pips.forEach((pip, index) => pip.classList.toggle('on', index < enemy.hp)); distanceText.textContent = `${Math.round(Math.abs(enemy.x - player.x))} px`; phaseText.textContent = enemy.mode === 'charge' ? '可打断' : enemy.mode === 'cast' ? '躲避' : enemy.mode === 'defeated' ? '重生中' : '观察'
+        }
+        function draw() {
+          const rect = canvas.getBoundingClientRect(), sx = rect.width / W, sy = rect.height / H
+          ctx.setTransform(dpr * sx, 0, 0, dpr * sy, 0, 0); ctx.clearRect(0, 0, W, H); ctx.save(); if (effects.shake > 0) ctx.translate((Math.random() - .5) * 10, (Math.random() - .5) * 7); drawSky(); drawArena(); drawProjectiles(); drawEnemy(); drawEffects(); drawPlayer(); ctx.restore()
+        }
+        function frame(now) {
+          const rawDt = Math.min(.033, (now - last) / 1000); last = now; const dt = rawDt * effects.slow; time += dt; updatePlayer(dt); updateEnemy(dt); updateProjectiles(dt); updateEffects(rawDt); updateNotice(rawDt); updateHud(); draw(); requestAnimationFrame(frame)
+        }
+        function keyDown(event) {
+          const key = event.key.toLowerCase(); if ([' ', 'arrowleft', 'arrowright', 'j', 'r', 'shift'].includes(key)) event.preventDefault(); if (!pressed.has(key)) { if (key === 'j') attack(); if (key === 'r') reset(); if (key === ' ') jump(); if (key === 'shift') dash() } pressed.add(key); keys.add(key)
+        }
+        function keyUp(event) { const key = event.key.toLowerCase(); pressed.delete(key); keys.delete(key) }
+        window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp); window.addEventListener('resize', resize); canvas.addEventListener('pointerdown', attack)
+        document.querySelectorAll('.mobile-controls button').forEach((button) => { const key = button.dataset.key; const down = (event) => { event.preventDefault(); keys.add(key); if (key === ' ') jump(); if (key === 'shift') dash(); if (key === 'j') attack() }; const up = (event) => { event.preventDefault(); keys.delete(key) }; button.addEventListener('pointerdown', down); button.addEventListener('pointerup', up); button.addEventListener('pointercancel', up); button.addEventListener('pointerleave', up) })
+        resize(); reset(); requestAnimationFrame(frame)
+      })()
+    </script>
+  </body>
+</html>
