@@ -15,10 +15,10 @@ export const ease = (v: number) => { const t = clamp01(v); return t * t * (3 - 2
 export const PAPER_LAYOUT = [
   // tile   rest X/Z/yaw          spring X/Y/Z            summer X/Z           watch
   [0, -0.66, 7.46, -0.12,  -0.66, Y + 0.075, 7.46,  0.18, 6.38, false],
-  [2,  0.98, 7.62, -0.09,   1.32, 1.068,     7.45,  0.20, 6.08, false], // Spring Step 2 -> watchStand (1.125)
+  [2,  0.98, 7.62, -0.09,   1.32, 1.098,     7.45,  0.20, 6.08, false], // Spring Step 2 -> watchStand (1.168)
   [3, -1.58, 7.48,  0.24,  -1.58, Y + 0.088, 7.48,  0.21, 5.78, false],
   [4, -0.96, 6.88, -0.28,  -0.96, Y + 0.068, 6.88,  0.20, 5.48, false],
-  [5,  0.64, 6.79,  0.31,   1.00, 0.955,     7.26,  0.17, 5.18, false], // Spring Step 1 (0.827 -> 0.955)
+  [5,  0.64, 6.79,  0.31,   1.00, 0.968,     7.26,  0.17, 5.18, false], // Spring Step 1 (0.827 -> 0.968)
   [1, -1.21, 8.17, -0.14,  -1.21, Y + 0.082, 8.17,  0.16, 4.88, false],
   [7,  ARCHIVE.lift.x, ARCHIVE.lift.z, 0, ARCHIVE.lift.x, ARCHIVE.lift.peak, ARCHIVE.lift.z, ARCHIVE.lift.x, ARCHIVE.lift.z, true],
   [6,  ARCHIVE.wall.x, ARCHIVE.wall.z, 0, ARCHIVE.wall.x, ARCHIVE.wall.y,    ARCHIVE.wall.z, ARCHIVE.wall.x, ARCHIVE.wall.z, false],

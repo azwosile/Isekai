@@ -7,6 +7,7 @@ import { WindProgress, WINDS, type Wind } from './progress.ts'
 import { DeskScene } from './desk-scene.ts'
 import { TowerStage } from './tower-stage.ts'
 import { HUD, el } from './hud.ts'
+import { clearChapter1Handoff, readChapter1Handoff } from '../../shared/chapter-handoff.ts'
 import './windclock.css'
 
 // Development and Pages use the repository assets. The single HTML build
@@ -14,7 +15,7 @@ import './windclock.css'
 declare global {
   interface Window {
     __windAsset?: (url: string) => string
-    __windclock?: { read: typeof read; ready: Promise<void> }
+    __windclock?: { read: typeof read; ready: Promise<void>; qaPrepareBoss?: () => Promise<void>; qaShowItem?: (id: Parameters<HUD['showItemPickup']>[0]) => void; handoff?: ReturnType<typeof readChapter1Handoff> }
   }
 }
 
@@ -39,6 +40,7 @@ const tower = new TowerStage(
 const lifetime = new AbortController()
 const { signal } = lifetime
 const hud = new HUD(scene, tower, setWind)
+scene.onItemPickup = id => hud.showItemPickup(id)
 const menu = el<HTMLDialogElement>('#menu')
 const mode = () => store.read.getState().activeDimension
 const paper = () => mode() === 'world_2d'
@@ -62,12 +64,16 @@ const stage = createStage<MainWorld, DimensionState<MainWorld>>({
   reality_3d: canvas => {
     world = mountWhiteTideStage(canvas, {
       store, sfx: sound, chapter: scene, resolveAsset, source2DCanvas: canvas2,
-      onRefresh2DPhoto: (dt, showAnchor) => tower.photo(dt, showAnchor, scene.erasing),
+      onRefresh2DPhoto: (dt, showAnchor) => tower.photo(dt, showAnchor, scene.erasing ? scene.eraserZone : false),
       onRequestEnter2D: snapshot => { void enter(snapshot) },
       onPromptChange: () => {},
       onSnapPhase: () => {},
       onPrintStatusChange: s => hud.printStatus(s),
       onWallSelfieBanner: text => hud.setEchoBanner(text),
+      onBossAmbushComplete: () => {
+        if (!completedAt) completedAt = played
+        openPage('ending')
+      },
     })
     return world
   },
@@ -204,10 +210,10 @@ function openPage(kind: 'help' | 'pause' | 'ending' | 'restart') {
   el('#help').hidden = kind !== 'help'
   el('#settings').hidden = end || confirm
   el('#commands').textContent = 'WASD 移动　空格跳跃　Shift 跑步 / 空冲　E 交互　J 挥斩　K / 右键回溯　0 停风　1–4 切季　B 归位　F 回正镜头　P 性能　Esc 暂停'
-  el('#menu h1').textContent = end ? '轮廓蓝图已接入' : confirm ? '从头开始？' : kind === 'help' ? '操作手册' : '相纸之间'
+  el('#menu h1').textContent = end ? '第三关 · 暗黑覆写（开发中）' : confirm ? '从头开始？' : kind === 'help' ? '操作手册' : '相纸之间'
   const mins = Math.floor(completedAt / 60), secs = Math.floor(completedAt % 60)
   el('#menuText').textContent = end
-    ? `「轮廓蓝图已回传至房角大型 3D 打印机。」\n磁吸 2 / 2　·　回溯 ${scene.desk.rewinds + tower.tower.rewinds} 次　·　${mins} 分 ${String(secs).padStart(2, '0')} 秒`
+    ? `「蓝图投射被骤然打断——等身暗黑希尔薇娅现身桌畔，举起造物相机将你拍入未知的暗黑相纸。第三关 2D 暗黑领域正在开发中。」\n磁吸 2 / 2　·　回溯 ${scene.desk.rewinds + tower.tower.rewinds} 次　·　花灵击破 ${tower.tower.spiritShatters}/4　·　${mins} 分 ${String(secs).padStart(2, '0')} 秒`
     : confirm ? '当前进度会清空，确定要重新试玩第二关吗？'
     : kind === 'help' ? '第二关 · 风的刻度' : '已暂停　 /　风的刻度'
   el('#resume').textContent = end ? '等身漫游' : confirm ? '取消' : '继续'
@@ -245,12 +251,12 @@ async function restart() {
 
 async function avatar() {
   if (locked() || paper()) return
-  if (!progress.collected && !full()) return
+  if (!progress.projected && !full()) return
   loadingActor = true
   resetInput()
   try {
     await world.toggleAvatarMode()
-    if (full() && progress.collected) {
+    if (full() && progress.projected) {
       world.cycleEp6Expression()
       world.toggleEp6Wave()
     }
@@ -317,6 +323,15 @@ function hotkey(e: KeyboardEvent) {
       }
       return
     }
+    if (code === 'Tab') {
+      e.stopImmediatePropagation()
+      e.preventDefault()
+      if (!e.repeat) {
+        scene.switchEraserZone()
+        refreshHUD()
+      }
+      return
+    }
   }
   if (code === 'Space' || code.startsWith('Arrow') || code === 'KeyH' || code === 'KeyK') e.preventDefault()
   if (e.repeat) return
@@ -330,7 +345,7 @@ function hotkey(e: KeyboardEvent) {
   if (code === 'KeyP') { hud.perf = !hud.perf; refreshHUD() }
   if (code === 'KeyT' && !paper()) {
     e.stopImmediatePropagation()
-    if (progress.collected || full()) void avatar()
+    if (progress.projected || full()) void avatar()
     return
   }
   if (/^(Digit|Numpad)[0-4]$/.test(code)) setWind(WINDS[Number(code.at(-1))]!)
@@ -423,14 +438,6 @@ function tick(now: number) {
     el('#veil').style.opacity = String(returnFade * 3.75)
   }
   if (hud.perf && now - lastStats > 350) { lastStats = now; hud.showPerf(world.getRuntimeInfo(), paper()) }
-  if (progress.collected && !completedAt) {
-    completedAt = played
-    hud.say('已收录 · 轮廓蓝图，正在同步至房角大型打印机…')
-  }
-  if (completedAt && played - completedAt > 1.45 && !endingShown && !loadingActor) {
-    openPage('ending')
-    return
-  }
   raf = requestAnimationFrame(tick)
 }
 
@@ -450,7 +457,8 @@ function read() {
   return {
     state: store.read.getState(), elapsed: played, completedAt, menu: menu.open,
     echo: scene.echo ? { ...scene.echo } : null,
-    erasing: scene.erasing, eraseRatio: progress.eraseRatio, sketchErased: progress.sketchErased,
+    erasing: scene.erasing, eraserZone: scene.eraserZone, eraseRatio: progress.eraseRatio, eraseRatios: [...progress.eraseRatios],
+    sketchErased: progress.sketchErased, sketch2Erased: progress.sketch2Erased, projected: progress.projected,
     world3d: world?.getRuntimeInfo(), frames3D: scene.rendered, frames2D: tower.frames, previews: tower.previews,
     desk: { position: { ...d.pos }, velocity: { ...d.vel }, platform: d.platform, action: d.nearby(), shadow: d.shadowY,
       jumps: d.jumps, rewinds: d.rewinds, recoveries: d.recoveries, clock: d.clock,
@@ -466,8 +474,14 @@ function read() {
   }
 }
 
+const chapter1Handoff = readChapter1Handoff()
+
 async function boot() {
   progress.begin()
+  if (chapter1Handoff) {
+    progress.setWind(chapter1Handoff.lastSeason)
+    clearChapter1Handoff()
+  }
   await stage.activate('reality_3d')
   await Promise.all([world.ready, tower.ready])
   if (signal.aborted) return
@@ -479,11 +493,32 @@ async function boot() {
   refreshHUD()
   el('#play').hidden = false
   el('#load').hidden = true
+  if (chapter1Handoff) {
+    hud.showItemPickup(
+      'handoff_remote',
+      `????????? ${chapter1Handoff.clearedRooms}/${chapter1Handoff.roomCount} ? ?? ${chapter1Handoff.leaves}/6 ? ?? ${chapter1Handoff.chimes}??????????`,
+    )
+  }
   run()
 }
 
 const ready = boot()
-window.__windclock = { read, ready }
+const qaMode = new URLSearchParams(location.search).has('qa')
+async function qaPrepareBoss() {
+  if (!qaMode) return
+  progress.mount()
+  await store.switchTo('world_2d', 'wall-photo', () => true)
+  progress.activate(1)
+  progress.activate(2)
+  await store.switchTo('reality_3d', 'mini-printer', () => true)
+  progress.takeBlueprint()
+  scene.desk.place('desk')
+  scene.desk.pos.x = 1.54
+  scene.desk.pos.z = 7.12
+  scene.updateView(0.016)
+  refreshHUD()
+}
+window.__windclock = qaMode ? { read, ready, qaPrepareBoss, qaShowItem: (id: Parameters<HUD['showItemPickup']>[0]) => hud.showItemPickup(id), handoff: chapter1Handoff } : { read, ready }
 ready.catch(error => {
   console.error(error)
   el('#load span').textContent = '未能展开相纸。请使用支持 WebGL 2 的浏览器并开启图形加速。' + String(error)

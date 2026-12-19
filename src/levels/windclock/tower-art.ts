@@ -1,6 +1,6 @@
 import { PRISM_ATLAS_FRAMES } from '../prism-combat/atlas.ts'
 import {
-  IRON_ARC_REACH, NODES, RETURN_PADS, SKETCH_WALL,
+  IRON_ARC_REACH, NODES, RETURN_PADS, SKETCH_WALLS,
   type BellTower, type TowerPetal, type TowerSpirit,
 } from './tower.ts'
 
@@ -80,99 +80,218 @@ function drawArcLink(c: Ctx, x1: number, y1: number, x2: number, y2: number, tim
 }
 
 /**
- * Hand-drawn graphite pencil Sketch Wall on Terrace 1 that progressively wipes away
- * top-to-bottom & stroke-by-stroke as the player rubs the 3D Rubber Eraser across the photo!
+ * Refined hand-drawn Architectural Draft Archway / Ruin Pillar (手绘废案拱门线稿):
+ * Translucent cream tracing-paper strip + masking-tape corners + fluted Roman pillar & arch pencil
+ * linework + perspective vanishing extension lines + graphite diagonal cross-hatching + artist's
+ * vermilion red-pencil revision circle & dimension ticks. Rubbing with the 3D Rubber Eraser
+ * progressively cuts translucent swipe channels across the sheet and fades graphite strokes away.
  */
-function drawSketchWall(c: Ctx, t: BellTower, time: number, preview: boolean) {
-  const remaining = t.progress.sketchErased ? 0 : max(0, 1 - t.progress.eraseRatio)
+function drawSketchArch(
+  c: Ctx,
+  t: BellTower,
+  wall: (typeof SKETCH_WALLS)[number],
+  time: number,
+  preview: boolean,
+) {
+  const ratio = t.progress.eraseRatios[wall.id]
+  const erased = wall.id === 0 ? t.progress.sketchErased : t.progress.sketch2Erased
+  const remaining = erased ? 0 : max(0, 1 - ratio)
   if (remaining <= 0.01) return
 
-  const { x, y, w, h } = SKETCH_WALL
-  const shake = t.sketchThudTimer > 0 ? sin(time * 58) * 5 * (t.sketchThudTimer / 0.28) : 0
+  const { x, y, w, h } = wall
+  const thud = t.sketchThudTimers[wall.id]
+  const shake = thud > 0 ? sin(time * 58) * 5.5 * (thud / 0.28) : 0
+  const padX = 14
+  const padY = 8
+
   c.save()
   c.translate(x + shake, y)
 
-  // Clip visible height slightly as rubbing progresses + fade individual strokes for tactile erasing
-  const visTop = h * (1 - remaining) * 0.36
-  const visH = h - visTop
-  c.globalAlpha = min(1, 0.28 + remaining * 0.78)
-
-  // Paper drafting-tape backing block
-  c.fillStyle = 'rgba(247, 240, 224, 0.86)'
+  // Translucent tracing paper card slightly faded as eraser rubs through it
+  const sheetAlpha = min(1, 0.24 + remaining * 0.78)
+  c.globalAlpha = sheetAlpha
+  const paperGrad = c.createLinearGradient(-padX, 0, w + padX, h)
+  paperGrad.addColorStop(0, 'rgba(250, 245, 232, 0.90)')
+  paperGrad.addColorStop(0.5, 'rgba(244, 236, 218, 0.85)')
+  paperGrad.addColorStop(1, 'rgba(235, 224, 200, 0.90)')
+  c.fillStyle = paperGrad
   c.beginPath()
-  c.roundRect(-6, visTop, w + 12, visH, 6)
+  // Hand-cut slightly organic paper border
+  c.moveTo(-padX, 4)
+  c.lineTo(w + padX - 2, -2)
+  c.lineTo(w + padX + 2, h - 3)
+  c.lineTo(-padX + 2, h + 1)
+  c.closePath()
   c.fill()
 
-  // Dense hand-drawn graphite cross-hatching strokes (progressively thinned as eraseRatio grows)
-  const totalStrokes = 18
-  const keepStrokes = Math.ceil(totalStrokes * remaining)
-  c.lineCap = 'round'
-  for (let i = 0; i < keepStrokes; i++) {
-    const sy = visTop + 8 + ((i + 0.5) / totalStrokes) * (visH - 16)
-    const wobble = sin(i * 2.7) * 5
-    c.strokeStyle = i % 3 === 0 ? '#2b323d' : '#4a5565'
-    c.lineWidth = i % 2 === 0 ? 4.2 : 2.8
+  // Subtle paper deckle edge + warm drafting shadow
+  c.strokeStyle = 'rgba(130, 112, 86, 0.58)'
+  c.lineWidth = 1.6
+  c.stroke()
+
+  // Corner drafting masking-tape strips (纸胶带贴角)
+  if (remaining > 0.18) {
+    c.save()
+    c.fillStyle = 'rgba(242, 223, 174, 0.82)'
+    c.strokeStyle = 'rgba(176, 148, 96, 0.5)'
+    c.lineWidth = 1
+    for (const [tx, ty, rot] of [
+      [-padX + 4, 6, -0.42],
+      [w + padX - 4, 4, 0.38],
+      [-padX + 6, h - 8, 0.34],
+      [w + padX - 6, h - 8, -0.36],
+    ] as const) {
+      c.save()
+      c.translate(tx, ty)
+      c.rotate(rot)
+      c.fillRect(-13, -5, 26, 10)
+      c.strokeRect(-13, -5, 26, 10)
+      c.restore()
+    }
+    c.restore()
+  }
+
+  // Faint drafting perspective extension lines extending past the paper silhouette (透视延伸辅助线)
+  c.save()
+  c.strokeStyle = 'rgba(66, 84, 106, 0.42)'
+  c.lineWidth = 1.15
+  c.setLineDash([5, 4])
+  for (const hy of [14, 54, h - 36, h - 8]) {
     c.beginPath()
-    c.moveTo(-4 + wobble, sy - 7)
-    c.lineTo(w + 4 - wobble, sy + 7)
+    c.moveTo(-padX - 10, hy)
+    c.lineTo(w + padX + 10, hy)
     c.stroke()
-    if (i % 2 === 0) {
-      c.strokeStyle = '#384354cc'
-      c.lineWidth = 2.4
+  }
+  c.beginPath()
+  c.moveTo(w * 0.5, -18); c.lineTo(w * 0.5, h + 10)
+  c.stroke()
+  c.setLineDash([])
+  c.restore()
+
+  // Fine architectural Roman pillar & carved arch pencil outline (未完工石门/拱柱线稿)
+  c.save()
+  c.lineCap = 'round'
+  c.lineJoin = 'round'
+  c.strokeStyle = '#2d3744'
+  c.lineWidth = 2.4
+  // Capital cornice block
+  c.strokeRect(2, 14, w - 4, 16)
+  c.strokeRect(7, 30, w - 14, 10)
+  // Plinth base block
+  c.strokeRect(1, h - 22, w - 2, 18)
+  c.strokeRect(6, h - 34, w - 12, 12)
+  // Fluted pillar shafts & inner sealed arch frame
+  c.strokeRect(9, 40, w - 18, h - 74)
+  for (const fx of [17, w * 0.5, w - 17]) {
+    c.lineWidth = 1.35
+    c.strokeStyle = 'rgba(45, 55, 68, 0.72)'
+    c.beginPath()
+    c.moveTo(fx, 44); c.lineTo(fx, h - 38)
+    c.stroke()
+  }
+  // Inner Roman arch curve inside the draft stone doorway
+  c.strokeStyle = '#26303d'
+  c.lineWidth = 2.2
+  c.beginPath()
+  c.arc(w * 0.5, 86, w * 0.34, PI, 0)
+  c.lineTo(w * 0.84, h - 36)
+  c.moveTo(w * 0.16, 86)
+  c.lineTo(w * 0.16, h - 36)
+  c.stroke()
+
+  // Delicate graphite diagonal cross-hatching shading along right shadow edge (细腻铅笔排线)
+  const totalHatch = 22
+  const keepHatch = Math.ceil(totalHatch * remaining)
+  for (let i = 0; i < keepHatch; i++) {
+    const u = i / totalHatch
+    const hy = 38 + u * (h - 76)
+    const len = 14 + (i % 3) * 6
+    c.strokeStyle = i % 2 === 0 ? 'rgba(42, 52, 66, 0.72)' : 'rgba(72, 84, 102, 0.52)'
+    c.lineWidth = i % 3 === 0 ? 1.8 : 1.2
+    c.beginPath()
+    c.moveTo(w - 10 - len, hy + 5)
+    c.lineTo(w - 8, hy - 5)
+    c.stroke()
+    if (i % 2 === 0 && remaining > 0.35) {
       c.beginPath()
-      c.moveTo(w + 2, sy - 9)
-      c.lineTo(-2, sy + 9)
+      c.moveTo(10, hy - 3)
+      c.lineTo(10 + len * 0.7, hy + 5)
       c.stroke()
     }
   }
 
-  // Rough hand-sketched graphite outline border + giant pencil "×" barrier mark
-  c.strokeStyle = '#252c36'
-  c.lineWidth = 3.2
-  c.setLineDash([9, 5])
-  c.strokeRect(-4, visTop + 2, w + 8, visH - 4)
-  c.setLineDash([])
+  // Right-edge vertical dimension scale & tick marks (工程尺标)
+  c.strokeStyle = 'rgba(76, 92, 112, 0.65)'
+  c.lineWidth = 1.1
+  c.beginPath()
+  c.moveTo(w + 7, 16); c.lineTo(w + 7, h - 16)
+  for (let ty = 16; ty <= h - 16; ty += 22) {
+    c.moveTo(w + 4, ty); c.lineTo(w + 10, ty)
+  }
+  c.stroke()
+  c.restore()
 
-  if (remaining > 0.22) {
-    c.strokeStyle = '#1f2630dd'
-    c.lineWidth = 5
+  // Artist's vermilion red-pencil revision circle & "废稿" annotation (绘师红铅批注圈)
+  if (remaining > 0.20) {
+    c.save()
+    c.globalAlpha = sheetAlpha * min(1, (remaining - 0.12) * 1.4)
+    c.strokeStyle = '#cf4b42'
+    c.lineWidth = 2.4
     c.beginPath()
-    c.moveTo(6, visTop + 18); c.lineTo(w - 6, visTop + visH - 18)
-    c.moveTo(w - 6, visTop + 18); c.lineTo(6, visTop + visH - 18)
+    c.ellipse(w * 0.5, h * 0.49, w * 0.44, 24, -0.14, 0.15, TAU + 0.45)
     c.stroke()
+    // Double red revision strike line
+    c.lineWidth = 2.1
+    c.beginPath()
+    c.moveTo(10, h * 0.49 - 9); c.lineTo(w - 8, h * 0.49 + 8)
+    c.stroke()
+    c.fillStyle = '#c43e36'
+    c.font = 'bold 11px "Microsoft YaHei", sans-serif'
+    c.textAlign = 'center'
+    c.fillText(wall.id === 0 ? 'DRAFT · 01' : 'DRAFT · 02', w * 0.5, h * 0.49 + 37)
+    c.restore()
   }
 
-  // Soft rubber smudge dust when partially erased
-  if (t.progress.eraseRatio > 0.03) {
-    c.fillStyle = 'rgba(255, 250, 238, 0.72)'
-    for (let k = 0; k < 6; k++) {
-      const rx = ((k * 19) % (w + 6)) - 3
-      const ry = visTop + ((k * 31) % max(20, visH))
+  // Realistic translucent curved rubber-eraser swipe tracks cutting through the paper as ratio increases!
+  if (ratio > 0.03) {
+    c.save()
+    const swipeCount = Math.min(8, Math.ceil(ratio * 8))
+    c.lineCap = 'round'
+    for (let k = 0; k < swipeCount; k++) {
+      const sy = 24 + k * ((h - 48) / 7)
+      const tilt = (k % 2 === 0 ? 1 : -1) * 12
+      c.strokeStyle = 'rgba(130, 206, 224, 0.36)'
+      c.lineWidth = 18
       c.beginPath()
-      c.ellipse(rx, ry, 10 + (k % 3) * 4, 5, 0.3 * k, 0, TAU)
-      c.fill()
+      c.moveTo(-padX + 2, sy - tilt)
+      c.quadraticCurveTo(w * 0.5, sy + sin(k * 1.8) * 8, w + padX - 2, sy + tilt)
+      c.stroke()
+      c.strokeStyle = 'rgba(255, 252, 244, 0.55)'
+      c.lineWidth = 6
+      c.stroke()
     }
+    c.restore()
   }
 
-  // Diegetic badge: extra crisp in 3D tabletop preview & when Sylvia stands nearby in 2D
+  // Diegetic floating tag
   const nearPlayer = !preview && Math.abs(t.sim.player.x - x) < 280
-  if (preview || nearPlayer || t.sketchThudTimer > 0) {
-    const pct = Math.round(t.progress.eraseRatio * 100)
+  if (preview || nearPlayer || thud > 0) {
+    const pct = Math.round(ratio * 100)
     const label = preview
-      ? (pct > 0 ? `草稿墙 · 已擦 ${pct}%` : '草稿墙 · 橡皮擦除')
-      : (pct > 0 ? `铅笔草稿 (${pct}%) · 回桌擦净` : '铅笔草稿 · 回桌用橡皮擦')
+      ? (pct > 0 ? `${wall.label} · 已擦 ${pct}%` : `${wall.label} · 橡皮擦除`)
+      : (pct > 0 ? `${wall.label} (${pct}%) · 回桌擦净` : `${wall.label} · 回桌用橡皮擦`)
     c.globalAlpha = 1
     c.fillStyle = '#182436eb'
     c.beginPath()
-    c.roundRect(w / 2 - 96, -42, 192, 30, 10)
+    c.roundRect(w / 2 - 102, -42, 204, 29, 10)
     c.fill()
     c.strokeStyle = '#ffdf9a'
     c.lineWidth = 1.6
     c.stroke()
     c.fillStyle = '#fff3d0'
     c.textAlign = 'center'
-    c.font = 'bold 13.5px "Microsoft YaHei", sans-serif'
-    c.fillText(label, w / 2, -22)
+    c.font = 'bold 13px "Microsoft YaHei", sans-serif'
+    c.fillText(label, w / 2, -23)
   }
 
   c.restore()
@@ -188,21 +307,41 @@ function drawPrismSpirit(
   if (s.state === 'defeated' && s.defeatTimer <= 0) return
 
   c.save()
-  c.translate(s.x, s.y)
+  c.translate(s.x + s.knockX, s.y + s.knockY)
 
-  // Charge radial prism telegraph rays (matching prism-combat/renderer.ts)
+  // Dasher horizontal prism telegraph beam
+  if (s.kind === 'dasher' && s.state === 'charge') {
+    c.save()
+    const beamLen = 210 + s.chargeProgress * 95
+    const grad = c.createLinearGradient(0, 0, s.face * beamLen, 0)
+    grad.addColorStop(0, 'rgba(255, 224, 130, 0.72)')
+    grad.addColorStop(1, 'rgba(255, 132, 182, 0)')
+    c.fillStyle = grad
+    c.fillRect(s.face > 0 ? 0 : -beamLen, -14, beamLen, 28)
+    c.strokeStyle = '#ffec9e'
+    c.lineWidth = 2.4
+    c.setLineDash([10, 6])
+    c.beginPath()
+    c.moveTo(0, 0)
+    c.lineTo(s.face * beamLen, 0)
+    c.stroke()
+    c.setLineDash([])
+    c.restore()
+  }
+
+  // Charge radial prism rays (weaver / shield / dasher)
   if (s.state === 'charge') {
     const rayCols = ['#ff85b3', '#ffe47a', '#7ef2ff', '#c8a6ff']
     const nRays = 8
-    const rot = time * 1.6
+    const rot = time * 1.9
     c.save()
     for (let i = 0; i < nRays; i++) {
       const ang = rot + (i * TAU) / nRays
-      const innerR = s.radius * 0.85
-      const outerR = s.radius * (1.7 + 0.45 * s.chargeProgress)
+      const innerR = s.radius * 0.82
+      const outerR = s.radius * (1.72 + 0.5 * s.chargeProgress)
       c.strokeStyle = rayCols[i % rayCols.length]!
-      c.globalAlpha = 0.34 + 0.48 * s.chargeProgress
-      c.lineWidth = 4.5 + 2.5 * s.chargeProgress
+      c.globalAlpha = 0.36 + 0.5 * s.chargeProgress
+      c.lineWidth = 4.5 + 2.8 * s.chargeProgress
       c.lineCap = 'round'
       c.beginPath()
       c.moveTo(cos(ang) * innerR, sin(ang) * innerR)
@@ -221,19 +360,27 @@ function drawPrismSpirit(
     c.restore()
   }
 
-  // Real 折光花灵 8-pose sprite atlas draw
+  // Real 折光花灵 8-pose sprite atlas draw with crisp squash-and-stretch + shake hit-feel!
   const frame = PRISM_ATLAS_FRAMES[s.pose]
-  const drawScale = s.scale * (s.state === 'defeated' ? 1 + (1 - s.defeatTimer / 0.92) * 0.38 : 1)
+  const drawScale = s.scale * (s.state === 'defeated' ? 1 + (1 - s.defeatTimer / 0.92) * 0.42 : 1)
   const alpha = s.state === 'defeated' ? max(0, min(1, s.defeatTimer / 0.92)) : 1
 
   c.save()
   c.globalAlpha = alpha
-  if (s.state === 'stagger') {
-    c.translate(sin(time * 54) * 3.5, 0)
-    c.rotate(sin(time * 22) * 0.08)
+  if (s.state === 'stagger' || s.flash > 0.05) {
+    const jitter = s.flash > 0.05 ? 6.5 : 3.5
+    c.translate(sin(time * 72) * jitter, cos(time * 58) * jitter * 0.45)
+    c.rotate(sin(time * 32) * 0.11)
+  } else if (s.state === 'dash') {
+    c.rotate(s.dashDir * 0.18)
+  }
+  if (s.squash > 0.01) {
+    const sx = 1 + s.squash * 0.30
+    const sy = 1 - s.squash * 0.24
+    c.scale(sx, sy)
   }
   if (s.pose === 'profile' && s.face > 0) c.scale(-1, 1)
-  if (s.flash > 0) c.filter = 'brightness(1.75) saturate(1.15)'
+  if (s.flash > 0) c.filter = 'brightness(2.35) saturate(0.85)'
   else if (s.frostFrozen) c.filter = 'hue-rotate(24deg) saturate(0.75) brightness(1.14)'
 
   if (atlas && atlas.complete && atlas.naturalWidth > 0) {
@@ -244,7 +391,6 @@ function drawPrismSpirit(
       frame.w * drawScale, frame.h * drawScale,
     )
   } else {
-    // Graceful diamond fallback only before PNG decode completes
     c.fillStyle = s.kind === 'shield' ? '#95f2ff' : '#ffb8da'
     c.beginPath()
     c.moveTo(0, -s.radius); c.lineTo(s.radius * 0.72, 0)
@@ -259,7 +405,7 @@ function drawPrismSpirit(
     const r = s.radius * 1.56
     c.save()
     c.globalAlpha = 0.88
-    c.fillStyle = 'rgba(184, 236, 255, 0.32)'
+    c.fillStyle = 'rgba(184, 236, 255, 0.34)'
     c.strokeStyle = '#e8faff'
     c.lineWidth = 2.4
     c.beginPath()
@@ -317,10 +463,14 @@ function drawPrismSpirit(
         ? '蓄力中 · J 破招'
         : s.shielded
           ? '折光护盾灵 · 4 冬风冻盾'
-          : '折光花灵 · J 斩 / 弹反'
+          : s.kind === 'dasher'
+            ? '折光突刺 · 蓄力 J 破招'
+            : s.kind === 'weaver'
+              ? '折光纺瓣 · J 斩 / 弹反'
+              : '折光游瓣 · J 挥斩'
     c.fillStyle = '#12263de0'
     c.beginPath()
-    c.roundRect(-84, pillY - 18, 168, 22, 8)
+    c.roundRect(-86, pillY - 18, 172, 22, 8)
     c.fill()
     c.strokeStyle = s.frostFrozen ? '#9af7ff' : s.state === 'charge' ? '#ffe38a' : '#96d8eb'
     c.lineWidth = 1.2
@@ -355,6 +505,56 @@ function drawPetal(c: Ctx, pt: TowerPetal) {
   c.fill()
   c.stroke()
   c.restore()
+}
+
+function drawCombatImpacts(c: Ctx, t: BellTower) {
+  // 1) Expanding shockwave rings
+  for (const rg of t.impactRings) {
+    const a = max(0, min(1, rg.life / rg.maxLife))
+    c.save()
+    c.globalAlpha = a * 0.92
+    c.strokeStyle = rg.color
+    c.lineWidth = 2.5 + a * 5.5
+    c.beginPath()
+    c.arc(rg.x, rg.y, rg.r, 0, TAU)
+    c.stroke()
+    c.restore()
+  }
+
+  // 2) Crisp diagonal blade-impact flashes
+  for (const sl of t.impactSlashes) {
+    const a = max(0, min(1, sl.life / sl.maxLife))
+    c.save()
+    c.translate(sl.x, sl.y)
+    c.rotate(sl.angle)
+    c.globalAlpha = a
+    c.fillStyle = sl.color
+    c.beginPath()
+    c.moveTo(-sl.length * 0.5, 0)
+    c.quadraticCurveTo(0, -8 * a - 2, sl.length * 0.5, 0)
+    c.quadraticCurveTo(0, 8 * a + 2, -sl.length * 0.5, 0)
+    c.closePath()
+    c.fill()
+    c.restore()
+  }
+
+  // 3) Directional prism crystal shards & sparks
+  for (const sp of t.impactSparks) {
+    const a = max(0, min(1, sp.life / sp.maxLife))
+    c.save()
+    c.translate(sp.x, sp.y)
+    c.rotate(sp.rot)
+    c.globalAlpha = a
+    c.fillStyle = sp.color
+    c.beginPath()
+    c.moveTo(0, -sp.size)
+    c.lineTo(sp.size * 0.45, 0)
+    c.lineTo(0, sp.size)
+    c.lineTo(-sp.size * 0.45, 0)
+    c.closePath()
+    c.fill()
+    c.restore()
+  }
 }
 
 function returnPadArt(c: Ctx, time: number, active: boolean) {
@@ -451,7 +651,7 @@ function brokenBell(c: Ctx, restored: number, time: number, near: boolean, shatt
     c.fillStyle = hasWatch ? gold : '#ffd4c7'
     c.textAlign = 'center'
     c.font = 'bold 17px "Microsoft YaHei", sans-serif'
-    c.fillText(hasWatch ? 'K 回溯脆铃' : '需 02:17 手表', 20, -80)
+    c.fillText(hasWatch ? 'K 回溯脆铃' : '需先拾取手表', 20, -80)
   }
   c.restore()
 }
@@ -517,13 +717,20 @@ export function drawTower(
   c.save()
   c.lineJoin = 'round'
 
+  // Lower iron arcs (Gap 0->1: 420 -> Fe 1 -> Fe 2 -> 1380, aligned by B slot)
   const b0 = t.bells[0]!, b1 = t.bells[1]!
   if (b1.x > cam - 400 && b0.x < cam + width + 500) {
-    const startX = 420, startY = 665
-    const landX = 1265, landY = 370
-    drawArcLink(c, startX, startY, b0.x, b0.y - 26, time, b0.x - startX <= IRON_ARC_REACH)
+    drawArcLink(c, 412, 668, b0.x, b0.y - 26, time, b0.x - 412 <= IRON_ARC_REACH)
     drawArcLink(c, b0.x, b0.y - 34, b1.x, b1.y - 34, time, Math.abs(b1.x - b0.x) <= IRON_ARC_REACH)
-    drawArcLink(c, b1.x, b1.y - 34, landX, landY, time, landX - b1.x <= IRON_ARC_REACH)
+    drawArcLink(c, b1.x, b1.y - 34, 1398, 372, time, 1398 - b1.x <= IRON_ARC_REACH)
+  }
+
+  // Upper iron arcs (Gap 4->5: 4920 -> Fe 3 -> Fe 4 -> 5880, aligned by C slot)
+  const b6 = t.bells[6]!, b7 = t.bells[7]!
+  if (b7.x > cam - 400 && b6.x < cam + width + 500) {
+    drawArcLink(c, 4910, -536, b6.x, b6.y - 26, time, b6.x - 4910 <= IRON_ARC_REACH)
+    drawArcLink(c, b6.x, b6.y - 34, b7.x, b7.y - 34, time, Math.abs(b7.x - b6.x) <= IRON_ARC_REACH)
+    drawArcLink(c, b7.x, b7.y - 34, 5895, -756, time, 5895 - b7.x <= IRON_ARC_REACH)
   }
 
   for (let i = 0; i < t.bells.length; i++) {
@@ -531,7 +738,9 @@ export function drawTower(
     const x = b.x, y = b.y
     if (x < cam - 550 || x > cam + width + 180) continue
     const glass = t.glass.find(g => g.id === b.id)
-    if (i >= 2 && i % 2 === 0) {
+    const isLowerIron = i < 2
+    const isUpperIron = i >= 6
+    if ((i === 2 || i === 4) && i + 1 < t.bells.length) {
       const end = t.bells[i + 1]!
       c.beginPath()
       c.moveTo(x, y - 38)
@@ -557,10 +766,11 @@ export function drawTower(
       c.fillRect(-0.6, -h, 1.2, h - 25)
       star(c, 0, -h, 10, col)
       star(c, 0, -h + 17, 4.6, col)
-      if (glass || i < 2) {
-        const glow = glass ? gold : t.progress.aligned ? mint : '#f7c487'
+      if (glass || isLowerIron || isUpperIron) {
+        const alignedNow = isLowerIron ? t.progress.aligned : isUpperIron ? t.progress.upperAligned : false
+        const glow = glass ? gold : alignedNow ? mint : '#f7c487'
         dial(c, 38, time * 0.13, glow, 12)
-        if (i < 2) {
+        if (isLowerIron || isUpperIron) {
           c.fillStyle = night
           c.beginPath()
           c.roundRect(-24, -79, 48, 24, 8)
@@ -568,7 +778,7 @@ export function drawTower(
           c.fillStyle = glow
           c.textAlign = 'center'
           c.font = 'bold 15px Georgia'
-          c.fillText('Fe  ' + (i + 1), 0, -62)
+          c.fillText('Fe ' + (isLowerIron ? i + 1 : i - 3), 0, -62)
         }
       }
       if (t.hits.has(b.id)) star(c, 25, -30, 9, '#ffef97')
@@ -576,9 +786,11 @@ export function drawTower(
     c.restore()
   }
 
-  // Hand-drawn graphite Sketch Wall on Terrace 1 (erased live via 3D Rubber Eraser!)
-  if (SKETCH_WALL.x > cam - 240 && SKETCH_WALL.x < cam + width + 240) {
-    drawSketchWall(c, t, time, preview)
+  // Refined hand-drawn Architectural Sketch Draft Archways (Sketch #1 & #2)
+  for (const wall of SKETCH_WALLS) {
+    if (wall.x > cam - 260 && wall.x < cam + width + 260) {
+      drawSketchArch(c, t, wall, time, preview)
+    }
   }
 
   for (const n of NODES) {
@@ -597,9 +809,9 @@ export function drawTower(
     c.restore()
   }
 
-  // Real sample enemy: 折光花灵 (Prism Petal Spirits) & flying crystal petals
+  // Real sample enemies: 4 折光花灵 (Prism Petal Spirits) & flying crystal petals
   for (const sp of t.spirits) {
-    if (sp.x < cam - 220 || sp.x > cam + width + 220) continue
+    if (sp.x < cam - 240 || sp.x > cam + width + 240) continue
     drawPrismSpirit(c, sp, prismAtlas, time, preview)
   }
   for (const pt of t.petals) {
@@ -607,8 +819,9 @@ export function drawTower(
     drawPetal(c, pt)
   }
 
-  // Crisp floating combat popups (PARRY!, BREAK!, FROST SHATTER!, etc.)
+  // Juicy hit-feel VFX: shockwave rings, diagonal slash flashes, prism crystal sparks
   if (!preview) {
+    drawCombatImpacts(c, t)
     for (const pop of t.popups) {
       c.save()
       c.globalAlpha = max(0, min(1, pop.life / pop.maxLife * 1.4))

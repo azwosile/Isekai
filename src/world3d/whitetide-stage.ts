@@ -26,6 +26,7 @@ import {
   makeAbsorbableSylviaNPRMaterial,
   type WallSelfieCallbacks,
 } from '../levels/windclock/wall-selfie.ts'
+import { BossAmbushDirector, type BossAmbushCallbacks } from '../levels/windclock/boss-ambush.ts'
 import {
   BlueCloudPrintFX,
   createPrintUniforms,
@@ -169,6 +170,7 @@ export interface WhiteTideStageOptions {
   readonly onPrintStatusChange: (status: { active: boolean; progress: number; label: string }) => void
   readonly onPerfUpdate?: (perf: GpuPerfSnapshot, info: WhiteTideRuntimeInfo) => void
   readonly onWallSelfieBanner?: (text: string) => void
+  readonly onBossAmbushComplete?: () => void
 }
 
 export interface WhiteTideStageAdapter extends DimensionAdapter<DimensionState<MainWorld>> {
@@ -646,6 +648,9 @@ export function mountWhiteTideStage(
   let sylviaQMatMode: 'idle' | 'print' | 'absorb' = 'idle'
   const wallSelfieUniforms = createAbsorbUniforms()
   let wallSelfie: WallSelfieDirector | null = null
+  let bossAmbush: BossAmbushDirector | null = null
+  let bossAmbushActive = false
+  let bossAmbushStarting = false
   const deskRaycaster = new T.Raycaster()
   const deskPointerNdc = new T.Vector2()
   const deskInteractPlane = new T.Plane(new T.Vector3(0, 1, 0), -0.8615)
@@ -663,6 +668,11 @@ export function mountWhiteTideStage(
   let activeAnimQ: AnimName = 'Idle'
   let previewAnimQ: AnimName | null = null
   const qMotionState = createQMotionMachineState()
+  let qStridePhase = 0
+  let qGaitBlend = 0
+  let qGaitBob = 0
+  let qGaitPitch = 0
+  let qGaitRoll = 0
   let boneCount = 0
   let qClipCount = 0
   let glbLoaded = false
@@ -842,6 +852,7 @@ export function mountWhiteTideStage(
     if (sylviaQ) shadowSkipList.push(sylviaQ)
     if (ep6Actor) shadowSkipList.push(ep6Actor.root)
     if (wallSelfie) shadowSkipList.push(wallSelfie.group)
+    if (bossAmbush) shadowSkipList.push(bossAmbush.group)
   }
 
   function setSylviaQMaterialMode(mode: 'idle' | 'print' | 'absorb'): void {
@@ -928,6 +939,7 @@ export function mountWhiteTideStage(
     if (anim === null) {
       previewAnimQ = null
       resetQMotionMachineState(qMotionState)
+    qGaitBlend = 0; qGaitBob = 0; qGaitPitch = 0; qGaitRoll = 0
       setAnimQ('Idle', false, false)
       return true
     }
@@ -1805,6 +1817,68 @@ export function mountWhiteTideStage(
     },
   }
 
+  const bossAmbushCallbacks: BossAmbushCallbacks = {
+    onAmbushAppear: () => {
+      sfx.bossAmbush()
+    },
+    onBossShutter: () => {
+      sfx.bossShutter()
+      sfx.absorb()
+    },
+    onBanner: (text) => {
+      options.onWallSelfieBanner?.(text)
+    },
+    onComplete: () => {
+      bossAmbushActive = false
+      bossAmbushStarting = false
+      setSylviaQMaterialMode('idle')
+      if (chapter) {
+        chapter.progress.projectBlueprint()
+        chapter.dive = 0
+      }
+      options.onBossAmbushComplete?.()
+    },
+  }
+
+  function preloadBossAvatar(): Promise<void> {
+    if (!bossAmbush || !light) return Promise.resolve()
+    const url = resolveAsset(`${normalizedBase}assets/models/sylvia-full-low.glb`)
+    return bossAmbush.ensureBossLoaded(
+      url,
+      { paint: light.paint, common: roomSunCommon },
+      aoPass.rt !== null ? 1 : 0,
+    )
+  }
+
+  async function startBossAmbushSequence(): Promise<void> {
+    if (!chapter || !bossAmbush || !sylviaQ || bossAmbushActive || bossAmbushStarting) return
+    bossAmbushStarting = true
+    keys.clear()
+    chapter.desk.clearTransient()
+    store.dispatch({ type: 'isekai:toast', text: '正在校准桌面相机投射蓝图…' })
+    await preloadBossAvatar()
+    if (disposed || !sylviaQ || !bossAmbush) {
+      bossAmbushStarting = false
+      return
+    }
+    bossAmbushStarting = false
+    bossAmbushActive = true
+    pos.set(ARCHIVE.projectSpot.x, ARCHIVE.projectSpot.y, ARCHIVE.projectSpot.z)
+    chapter.desk.pos.x = pos.x
+    chapter.desk.pos.y = pos.y
+    chapter.desk.pos.z = pos.z
+    yaw = atan2(TABLETOP_ANCHORS.polaroidCamera.x - pos.x, TABLETOP_ANCHORS.polaroidCamera.z - pos.z)
+    sylviaQ.position.copy(pos)
+    sylviaQ.rotation.set(0, yaw, 0)
+    if (carriedRemoteCharm) carriedRemoteCharm.visible = false
+    previewAnimQ = null
+    resetQMotionMachineState(qMotionState)
+    restorePrePostBlendQ()
+    setAnimQ('Idle', true)
+    setSylviaQMaterialMode('absorb')
+    bossAmbush.start(pos, cam.position, lookTarget)
+  }
+
   function startSelfieSequence(chapterEntry = false): void {
     if (selfieActive || snapActive || printFxActive || !sylviaQ) return
     selfieActive = true
@@ -1912,7 +1986,7 @@ export function mountWhiteTideStage(
 
   function triggerInteraction(forced?: Exclude<InteractTarget, null>): boolean {
     if (!stageReady || avatarMode !== 'tabletop-q') return false
-    if (printFxActive || snapActive || selfieActive || diveState !== '3d') return false
+    if (printFxActive || snapActive || selfieActive || bossAmbushActive || bossAmbushStarting || diveState !== '3d') return false
     if (chapter) {
       const action = chapter.interact()
       if (!action) return false
@@ -1920,6 +1994,13 @@ export function mountWhiteTideStage(
         acAcquired = acSnapped = true
         if (remoteGroup) remoteGroup.visible = false
         refreshWallACLed()
+      }
+      if (action === 'collect') {
+        void preloadBossAvatar()
+      }
+      if (action === 'project') {
+        void startBossAmbushSequence()
+        return true
       }
       if (action === 'enter') {
         keys.clear()
@@ -2014,8 +2095,30 @@ export function mountWhiteTideStage(
     return false
   }
 
+  function updateQLocomotionPolish(dt: number, horizSpeed: number, shiftHeld: boolean, moving: boolean, grounded: boolean): void {
+    const walking = grounded && moving && horizSpeed > 0.04 && (activeAnimQ === 'Walk' || activeAnimQ === 'Run' || activeAnimQ === 'Start')
+    const targetBlend = walking ? clamp(horizSpeed / (shiftHeld ? SYLVIA_Q_SPECS.runSpeed : SYLVIA_Q_SPECS.walkSpeed), 0.28, 1.0) : 0
+    qGaitBlend = lerp(qGaitBlend, targetBlend, 1 - Math.exp(-dt * 14))
+    if (walking) {
+      // Lock leg cycle cadence to actual tabletop ground speed (18 cm Q-figurine stride ~0.26 m/cycle)
+      const cadence = clamp(horizSpeed / (shiftHeld ? 0.42 : 0.31), 1.18, 2.55)
+      if (activeActionQ && (activeAnimQ === 'Walk' || activeAnimQ === 'Run')) {
+        activeActionQ.setEffectiveTimeScale(cadence)
+      }
+      qStridePhase += dt * cadence * PI * 2.05
+    } else if (activeActionQ && activeAnimQ === 'Idle') {
+      activeActionQ.setEffectiveTimeScale(SYLVIA_Q_CLIP_BY_STATE.Idle.timeScale)
+    }
+    const bobAmp = shiftHeld ? 0.0105 : 0.0078
+    const pitchAmp = shiftHeld ? 0.105 : 0.068
+    const rollAmp = shiftHeld ? 0.056 : 0.042
+    qGaitBob = Math.abs(Math.sin(qStridePhase)) * bobAmp * qGaitBlend
+    qGaitPitch = pitchAmp * qGaitBlend
+    qGaitRoll = Math.sin(qStridePhase) * rollAmp * qGaitBlend
+  }
+
   function stepTabletopMovement(dt: number): void {
-    if (snapActive || selfieActive || diveState !== '3d') return
+    if (snapActive || selfieActive || bossAmbushActive || bossAmbushStarting || diveState !== '3d') return
     const right =
       Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'))
     const forward =
@@ -2044,10 +2147,12 @@ export function mountWhiteTideStage(
         yaw = wrapAngle(yaw + yawDelta * (1 - Math.exp(-dt * 16)))
       }
       interactTimer = max(0, interactTimer - dt)
+      const chSpeed = hypot(vel.x, vel.z)
       setAnimQ(stepQSylviaMotionState(qMotionState, {
-        dt, hasMoveInput: len > 0, shiftHeld, horizSpeed: hypot(vel.x, vel.z), yawDelta,
+        dt, hasMoveInput: len > 0, shiftHeld, horizSpeed: chSpeed, yawDelta,
         airborneJump: !onGround, interactActive: interactTimer > 0 && len === 0,
       }))
+      updateQLocomotionPolish(dt, chSpeed, shiftHeld, len > 0, onGround)
       return
     }
 
@@ -2121,6 +2226,7 @@ export function mountWhiteTideStage(
       interactActive: interactTimer > 0,
     })
     setAnimQ(nextAnim)
+    updateQLocomotionPolish(dt, horizSpeed, shiftHeld, len > 0.05, onGround && !airborneJump)
   }
 
   function stepSnapSequence(dt: number): void {
@@ -2892,9 +2998,13 @@ export function mountWhiteTideStage(
       }
 
       // Q-Sylvia Tabletop controls
-      if (chapter && diveState === '3d' && !printFxActive) {
+      if (chapter && diveState === '3d' && !printFxActive && !bossAmbushActive && !bossAmbushStarting) {
         if (chapter.erasing) {
           if (code === 'Escape' || code === 'KeyE') chapter.stopErasing()
+          else if (code === 'Tab') {
+            e.preventDefault()
+            chapter.switchEraserZone()
+          }
           return
         }
         if (code === 'Space') chapter.desk.jump()
@@ -2944,7 +3054,7 @@ export function mountWhiteTideStage(
   canvas.addEventListener(
     'pointerdown',
     (e) => {
-      if (!isActive || diveState !== '3d' || snapActive || selfieActive || printFxActive) return
+      if (!isActive || diveState !== '3d' || snapActive || selfieActive || bossAmbushActive || bossAmbushStarting || printFxActive) return
       if (chapter && avatarMode === 'tabletop-q') {
         if (chapter.erasing && e.button === 0) {
           erasingPointerId = e.pointerId
@@ -2958,8 +3068,8 @@ export function mountWhiteTideStage(
           chapter.rewind()
           return
         }
-        // Direct click on A / B / C desk magnet rail slots while on the desk.
-        if (e.button === 0 && !chapter.desk.atCabinet && chapter.progress.level < 1 && raycastDeskInteract(e.clientX, e.clientY)) {
+        // Direct click on A / B / C desk magnet rail slots while on the desk (supports both lower B & upper C puzzles).
+        if (e.button === 0 && !chapter.desk.atCabinet && chapter.progress.level < 2 && raycastDeskInteract(e.clientX, e.clientY)) {
           if (deskRayHit.z >= 6.94 && deskRayHit.z <= 7.16 && deskRayHit.x >= -0.34 && deskRayHit.x <= 0.70) {
             const clickedSlot = deskRayHit.x < 0.01 ? 'slot_a' : deskRayHit.x < 0.35 ? 'slot_b' : 'slot_c'
             chapter.selectMagnetSlot(clickedSlot)
@@ -3191,6 +3301,8 @@ export function mountWhiteTideStage(
     if (chapter) {
       wallSelfie = new WallSelfieDirector(model, FIGURINE_SCALE, wallSelfieUniforms, keyDirU)
       scene.add(wallSelfie.group)
+      bossAmbush = new BossAmbushDirector(wallSelfie.absorbParticles, wallSelfieUniforms)
+      scene.add(bossAmbush.group)
     }
 
     model.scale.setScalar(FIGURINE_SCALE)
@@ -3333,6 +3445,11 @@ export function mountWhiteTideStage(
       wallSelfie.reset()
       options.onWallSelfieBanner?.('')
     }
+    if (bossAmbush) {
+      bossAmbush.reset()
+    }
+    bossAmbushActive = false
+    bossAmbushStarting = false
     setSylviaQMaterialMode('idle')
     erasingPointerId = -1
     if (remoteGroup) remoteGroup.visible = !acAcquired
@@ -3386,7 +3503,7 @@ export function mountWhiteTideStage(
     toggleOutline: () => aoPass.setOutline(!aoPass.outlineEnabled),
     triggerInteraction,
     previewQAnim,
-    isTransitionBusy: () => printFxActive || snapActive || selfieActive || diveState !== '3d',
+    isTransitionBusy: () => printFxActive || snapActive || selfieActive || bossAmbushActive || bossAmbushStarting || diveState !== '3d',
     mark2DDirty,
     resetLocal,
     renderChapterEcho(dt: number) {
@@ -3407,6 +3524,10 @@ export function mountWhiteTideStage(
       aoPass.resolve()
     },
     skipChapterSelfie() {
+      if (chapter && bossAmbush && bossAmbushActive && sylviaQ) {
+        bossAmbush.skip(sylviaQ, contactShadow, bossAmbushCallbacks)
+        return true
+      }
       if (!chapter || !wallSelfie || !wallSelfie.active || !sylviaQ) return false
       wallSelfie.skip(cam.position, renderer, scene, sylviaQ, contactShadow, wallSelfieCallbacks)
       return true
@@ -3499,6 +3620,11 @@ export function mountWhiteTideStage(
       wallSelfie.reset()
       options.onWallSelfieBanner?.('')
     }
+    if (bossAmbush) {
+      bossAmbush.reset()
+    }
+    bossAmbushActive = false
+    bossAmbushStarting = false
     setSylviaQMaterialMode('idle')
     erasingPointerId = -1
         if (contactShadow) contactShadow.visible = avatarMode === 'tabletop-q'
@@ -3535,6 +3661,11 @@ export function mountWhiteTideStage(
       wallSelfie.reset()
       options.onWallSelfieBanner?.('')
     }
+    if (bossAmbush) {
+      bossAmbush.reset()
+    }
+    bossAmbushActive = false
+    bossAmbushStarting = false
     setSylviaQMaterialMode('idle')
     erasingPointerId = -1
       }
@@ -3687,8 +3818,10 @@ export function mountWhiteTideStage(
         stepSnapSequence(step)
         stepSelfieSequence(step)
 
-        sylviaQ.position.copy(pos)
-        sylviaQ.rotation.set(0, yaw, 0)
+        const inCutscene = snapActive || selfieActive || bossAmbushActive || bossAmbushStarting || (chapter?.erasing ?? false)
+        sylviaQ.position.set(pos.x, pos.y + (inCutscene ? 0 : qGaitBob), pos.z)
+        sylviaQ.rotation.order = 'YXZ'
+        sylviaQ.rotation.set(inCutscene ? 0 : qGaitPitch, yaw, inCutscene ? 0 : qGaitRoll)
         if (contactShadow) {
           const groundY = chapter?.desk.shadowY ?? getTabletopGroundY(pos.x, pos.z)
           const contact = chapter && pos.z > TABLETOP_BOUNDS.minZ ? max(groundY, SURFACE_Y + 0.029) : groundY
@@ -3698,7 +3831,23 @@ export function mountWhiteTideStage(
         restorePrePostBlendQ()
         wallSelfie?.restorePreBlend()
         if (mixerQ) mixerQ.update(step)
-        if (chapter && wallSelfie && selfieActive && selfieChapterEntry) {
+        if (chapter && bossAmbush && bossAmbushActive) {
+          bossAmbush.step(
+            step,
+            clock,
+            cam.position,
+            renderer,
+            scene,
+            sylviaQ,
+            contactShadow,
+            bossAmbushCallbacks,
+          )
+          chapter.dive = bossAmbush.lastDive
+          if (bossAmbush.active) {
+            bossAmbush.evaluateCamera(cam.fov, cam.aspect, cam.position, lookTarget)
+            cam.lookAt(lookTarget)
+          }
+        } else if (chapter && wallSelfie && selfieActive && selfieChapterEntry) {
           wallSelfie.step(
             step,
             clock,
@@ -3780,6 +3929,12 @@ export function mountWhiteTideStage(
         scene.remove(printFx.group)
         disposeObjectTree(printFx.group, seen)
         printFx = null
+      }
+      if (bossAmbush) {
+        scene.remove(bossAmbush.group)
+        bossAmbush.dispose()
+        disposeObjectTree(bossAmbush.group, seen)
+        bossAmbush = null
       }
       if (wallSelfie) {
         scene.remove(wallSelfie.group)

@@ -18,13 +18,13 @@ export async function course(
   const courseAssets = await loadCourseAssets(resolveAsset)
   const view = new SeasonRenderer2D(canvas)
   await view.init(courseAssets)
-  const fresh = () => createSeasonSimulation({ style: 0, acUnlocked: true, initialSeason: 'autumn' })
+  const fresh = () => createSeasonSimulation({ style: 0, acUnlocked: true })
   let sim = fresh(), pilot = new Director(), timeLeft = 0
   view.resize(1600, 900, 1)
-  const decor = (season: SeasonId, offset: number) => {
-    const s = createSeasonSimulation({ acUnlocked: true, initialSeason: season })
+  const decor = (season: SeasonId, roomIndex: number) => {
+    const s = createSeasonSimulation({ acUnlocked: true, initialSeason: season, room: roomIndex })
     view.snapSeason(season)
-    view.cam = offset
+    view.snapCamera(s)
     view.render(s, false, { hideActor: true, hideTerminalBadge: true })
     const plate = document.createElement('canvas')
     plate.width = 768
@@ -32,14 +32,14 @@ export async function course(
     plate.getContext('2d')!.drawImage(canvas, 0, 0, plate.width, plate.height)
     return plate
   }
-  const others = [decor('winter', 10360), decor('spring', 4060)]
+  const others = [decor('winter', 6), decor('spring', 1)]
   function reset() {
     sim = fresh()
     sim.assist = true
     pilot = new Director()
     timeLeft = 0
     view.resetEffects()
-    view.snapSeason('autumn')
+    view.snapSeason(sim.season)
     view.snapCamera(sim)
     view.render(sim, false, { hideActor: true, hideTerminalBadge: true })
   }
@@ -50,6 +50,7 @@ export async function course(
   }
   function retry() {
     respawnAtCheckpoint(sim, 'manual')
+    view.snapSeason(sim.season)
     view.snapCamera(sim)
   }
   let lastInput: SeasonInput = { axis: 0, down: false, holdJump: false }
@@ -62,11 +63,11 @@ export async function course(
       timeLeft -= COURSE_STEP
     }
     for (const e of view.consumeEvents(sim)) {
-      if (e.type === 'respawn') view.snapCamera(sim)
+      if (e.type === 'respawn' || e.type === 'roomEnter') view.snapCamera(sim)
       events(e)
     }
     view.update(sim, dt)
-    view.render(sim, lastInput.down, { hideTerminalBadge: true })
+    view.render(sim, lastInput.down, { hideTerminalBadge: sim.nearTerminal })
   }
   return {
     canvas,

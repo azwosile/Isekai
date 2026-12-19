@@ -36,14 +36,14 @@ function furniture(paint: T.Material) {
     }
   }
 
-  // Elevated hardcover book-stack pedestal on the right desk for the 02:17 watch.
-  // Book tiers sum to 0.286 m (top 1.113 m); stepped brass display tray crowns it cleanly
-  // at 1.113..1.125 m with zero coplanar overlap (eliminates z-fighting).
+  // Elevated hardcover book-stack pedestal on the right desk for the Watch.
+  // Book tiers sum to 0.329 m (top 1.156 m); stepped brass display tray crowns it cleanly
+  // at 1.156..1.168 m (+34.1 cm above desk -> 12.3 cm above floor single-jump peak, Spring stairs mandatory!).
   const tiers = [
-    { finish: BARK,  h: 0.080, w: watchStand.w + 0.04, d: watchStand.d + 0.04, tone: 0.08 },
-    { finish: TEAL,  h: 0.076, w: watchStand.w + 0.02, d: watchStand.d + 0.02, tone: -0.06 },
-    { finish: LIP,   h: 0.068, w: watchStand.w,        d: watchStand.d,        tone: 0.24 },
-    { finish: BARK,  h: 0.062, w: watchStand.w - 0.01, d: watchStand.d - 0.01, tone: 0.20 },
+    { finish: BARK,  h: 0.090, w: watchStand.w + 0.04, d: watchStand.d + 0.04, tone: 0.08 },
+    { finish: TEAL,  h: 0.086, w: watchStand.w + 0.02, d: watchStand.d + 0.02, tone: -0.06 },
+    { finish: LIP,   h: 0.080, w: watchStand.w,        d: watchStand.d,        tone: 0.24 },
+    { finish: BARK,  h: 0.073, w: watchStand.w - 0.01, d: watchStand.d - 0.01, tone: 0.20 },
   ]
   let stackY = top
   for (const tier of tiers) {
@@ -51,7 +51,7 @@ function furniture(paint: T.Material) {
     b.box(BRASS, watchStand.x, stackY + tier.h * 0.5, watchStand.z + tier.d / 2 + 0.002, tier.w - 0.04, 0.008, 0.004, 0.34)
     stackY += tier.h
   }
-  // Stepped brass display tray sitting strictly above stackY (1.113 -> 1.125 m).
+  // Stepped brass display tray sitting strictly above stackY (1.156 -> 1.168 m).
   const trayH = watchStand.y - stackY
   round(BRASS, watchStand.x, stackY + trayH / 2, watchStand.z, watchStand.w - 0.08, trayH, watchStand.d - 0.08, 0.34)
 
@@ -252,28 +252,40 @@ function buildEmptyFrameOverlay() {
   return { mesh, mat }
 }
 
-// Northwest giant 3D printer status plaque (missing blueprint -> linked & ready).
+// Northwest giant 3D printer status plaque (missing blueprint -> bring to camera -> ambushed).
 function buildPrinterBeacon() {
   const { ctx, texture, mat } = art(384, 160)
-  const draw = (ready: boolean) => {
+  const draw = (mode: 'missing' | 'taken' | 'hijacked') => {
     ctx.clearRect(0, 0, 384, 160)
-    ctx.fillStyle = ready ? 'rgba(12, 54, 72, 0.90)' : 'rgba(42, 26, 20, 0.88)'
+    ctx.fillStyle = mode === 'hijacked'
+      ? 'rgba(42, 16, 56, 0.92)'
+      : mode === 'taken'
+        ? 'rgba(12, 54, 72, 0.90)'
+        : 'rgba(42, 26, 20, 0.88)'
     ctx.beginPath()
     ctx.roundRect(8, 8, 368, 144, 18)
     ctx.fill()
-    ctx.strokeStyle = ready ? '#8ef5ff' : '#ffcf77'
+    ctx.strokeStyle = mode === 'hijacked' ? '#c86cff' : mode === 'taken' ? '#8ef5ff' : '#ffcf77'
     ctx.lineWidth = 5
     ctx.stroke()
-    ctx.fillStyle = ready ? '#9df7ff' : '#ffe3a3'
-    ctx.font = 'bold 34px "Microsoft YaHei", sans-serif'
+    ctx.fillStyle = mode === 'hijacked' ? '#f2b8ff' : mode === 'taken' ? '#9df7ff' : '#ffe3a3'
+    ctx.font = 'bold 32px "Microsoft YaHei", sans-serif'
     ctx.textAlign = 'center'
-    ctx.fillText(ready ? '轮廓蓝图已接入' : '大型打印机 · 缺蓝图', 192, 74)
-    ctx.fillStyle = ready ? '#dffeff' : '#f8d2a0'
-    ctx.font = '22px "Microsoft YaHei", sans-serif'
-    ctx.fillText(ready ? '1:1 正式打印就绪' : '需要软木板高处的 II 号蓝图', 192, 118)
+    ctx.fillText(
+      mode === 'hijacked' ? '信号已被暗黑覆写' : mode === 'taken' ? '蓝图已取 · 待投射' : '大型打印机 · 缺蓝图',
+      192,
+      74,
+    )
+    ctx.fillStyle = mode === 'hijacked' ? '#e8c4ff' : mode === 'taken' ? '#dffeff' : '#f8d2a0'
+    ctx.font = '21px "Microsoft YaHei", sans-serif'
+    ctx.fillText(
+      mode === 'hijacked' ? '第三关 · 暗黑领域开启中' : mode === 'taken' ? '回到桌面相机前投射蓝图' : '需要软木板高处的 II 号蓝图',
+      192,
+      118,
+    )
     texture.needsUpdate = true
   }
-  draw(false)
+  draw('missing')
   const mesh = new T.Mesh(new T.PlaneGeometry(0.68, 0.28), mat)
   mesh.position.set(PRINTER_NODE.x + 0.06, PRINTER_NODE.y + 0.28, PRINTER_NODE.z + 0.42)
   mesh.rotation.y = 0.28
@@ -334,21 +346,70 @@ function drawRail(ctx: CanvasRenderingContext2D, slot: Slot) {
   }
 }
 
-// Iconic artist's sleeved rubber eraser resting beside the giant tabletop 2D photo.
+function makeEraserSleeveTexture(): T.CanvasTexture | null {
+  if (typeof document === 'undefined') return null
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 128
+  const g = c.getContext('2d')!
+  g.fillStyle = '#1d4d8f'
+  g.fillRect(0, 0, 256, 40)
+  g.fillStyle = '#faf5e8'
+  g.fillRect(0, 40, 256, 48)
+  g.fillStyle = '#15253c'
+  g.fillRect(0, 88, 256, 40)
+  g.fillStyle = '#e5bd6c'
+  g.fillRect(0, 38, 256, 3)
+  g.fillRect(0, 87, 256, 3)
+  g.fillStyle = '#162842'
+  g.font = 'bold 21px "Segoe UI", system-ui, sans-serif'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillText('MONO ? 02', 118, 60)
+  g.fillStyle = '#536c8a'
+  g.font = '600 9px "Segoe UI", system-ui, sans-serif'
+  g.fillText('PLASTIC ERASER', 118, 77)
+  g.fillStyle = '#e8dfc9'
+  g.beginPath()
+  g.arc(252, 64, 22, Math.PI * 0.5, Math.PI * 1.5)
+  g.fill()
+  const tex = new T.CanvasTexture(c)
+  tex.colorSpace = T.SRGBColorSpace
+  tex.anisotropy = 4
+  return tex
+}
+
+// Refined classic studio sleeved dual-tone rubber eraser resting beside the tabletop 2D photo.
 function buildEraser(paint: T.Material) {
+  const group = new T.Group()
   const b = new Builder()
-  // Soft cream-white rubber block (front tip protrudes cleanly past the paper sleeve).
-  b.add(new RoundedBoxGeometry(0.114, 0.024, 0.050, 2, 0.005), LIP, 0.012, 0.014, 0, 0.44)
-  // Blue-teal protective paper sleeve cleanly clearing the rubber core (zero coplanar overlap).
-  b.add(new RoundedBoxGeometry(0.072, 0.029, 0.055, 2, 0.004), TEAL, -0.024, 0.0145, 0, -0.04)
-  // Warm brass foil band near the sleeve collar.
-  b.add(new RoundedBoxGeometry(0.010, 0.030, 0.056, 1, 0.002), BRASS, 0.008, 0.0145, 0, 0.36)
-  // Crisp ivory label stripe on the sleeve top.
-  b.box(LIP, -0.028, 0.0295, 0, 0.038, 0.001, 0.028, 0.42)
-  const mesh = b.build(paint)
-  mesh.position.set(eraserAnchor.x, top, eraserAnchor.z)
-  mesh.rotation.y = eraserAnchor.yaw
-  return mesh
+  b.add(new RoundedBoxGeometry(0.116, 0.024, 0.050, 3, 0.0055), LIP, 0.012, 0.0135, 0, 0.44)
+  b.add(new RoundedBoxGeometry(0.018, 0.018, 0.047, 2, 0.004), 0xd6d1c7, 0.064, 0.012, 0, 0.28)
+  b.add(new RoundedBoxGeometry(0.016, 0.022, 0.047, 2, 0.004), 0x5785b8, -0.055, 0.0135, 0, 0.16)
+  b.add(new RoundedBoxGeometry(0.078, 0.0285, 0.055, 3, 0.0045), TEAL, -0.019, 0.0145, 0, -0.04)
+  b.add(new RoundedBoxGeometry(0.009, 0.0298, 0.0565, 2, 0.002), BRASS, 0.0155, 0.0146, 0, 0.42)
+  b.add(new RoundedBoxGeometry(0.006, 0.0292, 0.0558, 1, 0.0018), 0x1a2e4d, -0.054, 0.0145, 0, 0.12)
+  const coreMesh = b.build(paint)
+  group.add(coreMesh)
+
+  const sleeveTex = makeEraserSleeveTexture()
+  if (sleeveTex) {
+    const decalMat = new T.MeshBasicMaterial({ map: sleeveTex, toneMapped: false })
+    const topLabel = new T.Mesh(new T.PlaneGeometry(0.068, 0.046), decalMat)
+    topLabel.rotation.x = -Math.PI / 2
+    topLabel.position.set(-0.021, 0.0294, 0)
+    group.add(topLabel)
+    for (const side of [-1, 1] as const) {
+      const sideLabel = new T.Mesh(new T.PlaneGeometry(0.066, 0.021), decalMat)
+      sideLabel.position.set(-0.021, 0.0145, side * 0.0281)
+      if (side < 0) sideLabel.rotation.y = Math.PI
+      group.add(sideLabel)
+    }
+  }
+
+  group.position.set(eraserAnchor.x, top, eraserAnchor.z)
+  group.rotation.y = eraserAnchor.yaw
+  return group
 }
 
 interface Crumb {
@@ -472,15 +533,30 @@ export function buildHardware(paint: T.Material, watchBuilder: Builder, magnetBu
   const strip = new T.Mesh(new T.PlaneGeometry(0.942, 0.142).rotateX(-PI / 2), dock.mat)
   strip.position.set(0.18, 0.874, 7.049)
 
+  // Golden beckoning ring around the tabletop Polaroid camera once the player brings back the Blueprint.
+  const projectAura = new T.Mesh(
+    new T.RingGeometry(0.18, 0.22, 48).rotateX(-PI / 2),
+    new T.ShaderMaterial({
+      transparent: true, depthWrite: false, side: T.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      ...PRESERVE_AO_NORMAL_BLEND,
+      uniforms: { opacity: { value: 0 } },
+      vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: 'uniform float opacity;void main(){gl_FragColor=vec4(0.56,0.96,1.0,opacity);}',
+    }),
+  )
+  projectAura.position.set(A.polaroidCamera.x, top + 0.004, A.polaroidCamera.z)
+  projectAura.visible = false
+
   moving.add(
-    watch, watchAura, magnet, eraser, eraserAura, scrubZone, page, strip,
+    watch, watchAura, magnet, eraser, eraserAura, scrubZone, projectAura, page, strip,
     emptyFrame.mesh, printerBeacon.mesh, printerArc.mesh,
     ...platforms, ...trackGlows.map(g => g.mesh),
     ...crumbs.map(c => c.mesh),
   )
 
   let previousSlot: Slot | undefined
-  let previousCollected = false
+  let previousBeaconMode: 'missing' | 'taken' | 'hijacked' = 'missing'
   let arcReveal = 0
 
   function spawnCrumb(x: number, y: number, z: number, vx: number, vz: number) {
@@ -497,7 +573,14 @@ export function buildHardware(paint: T.Material, watchBuilder: Builder, magnetBu
     c.life = c.maxLife
   }
 
-  function update(desk: DeskWorld, dt: number, echoLevel: 0 | 1 | 2 = 0, erasing = false, eraserPos?: { x: number; z: number }) {
+  function update(
+    desk: DeskWorld,
+    dt: number,
+    echoLevel: 0 | 1 | 2 = 0,
+    erasing = false,
+    eraserPos?: { x: number; z: number },
+    eraserZone: 0 | 1 = 0,
+  ) {
     const p = desk.progress
     if (p.slot !== previousSlot) {
       previousSlot = p.slot
@@ -552,17 +635,28 @@ export function buildHardware(paint: T.Material, watchBuilder: Builder, magnetBu
       crumbAccum = 0
     }
 
-    const showEraserCue = !p.sketchErased && !erasing
+    const showEraserCue = !p.allSketchesErased && !erasing
     eraserAura.visible = showEraserCue
     if (showEraserCue) {
-      const strong = p.sawSketchWall ? 0.56 : 0.24
+      const strong = (p.sawSketchWall && !p.sketchErased) || (p.sawSketchWall2 && !p.sketch2Erased) ? 0.58 : 0.24
       eraserAura.material.uniforms.opacity!.value = strong * (0.65 + 0.35 * Math.sin(desk.clock * 3.0))
     }
 
-    scrubZone.visible = erasing && !p.sketchErased
+    const activeRatio = p.eraseRatios[eraserZone]
+    const zoneDone = eraserZone === 0 ? p.sketchErased : p.sketch2Erased
+    scrubZone.visible = erasing && !zoneDone
     if (scrubZone.visible) {
-      scrubZoneMat.uniforms.opacity!.value = 0.72 * (1 - p.eraseRatio * 0.55)
+      scrubZone.position.set(eraserZone === 0 ? 0.27 : 0.19, 0.864, 7.47)
+      scrubZoneMat.uniforms.opacity!.value = 0.72 * (1 - activeRatio * 0.55)
       scrubZoneMat.uniforms.clock!.value = desk.clock
+    }
+
+    // Golden-cyan camera projection aura once blueprint is collected and waiting at the desk camera.
+    projectAura.visible = p.collected && !p.projected
+    if (projectAura.visible) {
+      const pulse = 1 + 0.08 * Math.sin(desk.clock * 4.2)
+      projectAura.scale.setScalar(pulse)
+      projectAura.material.uniforms.opacity!.value = 0.42 + 0.28 * Math.sin(desk.clock * 3.6)
     }
 
     // Update tumbling 3D rubber crumbs.
@@ -608,17 +702,18 @@ export function buildHardware(paint: T.Material, watchBuilder: Builder, magnetBu
       trackGlows[i]!.mat.uniforms.opacity!.value = targetGlow
     }
 
-    if (p.collected !== previousCollected) {
-      previousCollected = p.collected
-      printerBeacon.draw(p.collected)
+    const beaconMode: 'missing' | 'taken' | 'hijacked' = p.projected ? 'hijacked' : p.collected ? 'taken' : 'missing'
+    if (beaconMode !== previousBeaconMode) {
+      previousBeaconMode = beaconMode
+      printerBeacon.draw(beaconMode)
       if (!p.collected) arcReveal = 0
     }
     printerBeacon.mat.uniforms.opacity!.value = p.collected
       ? 0.96
       : 0.74 + 0.22 * Math.sin(desk.clock * 2.5)
 
-    printerArc.mesh.visible = p.collected
-    if (p.collected) {
+    printerArc.mesh.visible = p.collected && !p.projected
+    if (printerArc.mesh.visible) {
       arcReveal = Math.min(1, arcReveal + dt * 1.35)
       printerArc.mat.uniforms.clock!.value = desk.clock
       printerArc.mat.uniforms.reveal!.value = arcReveal

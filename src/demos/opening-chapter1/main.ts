@@ -4,6 +4,7 @@ import { common as roomSunCommon } from '../../../experiments/modern-room/roomSu
 import { SoundKit } from '../../shared/audio/sound-kit.ts'
 import { createEp6RoamingActor } from '../../world3d/ep6-actor.ts'
 import {
+  COURSE_ROOM_ORIGIN_X,
   SEASON_ORDER,
   type SeasonId,
   type SeasonInput,
@@ -45,6 +46,7 @@ import {
   type WakeupBeat,
 } from './state-machine.ts'
 import { createWakeupPoseController, type SleepClearanceEntry } from './wakeup-pose.ts'
+import { buildLevel2HandoffUrl, saveChapter1Handoff } from '../../shared/chapter-handoff.ts'
 import { createRoamController } from './roam-controller.ts'
 import { createGuideVfx } from './guide-vfx.ts'
 import { createCutsceneBridge } from './cutscene-bridge.ts'
@@ -52,16 +54,6 @@ import { createCutsceneBridge } from './cutscene-bridge.ts'
 const PALETTE_NAMES = ['青瓷', '琥珀', '月蓝', '蔷薇'] as const
 const QUALITY_NAMES = ['简', '中', '高'] as const
 const SEASON_COLORS = ['#ffc4cc', '#80dfed', '#ffc460', '#bcdeff'] as const
-
-const LEVEL1_GUIDANCE: readonly string[] = [
-  '<b>4</b> 冻住溪水，在冰面尽头起跳 · <b>1</b> 唤醒花苞',
-  '<b>2</b> 跳过荷叶，击中热铃 · <b>3</b> 乘风连斩双铃',
-  '<b>4</b> 滑过雪棘 · <b>2</b> 融冰击铃 · <b>1</b> 唤出藤铃',
-  '<b>3</b> 跳过脆叶 · <b>3 4 3 4</b> 交替换季击铃',
-  '<b>4</b> 冰冻守卫再斩碎 · <b>2</b> 融冰 · <b>4</b> 再击守卫',
-  '<b>1</b> 花苞 · <b>2</b> 热铃 · <b>3</b> 双铃 · <b>4</b> 冰桥',
-  '沿着石台走到小型打印机前，按 <b>E</b> 蓝光打印返回客厅',
-]
 
 function byId<T extends HTMLElement = HTMLElement>(id: string): T {
   const el = document.getElementById(id)
@@ -94,6 +86,8 @@ interface OpeningDebugHandle {
   jumpToPhase: (phase: string, subTime?: number) => void
   movePlayerTo: (x: number, z: number, yaw?: number) => boolean
   triggerSelfie: () => boolean
+  enterLevel1Room: (index: number) => boolean
+  getLevel1Rooms: () => ReturnType<Awaited<ReturnType<typeof createCutsceneBridge>>['getLevel1Rooms']>
   completeLevel1: () => void
   setOutline: (enabled: boolean) => boolean
   reset: () => void
@@ -192,6 +186,8 @@ async function main(): Promise<void> {
     jumpToPhase: (phase, subTime) => liveDebug?.jumpToPhase(phase, subTime),
     movePlayerTo: (x, z, yaw) => liveDebug?.movePlayerTo(x, z, yaw) ?? false,
     triggerSelfie: () => liveDebug?.triggerSelfie() ?? false,
+    enterLevel1Room: (index: number) => liveDebug?.enterLevel1Room(index) ?? false,
+    getLevel1Rooms: () => liveDebug?.getLevel1Rooms() ?? [],
     completeLevel1: () => liveDebug?.completeLevel1(),
     setOutline: (enabled: boolean) => liveDebug?.setOutline(enabled) ?? false,
     reset: () => liveDebug?.reset(),
@@ -368,7 +364,29 @@ async function main(): Promise<void> {
       updateLevel1Hud()
     } else if (p === 'complete') {
       const stats = bridge.getLevel1Stats()
-      completeStats.textContent = `金叶 ${stats.leaves} / 6 · 风铃 ${stats.chimes} · 守卫 ${stats.guards} / 3`
+      const clearedRooms = stats.nearTerminal
+        ? stats.roomCount
+        : Math.min(stats.roomCount, stats.roomIndex + 1)
+      completeStats.textContent = `房间 ${clearedRooms} / ${stats.roomCount} · 金叶 ${stats.leaves} / 6 · 风铃 ${stats.chimes}`
+      const handoff = {
+        version: 1 as const,
+        fromChapter: 'chapter1' as const,
+        completedAt: Date.now(),
+        clearedRooms,
+        roomCount: stats.roomCount,
+        leaves: stats.leaves,
+        chimes: stats.chimes,
+        lastSeason: stats.season,
+        carryRemote: true as const,
+      }
+      saveChapter1Handoff(handoff)
+      const link2 = document.getElementById('linkLevel2') as HTMLAnchorElement | null
+      if (link2) {
+        const baseHref = link2.dataset.baseHref ?? link2.getAttribute('href') ?? './level2.html'
+        link2.dataset.baseHref = baseHref
+        link2.href = buildLevel2HandoffUrl(baseHref, handoff)
+        link2.textContent = '??????????? ? ???? ?'
+      }
     }
 
     resizeSurfaces()
@@ -438,12 +456,12 @@ async function main(): Promise<void> {
     })
     autoDemoBtn.textContent = autoDemo ? '自动演示：开' : '自动演示：关'
 
-    let guideHtml = LEVEL1_GUIDANCE[stats.section] ?? LEVEL1_GUIDANCE[0]!
-    if (!autoDemo && stats.section === 0 && stats.playerX < 320) {
+    let guideHtml = stats.roomHint
+    if (!autoDemo && stats.roomIndex === 0 && stats.playerX - COURSE_ROOM_ORIGIN_X < 320) {
       guideHtml = '<b>A / D</b> 移动 · <b>Space</b> 单跳 · <b>Shift</b> 空冲 · <b>J</b> 挥斩 · <b>1–4 / R</b> 换季'
     }
     if (stats.nearTerminal) {
-      guideHtml = '已抵达小型 3D 打印机 — 按 <b>E</b> 启动蓝光打印返回客厅'
+      guideHtml = '已抵达顶部小型 3D 打印机 — 按 <b>E</b> 启动蓝光打印返回客厅'
     }
     if (levelGuide.innerHTML !== guideHtml) {
       levelGuide.innerHTML = guideHtml
@@ -770,7 +788,7 @@ async function main(): Promise<void> {
         water: '按 4 冻住水面再起跑',
         guard: '按 4 冻住守卫后挥斩借力',
         fall: '按 Shift 空中冲刺，击铃可刷新冲刺',
-        manual: '已回到最近存档点',
+        manual: '已回到本房入口',
         thorns: '按 4 用积雪覆盖荆棘',
         icicle: '按 2 融化悬冰',
       }
@@ -780,6 +798,9 @@ async function main(): Promise<void> {
       showLevelToast(`按 ${idx} 切换至对应季节击铃`)
     } else if (ev.type === 'guardClank') {
       showLevelToast('按 4 切换到冬季再挥斩')
+    } else if (ev.type === 'roomClear') {
+      const nextRoom = stage.game.sim.rooms[ev.room + 1]
+      showLevelToast(nextRoom ? `通过 ${ev.id} · 进入 ${nextRoom.id} ${nextRoom.title}` : `通过房间 ${ev.id}`)
     }
   }
 
@@ -1110,6 +1131,16 @@ async function main(): Promise<void> {
   terminalPrompt.addEventListener('click', () => triggerLevel1TerminalPrint())
   byId('replayAllBtn').addEventListener('click', () => resetAllToTitle())
   byId('replayLevelBtn').addEventListener('click', () => enterLevel1Phase(true))
+  const linkLevel2El = document.getElementById('linkLevel2') as HTMLAnchorElement | null
+  if (linkLevel2El) {
+    linkLevel2El.addEventListener('click', (e) => {
+      e.preventDefault()
+      const targetHref = linkLevel2El.href
+      document.body.style.transition = 'opacity 0.42s ease'
+      document.body.style.opacity = '0'
+      window.setTimeout(() => { location.href = targetHref }, 400)
+    })
+  }
 
   const cycleQuality = () => applyQuality(((quality + 2) % 3) as 0 | 1 | 2)
   qualityBtn.addEventListener('click', cycleQuality)
@@ -1200,6 +1231,17 @@ async function main(): Promise<void> {
       return ok
     },
     triggerSelfie: () => triggerSelfieAction(false),
+    enterLevel1Room: (index: number) => {
+      if (state.phase !== 'level1') {
+        enterLevel1Phase(true)
+      }
+      const ok = bridge.enterLevel1Room(index)
+      if (ok) {
+        updateLevel1Hud()
+      }
+      return ok
+    },
+    getLevel1Rooms: () => bridge.getLevel1Rooms(),
     completeLevel1: () => {
       if (state.phase !== 'level1') {
         enterLevel1Phase(true)

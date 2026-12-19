@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test season-course.test.ts",
-    "verify": "node verify-e2e.mjs"
+    "verify": "node verify-six-chapter.mjs",
+    "verify:legacy-v2": "node verify-e2e.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

@@ -17,7 +17,7 @@ const clamp = (n: number, lo: number, hi: number) => max(lo, min(n, hi))
 type Point = { x: number; y: number; z: number }
 type Rect = { x: number; z: number; w: number; d: number }
 type Support = 'desk' | 'cabinet' | 'pad' | 'shelf' | 'stand' | 'frame' | 'ruler' | 'clip' | Paper | null
-export type DeskAction = 'remote' | 'watch' | 'magnet' | 'eraser' | 'enter' | 'collect'
+export type DeskAction = 'remote' | 'watch' | 'magnet' | 'eraser' | 'enter' | 'collect' | 'project'
 const within = (p: Point, r: Rect, margin: number) =>
   abs(p.x - r.x) <= r.w / 2 + margin && abs(p.z - r.z) <= r.d / 2 + margin
 const colliders = [
@@ -68,12 +68,16 @@ export class DeskWorld {
     const { x, y, z } = this.pos
     const p = this.progress
     if (this.support === 'shelf' && p.level === 2 && !p.collected) return 'collect'
+    if (p.collected && !p.projected && !this.atCabinet && y < 1.05 &&
+        hypot(x - A.polaroidCamera.x, z - A.polaroidCamera.z) < 0.62) return 'project'
     if (this.atCabinet && this.onGround && p.canEnter && p.level < 2 &&
         abs(x - ARCHIVE.wall.x) < 0.50 && y < 1.18 && z < 5.05) return 'enter'
-    if (!p.watch && abs(y - STAND.y) < 0.14 && hypot(x - STAND.x, z - STAND.z) < 0.34) return 'watch'
-    if (!p.sketchErased && y < 1.05 && hypot(x - ARCHIVE.eraser.x, z - ARCHIVE.eraser.z) < 0.42) return 'eraser'
-    if (this.atRail && p.level < 1) return 'magnet'
-    if (!p.sketchErased && p.sawSketchWall && y < 1.05 && abs(x - 0.18) < 0.58 && z > 7.12 && z < 8.04) return 'eraser'
+    // Strictly require standing squarely on top of the book-stack watch pedestal (no mid-air floor-jump snatch!).
+    if (!p.watch && this.support === 'stand' && hypot(x - STAND.x, z - STAND.z) < 0.28) return 'watch'
+    if (!p.allSketchesErased && y < 1.05 && hypot(x - ARCHIVE.eraser.x, z - ARCHIVE.eraser.z) < 0.42) return 'eraser'
+    if (this.atRail && p.level < 2) return 'magnet'
+    if (!p.allSketchesErased && (p.sawSketchWall || p.sawSketchWall2) && y < 1.05 &&
+        abs(x - 0.18) < 0.58 && z > 7.12 && z < 8.04) return 'eraser'
     return null
   }
 

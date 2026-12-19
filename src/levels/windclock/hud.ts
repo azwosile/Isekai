@@ -14,6 +14,55 @@ function label(element: HTMLElement, value: string) {
   if (element.textContent !== value) element.textContent = value
 }
 
+
+export type ItemPickupId = 'watch' | 'eraser' | 'magnet_b' | 'magnet_c' | 'blueprint' | 'handoff_remote'
+
+interface ItemCardSpec {
+  readonly kicker: string
+  readonly title: string
+  readonly desc: string
+  readonly svg: string
+}
+
+const ITEM_CARDS: Record<ItemPickupId, ItemCardSpec> = {
+  watch: {
+    kicker: '?????? ? TIMEPIECE',
+    title: '??',
+    desc: '? K ?????????????????????????',
+    svg: '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="26" r="15" fill="rgba(249,216,156,.14)" stroke="#f9d89c"/><circle cx="24" cy="26" r="11.5" stroke="#89ebeb" stroke-dasharray="1.5 3.5"/><path d="M20 7h8M24 7v4M24 26l6-6M24 26l8 3" stroke="#fff8e6"/><path d="M10 15a16 16 0 0 1 8-5" stroke="#89ebeb"/><path d="M10 10v5h5" stroke="#89ebeb"/></svg>',
+  },
+  eraser: {
+    kicker: '???? ? STUDIO ERASER',
+    title: '??????',
+    desc: '????? WASD ???????????????? Tab ??????',
+    svg: '<svg viewBox="0 0 48 48" aria-hidden="true"><g transform="rotate(-24 24 24)"><rect x="7" y="16" width="34" height="16" rx="4" fill="#faf5e8" stroke="#f9d89c"/><rect x="7" y="16" width="21" height="16" rx="3" fill="#1d4d8f" stroke="#89ebeb"/><rect x="7" y="21" width="21" height="6" fill="#faf5e8" stroke="none"/><rect x="26" y="16" width="3.5" height="16" fill="#e5bd6c" stroke="none"/><path d="M35 34l3 2M39 32l2 3" stroke="#89ebeb"/></g></svg>',
+  },
+  magnet_b: {
+    kicker: '???? ? SLOT B',
+    title: '???? ? B ???',
+    desc: '????????????????????????????',
+    svg: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 10h7v16a5 5 0 0 0 10 0V10h7v16a12 12 0 0 1-24 0Z" fill="rgba(232,110,126,.22)" stroke="#ff9aa8"/><path d="M12 17h7M29 17h7" stroke="#fff8e6"/><path d="M18 6c3-2 9-2 12 0" stroke="#89ebeb"/></svg>',
+  },
+  magnet_c: {
+    kicker: '???? ? SLOT C',
+    title: '???? ? C ???',
+    desc: '???????????????????????????',
+    svg: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 10h7v16a5 5 0 0 0 10 0V10h7v16a12 12 0 0 1-24 0Z" fill="rgba(137,235,235,.22)" stroke="#89ebeb"/><path d="M12 17h7M29 17h7" stroke="#fff8e6"/><path d="M16 6c4-3 12-3 16 0" stroke="#f9d89c"/></svg>',
+  },
+  blueprint: {
+    kicker: '???? ? BLUEPRINT',
+    title: '????',
+    desc: '????????????? E ????????????????',
+    svg: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="9" y="10" width="30" height="28" rx="4" fill="rgba(137,235,235,.16)" stroke="#89ebeb"/><path d="M15 31h18M19 31V21l5-5 5 5v10M24 16v-3M14 16h6" stroke="#fff8e6"/><circle cx="33" cy="17" r="2.2" fill="#f9d89c" stroke="none"/></svg>',
+  },
+  handoff_remote: {
+    kicker: '????? ? CONTINUITY',
+    title: '??????????',
+    desc: '?????????????????? 1-4 ????????????',
+    svg: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="15" y="7" width="18" height="34" rx="5" fill="rgba(255,248,230,.12)" stroke="#f9d89c"/><circle cx="24" cy="16" r="4" stroke="#89ebeb"/><circle cx="20" cy="26" r="1.8" fill="#ffc0ce" stroke="none"/><circle cx="28" cy="26" r="1.8" fill="#95f6ed" stroke="none"/><circle cx="20" cy="33" r="1.8" fill="#ffcf77" stroke="none"/><circle cx="28" cy="33" r="1.8" fill="#b4dcff" stroke="none"/></svg>',
+  },
+}
+
 const CLUE_DELAY_MS = 12_000
 const deskKeys = [['WASD', '移动'], ['空格', '跳跃'], ['E', '交互'], ['K', '回溯'], ['拖动', '视角']]
 const fullKeys = [['WASD', '漫游'], ['Shift', '小跑'], ['E', '挥手'], ['B', '表情'], ['G', '模型']]
@@ -46,6 +95,14 @@ export class HUD {
   private readonly right = el('#rightKeys')
   private readonly dash = el('#dash')
   private readonly toast = el('#toast')
+  private readonly itemPopup = el('#itemPopup')
+  private readonly itemPopupArt = el('#itemPopupArt')
+  private readonly itemPopupKicker = el('#itemPopupKicker')
+  private readonly itemPopupTitle = el('#itemPopupTitle')
+  private readonly itemPopupDesc = el('#itemPopupDesc')
+  private readonly itemPopupBar = el('#itemPopupBar')
+  private itemPopupTimer = 0
+  private itemPopupHideTimer = 0
   private readonly echoBanner = el('#echoBanner')
   private readonly stats = el('#stats')
   private readonly print = el('#printing')
@@ -86,6 +143,40 @@ export class HUD {
     this.expiry = performance.now() + 2550
   }
 
+  hideItemPickup() {
+    window.clearTimeout(this.itemPopupTimer)
+    window.clearTimeout(this.itemPopupHideTimer)
+    if (this.itemPopup.hidden) return
+    this.itemPopup.classList.remove('show')
+    this.itemPopup.classList.add('leaving')
+    this.itemPopupHideTimer = window.setTimeout(() => {
+      this.itemPopup.hidden = true
+      this.itemPopup.classList.remove('leaving')
+    }, 340)
+  }
+
+  showItemPickup(id: ItemPickupId, subtitleOverride?: string) {
+    const spec = ITEM_CARDS[id]
+    window.clearTimeout(this.itemPopupTimer)
+    window.clearTimeout(this.itemPopupHideTimer)
+    this.itemPopupArt.innerHTML = spec.svg
+    this.itemPopupKicker.textContent = spec.kicker
+    this.itemPopupTitle.textContent = spec.title
+    this.itemPopupDesc.textContent = subtitleOverride ?? spec.desc
+    this.itemPopup.classList.remove('show', 'leaving')
+    this.itemPopup.hidden = false
+    this.itemPopupBar.style.transition = 'none'
+    this.itemPopupBar.style.transform = 'scaleX(1)'
+    void this.itemPopup.offsetWidth
+    this.itemPopup.classList.add('show')
+    const durationMs = 3900
+    requestAnimationFrame(() => {
+      this.itemPopupBar.style.transition = `transform ${durationMs}ms linear`
+      this.itemPopupBar.style.transform = 'scaleX(0)'
+    })
+    this.itemPopupTimer = window.setTimeout(() => this.hideItemPickup(), durationMs)
+  }
+
   setEchoBanner(text: string) {
     this.externalBanner = text
     this.echoBanner.hidden = !text
@@ -121,7 +212,7 @@ export class HUD {
       else if (t.node) line = '接通磁吸 · ' + t.node.label
       else if (t.nearestGlass()) {
         key = 'K'
-        line = d.progress.watch ? '回溯脆风铃' : '需要 02:17 手表'
+        line = d.progress.watch ? '回溯脆风铃' : '需先拾取手表'
       }
     } else if (!full) {
       if (this.scene.erasing) {
@@ -135,7 +226,7 @@ export class HUD {
           key = '4'
           line = '定格相纸'
         } else if (action === 'watch') {
-          line = '拾取 02:17 手表'
+          line = '拾取手表'
         } else if (action === 'eraser') {
           line = '拿起橡皮擦涂擦'
         } else if (action === 'magnet') {
@@ -143,7 +234,9 @@ export class HUD {
         } else if (action === 'enter') {
           line = d.progress.mounted ? '进入回声钟塔' : '自拍贴旁入画'
         } else if (action === 'collect') {
-          line = '收下轮廓蓝图'
+          line = '取下轮廓蓝图'
+        } else if (action === 'project') {
+          line = '投射轮廓蓝图'
         }
       }
     }
@@ -189,8 +282,8 @@ export class HUD {
       this.lastMode = mode
       this.keys.innerHTML = (full ? fullKeys : paper ? towerKeys : deskKeys).map(([k, v]) => `<span><kbd>${k}</kbd>${v}</span>`).join('')
       this.keyB.hidden = full
-      // Hide full-size avatar toggle during active puzzle play; only allow post-clear.
-      this.keyT.hidden = paper || (!p.collected && !full)
+      // Hide full-size avatar toggle during active puzzle play; only allow post-ambush clear.
+      this.keyT.hidden = paper || (!p.projected && !full)
       this.keyT.innerHTML = full ? '<kbd>T</kbd>回桌' : '<kbd>T</kbd>等身'
       this.wind.hidden = full
       this.pack.hidden = full
@@ -204,11 +297,13 @@ export class HUD {
     }
     const erasing = !paper && !full && this.scene.erasing
     this.wind.hidden = full || erasing
+    const zIdx = this.scene.eraserZone
+    const activeErasePct = Math.round(p.eraseRatios[zIdx] * 100)
     if (!this.externalBanner) {
       if (erasing) {
-        const pct = Math.round(this.scene.progress.eraseRatio * 100)
+        const zName = zIdx === 0 ? '一层废稿 I' : '五层废稿 II'
         this.echoBanner.hidden = false
-        label(this.echoBanner, `橡皮擦涂擦 · ${pct}% · 按住鼠标左键或 WASD 在草稿墙上来回擦除（E / Esc 退出）`)
+        label(this.echoBanner, `橡皮擦涂擦（${zName} · ${activeErasePct}%）· 按住左键或 WASD 擦除 · Tab 切换区域 · E / Esc 退出`)
       } else {
         this.echoBanner.hidden = true
       }
@@ -217,10 +312,10 @@ export class HUD {
       ? { key: 'full', part: 6, title: '等身漫游', tip: '按 T 回到相片桌。' }
       : erasing
         ? {
-            key: 'erasing',
+            key: 'erasing-' + zIdx,
             part: 3,
-            title: `橡皮擦涂擦 · ${Math.round(p.eraseRatio * 100)}%`,
-            tip: '按住鼠标左键在画片上的铅笔草稿来回涂擦（或按 WASD 移动橡皮擦）。',
+            title: `橡皮擦涂擦 · ${zIdx === 0 ? '废稿 I' : '废稿 II'} ${activeErasePct}%`,
+            tip: '按住鼠标左键或 WASD 在废稿线稿上来回涂擦（按 Tab 可切换另一处废稿）。',
           }
         : paper ? towerGuide(this.stage.tower) : this.scene.guide
 
@@ -232,7 +327,7 @@ export class HUD {
     const displayHint = showClue && guide.clue ? guide.clue : guide.tip
 
     const place = full ? '白潮客厅' : paper ? '回声钟塔' : erasing ? '桌面画片 · 涂擦' : d.atCabinet ? '墙边档案柜' : d.crossing ? '浮光纸桥' : '白潮相片桌'
-    const state = [place, guide.title, displayHint, showClue, !!guide.pin, guide.label, p.watch, p.remote, p.slot, p.wind, p.level, p.mounted, p.sketchErased, Math.round(p.eraseRatio * 20), p.collected].join('|')
+    const state = [place, guide.title, displayHint, showClue, !!guide.pin, guide.label, p.watch, p.remote, p.slot, p.wind, p.level, p.mounted, p.sketchErased, p.sketch2Erased, zIdx, Math.round(p.eraseRatios[zIdx] * 20), p.collected, p.projected].join('|')
     if (state !== this.last) {
       this.last = state
       label(this.place, place)
@@ -245,7 +340,7 @@ export class HUD {
       this.watch.hidden = !p.watch
       this.magnet.hidden = p.slot === 'none'
       this.power.hidden = !p.mounted
-      this.keyT.hidden = paper || (!p.collected && !full)
+      this.keyT.hidden = paper || (!p.projected && !full)
       label(el('#packSlot b'), p.slot.slice(-1).toUpperCase() + ' 槽')
       label(el('#packPower b'), '磁吸 ' + p.level + '/2')
       this.modeButtons.forEach((button, i) => {

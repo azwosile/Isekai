@@ -3,8 +3,11 @@ import { initStage, type Seam } from './stage.ts'
 import { arrival, clamp, startX, smooth } from './passage/paper.ts'
 import { AudioDirector } from './sound.ts'
 import {
+  COURSE_ROOM_ORIGIN_X,
+  COURSE_TERMINAL,
   countCollectedLeaves,
   SEASON_ORDER,
+  SECTION_HINTS,
   SECTION_TITLES,
   type SeasonInput,
   type SeasonId,
@@ -258,7 +261,7 @@ async function main() {
         water: '按 4 冻住水面，再起跑',
         guard: '按 4 冻住守卫，挥斩借力',
         fall: '试试空中冲刺，击铃可以再冲一次',
-        manual: '已回到最近的存档点',
+        manual: '已回到本房入口',
         thorns: '按 4 让积雪盖住荆棘',
         icicle: '按 2 融化悬冰',
       } as const
@@ -266,31 +269,31 @@ async function main() {
     }
     if (e.type === 'bellBlocked') message('按 ' + (SEASON_ORDER.indexOf(e.needSeason) + 1) + ' 切换到对应的季节')
     if (e.type === 'guardClank') message('切到冬季再挥斩')
+    if (e.type === 'roomClear') {
+      const nextRoom = game.sim.rooms[e.room + 1]
+      message(nextRoom ? '通过 ' + e.id + ' · 进入 ' + nextRoom.id + ' ' + nextRoom.title : '通过房间 ' + e.id)
+    }
   }
   const seasonButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-season]'))
-  const guidance = [
-    '<b>4</b> 冻住溪水，在冰面尽头起跳  ·  <b>1</b> 唤醒花苞',
-    '<b>2</b> 跳过荷叶，击中热铃  ·  <b>3</b> 乘风连斩双铃',
-    '<b>4</b> 滑过雪棘  ·  <b>2</b> 融冰击铃  ·  <b>1</b> 唤出藤铃',
-    '<b>3</b> 跳过脆叶  ·  <b>3 4 3 4</b> 交替换季击铃',
-    '<b>4</b> 冰冻守卫再斩碎  ·  <b>2</b> 融冰  ·  <b>4</b> 再击守卫',
-    '<b>1</b> 花苞  ·  <b>2</b> 热铃  ·  <b>3</b> 双铃  ·  <b>4</b> 冰桥',
-    '沿着石台走到小型打印机前',
-  ]
   function levelInfo() {
     const sim = game.sim,
       s = sim.section,
-      div = SECTION_TITLES[s]!.split(' · ')
-    $('section').textContent = div[0] ?? ''
-    $('seasonTitle').textContent = div[1] ?? ''
+      room = sim.rooms[sim.roomIndex],
+      div = (SECTION_TITLES[s] ?? '').split(' · ')
+    $('section').textContent = room ? room.id : (div[0] ?? '')
+    $('seasonTitle').textContent = room ? room.title : (div[1] ?? '')
     $('leaves').textContent = countCollectedLeaves(sim) + ' / 6'
-    $('progress').style.width = clamp(sim.player.x / 11920) * 100 + '%'
+    const progressRatio =
+      sim.rooms.length > 0
+        ? clamp((sim.roomIndex + (sim.nearTerminal ? 1 : 0)) / sim.rooms.length)
+        : clamp(sim.player.x / COURSE_TERMINAL.x)
+    $('progress').style.width = progressRatio * 100 + '%'
     seasonButtons.forEach((b, i) => b.classList.toggle('on', sim.season === SEASON_ORDER[i]))
-    let hint = guidance[s] ?? ''
-    if (!auto && !virtual && s === 0 && sim.player.x < 316) {
-      hint = '<b>A D</b> 移动　<b>Space</b> 跳　<b>Shift</b> 冲　<b>J</b> 击铃　<b>1–4</b> 换季'
+    let hint = room?.hint ?? SECTION_HINTS[Math.min(s, 5)] ?? ''
+    if (!auto && !virtual && sim.roomIndex === 0 && sim.player.x - COURSE_ROOM_ORIGIN_X < 320) {
+      hint = '<b>A D</b> 移动　<b>Space</b> 单跳　<b>Shift</b> 冲　<b>J</b> 击铃　<b>1–4</b> 换季'
     }
-    if (sim.nearTerminal) hint = auto ? '已抵达小型打印机' : '试印数据已就绪'
+    if (sim.nearTerminal) hint = auto ? '已抵达顶部小型打印机' : '试印数据已就绪 · 按 <b>E</b> 试印'
     if ($('guide').innerHTML !== hint) $('guide').innerHTML = hint
     show('printAction', sim.nearTerminal && !auto)
   }
@@ -358,8 +361,18 @@ async function main() {
       stage.print(t)
       if (t >= 3.21 && mode === 'print') {
         sound.passage()
+        const clearedRooms = game.sim.nearTerminal
+          ? game.sim.rooms.length
+          : Math.min(game.sim.rooms.length, game.sim.roomIndex + 1)
         $('record').textContent =
-          '金叶 ' + countCollectedLeaves(game.sim) + ' / 6　·　风铃 ' + game.sim.runHits + '　·　守卫 ' + game.sim.shatteredGuards + ' / 3'
+          '房间 ' +
+          clearedRooms +
+          ' / ' +
+          game.sim.rooms.length +
+          '　·　金叶 ' +
+          countCollectedLeaves(game.sim) +
+          ' / 6　·　风铃 ' +
+          game.sim.runHits
         change('end')
         wake()
       }
@@ -554,6 +567,10 @@ async function main() {
       x: s.player.x,
       y: s.player.y,
       section: s.section,
+      roomIndex: s.roomIndex,
+      roomCount: s.rooms.length,
+      roomId: s.rooms[s.roomIndex]?.id ?? '',
+      roomTitle: s.rooms[s.roomIndex]?.title ?? '',
       leaves: countCollectedLeaves(s),
       bells: s.runHits,
       guards: s.shatteredGuards,

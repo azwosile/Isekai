@@ -1,69 +1,104 @@
-// The original six-section route, translated from the level's two movement regression runs.
-// Every action is a real input. This driver never writes a position, velocity or collectible flag.
+// Real-input auto-demo driver for the remastered 8-room 《四季回廊》.
+// Dispatches per-room canonical solvers keyed by `sim.rooms[sim.roomIndex].id`.
+// Every action is a real `SeasonInput`: this driver never writes player coordinates, velocity, or flags.
 import {
-  COURSE_TERMINAL,
-  findTargetBell,
-  findTargetGuard,
   type SeasonInput,
   type SeasonSimulation,
-  type SeasonId,
+  type SimEvent,
 } from '../../world2d/season-course.ts'
+import {
+  resetSolve as resetSolveCh12,
+  solve as solveCh12,
+} from '../../world2d/season-rooms/solutions-ch12.ts'
+import { SOLVERS as SOLVERS_CH34 } from '../../world2d/season-rooms/solutions-ch34.ts'
+import { solve as solveCh56 } from '../../world2d/season-rooms/solutions-ch56.ts'
+
+type RoomSolverFn = (sim: SeasonSimulation, style?: 0 | 1) => SeasonInput
+
+const ch12Solve = solveCh12 as RoomSolverFn
+const ch12Reset = resetSolveCh12 as (sim: SeasonSimulation) => void
+const ch34Solvers = SOLVERS_CH34 as Record<string, RoomSolverFn>
+const ch56Solve = solveCh56 as RoomSolverFn
+
+const NEUTRAL_INPUT: SeasonInput = { axis: 0, down: false, holdJump: false }
+
+/**
+ * Builds a read-only proxy for Chapter 3-4 solvers whose `events` view is reconstructed
+ * from `sim.roomHitBellIds`. In live browser playback, `SeasonRenderer2D.consumeEvents(sim)`
+ * splices `sim.events` every frame; deriving bellHit records from the durable `roomHitBellIds`
+ * keeps `solutions-ch34` deterministic in both headless tests and live 60 fps rendering.
+ */
+function createCh34SimView(sim: SeasonSimulation): SeasonSimulation {
+  return new Proxy(sim, {
+    get(target, prop, receiver) {
+      if (prop === 'events') {
+        const durable: SimEvent[] = []
+        for (const bellId of target.roomHitBellIds) {
+          const bell = target.bells.find((b) => b.id === bellId)
+          if (!bell) continue
+          durable.push({
+            type: 'bellHit',
+            id: bell.id,
+            kind: bell.kind,
+            x: bell.x,
+            y: bell.y,
+            precise: true,
+            chain: 1,
+          })
+        }
+        return durable
+      }
+      return Reflect.get(target, prop, receiver)
+    },
+  })
+}
 
 export class Director {
-  part = 0
+  private lastSim: SeasonSimulation | null = null
+  private lastRoomIndex = -1
+  private lastResets = -1
+  private lastRoomHitsCount = 0
+  private lastRoomSwitchesCount = 0
+  private ch34View: SeasonSimulation | null = null
+
   input(sim: SeasonSimulation): SeasonInput {
-    const p = sim.player, x = p.x, k = p.on?.id
-    const thresholds = [1660, 3820, 5600, 7870, 9430] as const
-    if (this.part < 5 && p.on && sim.section > this.part && x >= thresholds[this.part]!) this.part++
-    let season: SeasonId = 'winter', jump = false, dash = false, down = false, hold = true, hit = false
-    let axis: 0 | 1 = 1
-    const bell = !!findTargetBell(sim, 1, false) && !p.slashCD
-    switch (this.part) {
-      case 0:
-        season = x >= 1280 ? 'spring' : 'winter'
-        jump = k === 1 && x >= 960
-        break
-      case 1:
-        season = x < 2740 ? 'summer' : 'autumn'
-        jump = (k === 3 && x >= 1865) || (k === 4 && x >= 2110) || (k === 5 && x >= 2365)
-        hold = x > 2400
-        dash = !p.on && x >= 2410 && x <= 2500 && p.airDash > 0 && !p.bounce
-        hit = bell
-        break
-      case 2:
-        season = x < 4655 ? 'winter' : x < 5020 ? 'summer' : 'spring'
-        jump = k === 7 && x >= 4595
-        hit = bell
-        break
-      case 3:
-        season = x < 6690 ? 'autumn' : x < 7015 ? 'winter' : x < 7350 ? 'autumn' : 'winter'
-        jump = (k === 8 && x >= 5900) || (k === 9 && x >= 6135) || (k === 10 && x >= 6365)
-        hold = false
-        hit = bell
-        break
-      case 4:
-        season = x < 8445 ? 'winter' : x < 8830 ? 'summer' : 'winter'
-        if (bell) hit = true
-        else if (findTargetGuard(sim) && sim.season === 'winter' && !p.slashCD) {
-          hit = true
-          down = !p.on
-        } else {
-          dash = !p.on && x >= 8455 && x <= 8500 && p.airDash > 0 && sim.season === 'summer' && !sim.bells[9]!.lit
-        }
-        break
-      default:
-        season = x < 9720 ? 'spring' : x < 10095 ? 'summer' : x < 10760 ? 'autumn' : 'winter'
-        hit = bell || (!!findTargetGuard(sim) && sim.season === 'winter' && !p.slashCD)
-        axis = x < COURSE_TERMINAL.x - 10 ? 1 : 0
+    const room = sim.rooms[sim.roomIndex]
+    if (!room) return NEUTRAL_INPUT
+
+    const resets =
+      sim.fallResets + sim.waterResets + sim.thornResets + sim.icicleResets + sim.guardResets
+    const manualReset =
+      sim.roomHitBellIds.length < this.lastRoomHitsCount ||
+      sim.roomSwitchedSeasons.length < this.lastRoomSwitchesCount
+
+    if (
+      sim !== this.lastSim ||
+      sim.roomIndex !== this.lastRoomIndex ||
+      resets !== this.lastResets ||
+      manualReset
+    ) {
+      ch12Reset(sim)
+      this.ch34View = createCh34SimView(sim)
+      this.lastSim = sim
+      this.lastRoomIndex = sim.roomIndex
+      this.lastResets = resets
     }
-    return {
-      axis,
-      down,
-      holdJump: hold,
-      pressJump: jump,
-      pressDash: dash,
-      pressAttack: hit,
-      setSeason: sim.season === season ? null : season,
+
+    this.lastRoomHitsCount = sim.roomHitBellIds.length
+    this.lastRoomSwitchesCount = sim.roomSwitchedSeasons.length
+
+    const id = room.id
+    if (id === '1-1' || id === '1-2' || id === '2-2') {
+      return ch12Solve(sim, sim.style)
     }
+    if (id === '3-1' || id === '4-1') {
+      const solver = ch34Solvers[id]
+      if (!solver) return NEUTRAL_INPUT
+      return solver(this.ch34View ?? sim, sim.style)
+    }
+    if (id === '5-2' || id === '6-1' || id === '6-2') {
+      return ch56Solve(sim, sim.style)
+    }
+    return NEUTRAL_INPUT
   }
 }

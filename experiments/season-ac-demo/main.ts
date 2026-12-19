@@ -12,10 +12,10 @@ import {
   SEASON_ORDER,
   SECTION_HINTS,
   SECTION_TITLES,
-  checkpointForSection,
   countCollectedLeaves,
   createSeasonSimulation,
   cycleSeason,
+  enterRoom,
   respawnAtCheckpoint,
   stepSeasonSimulation,
   switchSeason,
@@ -163,14 +163,17 @@ async function boot(): Promise<void> {
 
   function update2DHud(): void {
     const meta = SEASON_META[sim.season]
+    const room = sim.rooms[sim.roomIndex]
     $('seasonTitle').textContent = `四季回廊 · ${meta.name}`
     $('seasonRoman').textContent = meta.roman
     $('seasonHint').textContent = sim.nearTerminal
       ? SECTION_HINTS[6]!
-      : SECTION_HINTS[Math.min(sim.section, 5)]!
+      : room?.hint ?? SECTION_HINTS[Math.min(sim.section, 5)]!
     $('leafCount').textContent = String(countCollectedLeaves(sim))
     $('feelBtnText').textContent = MOVEMENT_PROFILES[sim.style].name
-    $('sectionBadge').textContent = SECTION_TITLES[Math.min(sim.section, 6)]!
+    $('sectionBadge').textContent = room
+      ? `${room.id} · ${room.title}`
+      : SECTION_TITLES[Math.min(sim.section, 6)]!
 
     const dashEl = $('dashPill')
     const dashReady = sim.player.airDash > 0
@@ -249,6 +252,7 @@ async function boot(): Promise<void> {
     onACAcquired: () => update3DHud(),
     onACSnapped: () => {
       unlockAC(sim)
+      enterRoom(sim, sim.roomIndex)
       renderer2d.render(sim, false)
       world3d.sync2DState(sim.season, countCollectedLeaves(sim), true)
       world3d.mark2DDirty()
@@ -351,6 +355,7 @@ async function boot(): Promise<void> {
 
   function quickUnlockSeasons(): void {
     unlockAC(sim)
+    enterRoom(sim, sim.roomIndex)
     world3d.sync2DState(sim.season, countCollectedLeaves(sim), true)
     update2DHud()
     update3DHud()
@@ -508,7 +513,6 @@ async function boot(): Promise<void> {
         update2DHud()
       } else if (ev.type === 'budBounce') {
         sfx.bounce()
-        if (ev.boosted) showToast('春绽强弹！刷新空中冲刺', 1.2)
       } else if (ev.type === 'bellHit') {
         sfx.chime(ev.chain)
         update2DHud()
@@ -571,12 +575,16 @@ async function boot(): Promise<void> {
     getMode: () => mode,
     getReadyMs: () => totalReadyMs,
     get3DMetrics: () => world3d.getMetrics(),
-    get2DState: () => ({
+  get2DState: () => ({
       season: sim.season,
       acUnlocked: sim.acUnlocked,
       style: sim.style,
       styleName: MOVEMENT_PROFILES[sim.style].name,
       section: sim.section,
+      roomIndex: sim.roomIndex,
+      roomId: sim.rooms[sim.roomIndex]?.id ?? null,
+      roomTitle: sim.rooms[sim.roomIndex]?.title ?? null,
+      roomCount: sim.rooms.length,
       hasAirJumpProp: 'airJump' in sim.player,
       airDash: sim.player.airDash,
       x: Number(sim.player.x.toFixed(1)),
@@ -590,7 +598,6 @@ async function boot(): Promise<void> {
       aerialCombo: sim.aerialCombo,
       bestAerialCombo: sim.bestAerialCombo,
       budBounces: sim.budBounces,
-      budSlashBoosts: sim.budSlashBoosts,
       iceSlideJumps: sim.iceSlideJumps,
       lotusTouches: sim.lotusTouches,
       crumbleTouches: sim.crumbleTouches,
@@ -599,8 +606,22 @@ async function boot(): Promise<void> {
       seasonSwitches: sim.seasonSwitches,
       nearTerminal: sim.nearTerminal,
       guardStates: sim.guards.map((g) => ({ id: g.id, frozen: g.frozen, broken: g.broken })),
-      vineBellY: Number(sim.bells[4]!.y.toFixed(1)),
     }),
+    getRooms: () =>
+      sim.rooms.map((room) => ({
+        index: room.index,
+        id: room.id,
+        title: room.title,
+        chapter: room.chapter,
+        entrySeason: room.entrySeason,
+        originX: room.originX,
+        width: room.width,
+        entryX: room.entryX,
+        entryY: room.entrySlab.y,
+        portal: room.portal ? { x: room.portal.x, y: room.portal.y, r: room.portal.r } : null,
+        terminal: room.terminal ? { x: room.terminal.x, y: room.terminal.y } : null,
+      })),
+    enterRoomNow: (index: number) => enterRoom(sim, index),
     teleport3D: (t: 'spawn' | 'ac' | 'polaroid' | 'selfie') => {
       world3d.teleportTo(t)
       world3d.step(0.016, true)
@@ -628,10 +649,14 @@ async function boot(): Promise<void> {
       sim.player.vx = 0
       sim.player.vy = 0
       sim.player.airDash = 1
-      sim.player.on = sim.slabs.find((s) => Math.abs(s.y - y) < 8 && x >= s.x - 10 && x <= s.x + s.w + 10) ?? null
-      sim.section =
-        x >= 11580 ? 6 : x >= 9345 ? 5 : x >= 7780 ? 4 : x >= 5510 ? 3 : x >= 3720 ? 2 : x >= 1585 ? 1 : 0
-      sim.checkpoint = checkpointForSection(sim.slabs, sim.section)
+      const roomIndex = sim.rooms.findIndex((room) => x >= room.originX && x <= room.originX + room.width)
+      if (roomIndex >= 0) {
+        const room = sim.rooms[roomIndex]!
+        sim.roomIndex = roomIndex
+        sim.section = Math.min(5, room.chapter)
+        sim.checkpoint = { x: room.entryX, ground: room.entrySlab }
+        sim.player.on = sim.slabs.find((s) => Math.abs(s.y - y) < 8 && x >= s.x - 10 && x <= s.x + s.w + 10) ?? null
+      }
       sim.nearTerminal = Math.abs(x - COURSE_TERMINAL.x) < 140 && Math.abs(y - COURSE_TERMINAL.y) < 92
       toastEl.classList.remove('show')
       toastTimer = 0

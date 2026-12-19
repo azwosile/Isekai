@@ -22,12 +22,13 @@
 
 ## 主工程一体化实机入口
 
-主工程入口 [`index.html`](index.html) / [`src/main.ts`](src/main.ts) 已由早期双画布占位底座升级为**源码级一体化跨维主工程**：在统一 `DimensionStore` 驱动下直拼白潮午夜客厅、18.1 cm Q 版希尔薇娅拍立得自拍入画、同客厅 `T` 键无缝切 EP6 1.72 m 等身漫游、真实手绘 WebP 2D 六段四季回廊与 5 层蓝光云图逐层打印回桌。
+主工程入口 [`index.html`](index.html) / [`src/main.ts`](src/main.ts) 已由早期双画布占位底座升级为**源码级一体化跨维主工程**：在统一 `DimensionStore` 驱动下直拼白潮午夜客厅、18.1 cm Q 版希尔薇娅拍立得自拍入画、同客厅 `T` 键无缝切 EP6 1.72 m 等身漫游、真实手绘 WebP 2D 8 间单解四季回廊（6 章 8 间房）与 5 层蓝光云图逐层打印回桌。正式开场到重制版第一关连贯流程入口为 [`opening.html`](opening.html)（离线包 [`public/demos/opening-chapter1.html`](public/demos/opening-chapter1.html)）。
 
 ```sh
 npm ci
 npm run dev
 # 启动后访问 http://localhost:5173/ 启动一体化跨维主工程
+# 访问 http://localhost:5173/opening.html 体验正式开场 → 重制版 8 间房第一关连贯流程
 # 访问 http://localhost:5173/level2.html 试玩第二关「风的刻度」
 # 访问 http://localhost:5173/selfie-demo.html 观看独立「自拍入画」镜头样片
 # 访问 http://localhost:5173/boss-preview.html 查看暗黑希尔薇娅 Boss 材质与 2D 小人阶段
@@ -108,8 +109,8 @@ npm run dev
         <img src="docs/figures/showcase/season-ac-selfie-vf.jpg" alt="四季回廊 v2 镜头前自拍入画取景框" />
       </a>
       <br />
-      <strong>四季回廊 v2 · 拍立得自拍入画</strong><br />
-      <sub>拍空调入画后站到镜头前自拍，<code>SELFIE · 01</code> 取景框锁定面部 · <a href="public/demos/season-ac-demo.html">离线包 (8.32 MB)</a></sub>
+      <strong>四季回廊 · 旧 3D 空调实验原型</strong><br />
+      <sub>历史 3D 空调入画实验对照页（2D 内核已同步至 8 间单解房；正式开场见 <code>opening.html</code>）· <a href="public/demos/season-ac-demo.html">离线包 (8.67 MB)</a></sub>
     </td>
     <td width="33%" align="center">
       <a href="docs/09-实机演示与阶段成果总览.md#21-四季回廊--自拍入画--无二段跳--6-段四季汐v2">
@@ -124,8 +125,8 @@ npm run dev
         <img src="docs/figures/showcase/season-ac-combo.jpg" alt="四季回廊 v2 6 段四季快切与脆叶顺风连击" />
       </a>
       <br />
-      <strong>6 段四季《汐》· 严格无二段跳</strong><br />
-      <sub>精准单跳 + 1 次可充能空中冲刺 + 1–4 瞬切春夏秋冬（6/6 单测）</sub>
+      <strong>8 间单屏单解房 · 严格无二段跳</strong><br />
+      <sub>单跳 + 1 次可充能空冲 + 1–4 瞬切春夏秋冬 + 圆形门禁传送门（41/41 单测）</sub>
     </td>
   </tr>
   <tr>
@@ -349,7 +350,9 @@ flowchart LR
 │   │   └── audio/sound-kit.ts           # 四季回廊与蓝光打印 Web Audio 合成音效套件
 │   ├── world2d/
 │   │   ├── season-stage.ts              # 手绘 WebP 2D 四季回廊主工程适配器（实时喂图给 3D 巨桌相片）
-│   │   ├── season-course.ts             # 2D 六段四季《汐》确定性模块（严格无二段跳 + 1 次冲刺，+ 6 项单测）
+│   │   ├── season-course.ts             # 2D 6 章 8 间单解四季《汐》确定性模块（严格无二段跳 + 1 次冲刺 + 兼容守卫，+ 41 项单测）
+│   │   ├── season-room-blueprint.ts     # 8 间单屏单解房蓝图与门禁结构定义
+│   │   ├── season-rooms/                # 6 章 8 间房脚本（ch1–ch6）与真实输入求解器（solutions-ch12/34/56）
 │   │   ├── ginkgo-course.ts             # 2D《金叶回廊》早期风铃连跳、留影守卫与怀表时停（+ 5 项单测）
 │   │   └── preview.ts                   # 2D 首屏横版适配器与只读预览接口（PR #38，+ 2 项单测）
 │   ├── world3d/
@@ -418,6 +421,8 @@ Discussions (讨论与 TBD 决策)
 | [`docs/07-AI接手手册-相纸之间渲染实现.md`](docs/07-AI接手手册-相纸之间渲染实现.md) | 下一 AI 的代码地图、分阶段渲染顺序、接缝接口、验收、性能和素材边界 | 接手执行手册 |
 | [`docs/08-白潮回廊-3D异世界场景渲染.md`](docs/08-白潮回廊-3D异世界场景渲染.md) | 早期白潮绘本渲染参考、四套材质色板、树影、水面倒影、远景雾与移植验收 | 独立美术参考 · 可复现 |
 | [`docs/09-实机演示与阶段成果总览.md`](docs/09-实机演示与阶段成果总览.md) | 一体化主工程实机总览（4 图 + GPU 优化/视觉修复实测）+ 13 份离线演示清单 + 主线复用模块（61 项单测）与 M1/M2 接入路线 | 已升级（主工程 + 13 演示） |
+| [`docs/10-四季回廊垂直层次重排设计.md`](docs/10-四季回廊垂直层次重排设计.md) | 第一关《四季回廊》8 间单屏垂直攀登单解房、圆形门禁传送门与反绕过验收记录 | 已落地（41 项单测） |
+| [`docs/10-第二关跨次元交互设计.md`](docs/10-第二关跨次元交互设计.md) | 第二关「风的刻度」跨次元交互、墙面磁铁与碎铃回溯设计 | 已随 `main` 交付 |
 | [`docs/11-暗黑希尔薇娅Boss渲染预览.md`](docs/11-暗黑希尔薇娅Boss渲染预览.md) | 复用等身 GLB 的暗黑材质参数、2D 图集色板与四阶段 Boss 预览说明 | 渲染方向样片 |
 | [`docs/12-素材归档与GitHub提交清单.md`](docs/12-素材归档与GitHub提交清单.md) | 演示入口、运行时资产分区、生成脚本与提交前检查 | 仓库整编清单 |
 | [`docs/13-第二关交付清单.md`](docs/13-第二关交付清单.md) | 第二关「风的刻度」试玩入口、源码范围、素材边界与验证命令 | 已随 `main` 交付 |

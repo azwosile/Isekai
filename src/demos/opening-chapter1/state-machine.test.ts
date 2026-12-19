@@ -42,6 +42,15 @@ import {
   sampleQuiltTopY,
 } from './wakeup-pose.ts'
 import { clampCameraRay } from './roam-controller.ts'
+import {
+  COURSE_ROOM_COUNT,
+  COURSE_STEP,
+  COURSE_TERMINAL,
+  createSeasonSimulation,
+  enterRoom,
+  roomRequirementsMet,
+  stepSeasonSimulation,
+} from '../../world2d/season-course.ts'
 
 test('opening continuity state machine traverses full chapter 1 lifecycle with blackout cut', () => {
   let state = createInitialOpeningState()
@@ -256,4 +265,36 @@ test('clampCameraRay stops camera rays before apartment walls', () => {
 
   const openDist = clampCameraRay(0.4, 1.5, 5.7, 1, 0, 0, 2.0, 0.18)
   assert.equal(openDist, 2.0)
+})
+
+test('Level 1 8-room remaster starts 1-1 in winter and final-room terminal teleport stays stable when stepped', () => {
+  const sim = createSeasonSimulation({ style: 0, acUnlocked: true })
+  assert.equal(sim.rooms.length, COURSE_ROOM_COUNT)
+  assert.equal(sim.rooms[0]?.id, '1-1')
+  assert.equal(sim.season, 'winter')
+
+  const finalIndex = sim.rooms.length - 1
+  assert.equal(enterRoom(sim, finalIndex), true)
+  const finalRoom = sim.rooms[finalIndex]!
+  assert.equal(finalRoom.id, '6-2')
+  assert.ok(finalRoom.terminal, 'final room must own the top terminal slab')
+
+  sim.roomSwitchedSeasons = [...finalRoom.requiredSeasons]
+  sim.season = finalRoom.requiredSeasons[finalRoom.requiredSeasons.length - 1]!
+  sim.roomHitBellIds = [...finalRoom.requiredBellIds]
+  sim.player.x = COURSE_TERMINAL.x - 24
+  sim.player.y = COURSE_TERMINAL.y
+  sim.player.vx = 0
+  sim.player.vy = 0
+  sim.player.on = finalRoom.terminal.slab
+  sim.section = 6
+  sim.nearTerminal = true
+
+  for (let i = 0; i < 30; i++) {
+    stepSeasonSimulation(sim, { axis: 0, down: false, holdJump: false }, COURSE_STEP)
+  }
+  assert.equal(roomRequirementsMet(sim), true)
+  assert.equal(sim.nearTerminal, true)
+  assert.equal(sim.roomIndex, finalIndex)
+  assert.equal(sim.section, 6)
 })

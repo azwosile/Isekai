@@ -5,7 +5,7 @@
 ## 0. 当前阶段（M1 双世界竖切实机推进中 · 一体化主工程已落地）
 
 - 已选定 **Three.js + Canvas 2D 双画布**，引擎对比和接入方式见 [技术架构](docs/05-HTML5技术架构与多引擎评估.md)。
-- **主工程一体化跨维入口（`src/main.ts` 已升级）**：[`src/main.ts`](src/main.ts) 与 [`index.html`](index.html) 已由早期 M0 双画布占位壳升级为**方案 A 一体化跨维主工程**——源码级直拼白潮午夜客厅（`experiments/modern-room/`）、18.1 cm Q 版 56 骨 9 动作桌面自拍入画（待机/起步/走路/`Shift` 跑步/急停/左右转/跳跃/交互）、同客厅 `T` 键无缝切 EP6 1.72 m 等身全屋真实步行（`1.27 m/s`）/ `Shift` 小跑（`2.85 m/s`）漫游、手绘 WebP 2D 六段四季回廊（进入 2D 自动暂停 3D GPU 渲染）、5 层蓝光云图逐层打印回桌，以及 WebGL2 硬件显卡检测、三档双边接触 AO / 分部位 `aoMask` 与实时 GPU 监控面板（`P`）。启动 `npm run dev` 访问 `/` 即可运行完整闭环，访问 `/demos/` 查看 12 份独立离线包。
+- **主工程一体化跨维入口（`src/main.ts` 已升级）**：[`src/main.ts`](src/main.ts) 与 [`index.html`](index.html) 已由早期 M0 双画布占位壳升级为**方案 A 一体化跨维主工程**——源码级直拼白潮午夜客厅（`experiments/modern-room/`）、18.1 cm Q 版 56 骨 9 动作桌面自拍入画（待机/起步/走路/`Shift` 跑步/急停/左右转/跳跃/交互）、同客厅 `T` 键无缝切 EP6 1.72 m 等身全屋真实步行（`1.27 m/s`）/ `Shift` 小跑（`2.85 m/s`）漫游、手绘 WebP 2D 8 间单解四季回廊（进入 2D 自动暂停 3D GPU 渲染）、5 层蓝光云图逐层打印回桌，以及 WebGL2 硬件显卡检测、三档双边接触 AO / 分部位 `aoMask` 与实时 GPU 监控面板（`P`）。正式开场与重制版第一关连贯入口见 [`opening.html`](opening.html) / [`public/demos/opening-chapter1.html`](public/demos/opening-chapter1.html)。
 - **实机演示与阶段成果总入口**：从 [09 · 实机演示与阶段成果总览](docs/09-实机演示与阶段成果总览.md) 进入。仓库保留 **12 份零外链离线单页演示**（[`public/demos/`](public/demos/index.html)，开发服访问 `/demos/`）：四季回廊 v2（`season-ac-demo.html`）、相纸升维·蓝光云图 2D→3D 打印过渡（`print-transition-demo.html`）、2D《金叶回廊》（`ginkgo-atrium.html`）、3D 午夜公寓与客厅巨型相片桌（`modern-room-explore.html`）、Q 版希尔薇娅 18.1 cm 绑骨试装（`sylvia-q-preview.html`）、Q 版希尔薇娅 56 骨 9 动作库（`sylvia-q-motion.html`），以及 EP6 等身希尔薇娅六份离线演示（`sylvia-full-studio.html`、`sylvia-full-room.html`〔早期卧室快照，不含客厅〕、`sylvia-full-whitetide.html`〔白潮光影参考〕、`sylvia-full-living-roam.html`〔全屋扩建客厅与巨桌自由漫游〕、`sylvia-full-motion.html`〔步行/小跑步态交互检查台〕、`sylvia-full-field.html`〔白潮回廊 8s 自动试走 + `Shift` 小跑〕）。
 - **核心模块映射与单元测试（共 `53` 项单测，`npm run check` 全绿，开发 M1/M2 功能时直接复用，避免重复造轮子）**：
 
@@ -24,7 +24,7 @@
 | [`src/world3d/sylvia-full.ts`](src/world3d/sylvia-full.ts) | EP6 等身双档动作 GLB（Meshopt）+ 白潮显示 sRGB NPR（含分部位 `aoMask` 与 `uAoEnabled` 门控）加载器 | 7 |
 | [`src/world3d/tabletop-anchors.ts`](src/world3d/tabletop-anchors.ts) | 客厅巨型相片桌 `4.4 × 2.05 m` 阶段 B 坐标与道具锚点契约 | 5 |
 | [`src/world2d/season-stage.ts`](src/world2d/season-stage.ts) | 手绘 WebP 2D 四季回廊主工程适配器，并实时绘制 3D 巨桌相片纹理 | — |
-| [`src/world2d/season-course.ts`](src/world2d/season-course.ts) | 2D 六段四季《汐》确定性仿真（严格无二段跳 + 1 次可充能空冲） | 6 |
+| [`src/world2d/season-course.ts`](src/world2d/season-course.ts) | 2D 6 章 8 间单屏单解四季《汐》确定性仿真（严格无二段跳 + 1 次可充能空冲 + 有序门禁圆形传送门，含 `season-room-blueprint.ts` / `season-rooms/*` 与自定义自由卷轴兼容守卫 `getActiveRoom`） | 41 |
 | [`src/world2d/ginkgo-course.ts`](src/world2d/ginkgo-course.ts) | 早期《金叶回廊》风铃连跳、留影守卫与怀表时停确定性仿真 | 5 |
 | [`src/world2d/preview.ts`](src/world2d/preview.ts) | 2D 首屏横版适配器基线（PR #38，配套 [`examples/amber-forest.html`](examples/amber-forest.html)） | 2 |
 
@@ -48,7 +48,7 @@
 | 本地开发 | `npm run dev` | 启动本地开发服务器（`/` 为一体化主工程，`/demos/` 为 12 份离线演示中心） |
 | 类型检查 | `npm run typecheck` | 严格 `tsc --noEmit`，须零错误且禁止放宽 `tsconfig.json` |
 | 构建验证 | `npm run build` | 验证 Vite 生产打包与 `public/assets/` 相对路径引用无误 |
-| 无头回归测试 | `npm test` | 验证状态机、主工程桥接集成、GPU AO、2D 物理与 3D 锚点/模型回归（当前 **53/53**） |
+| 无头回归测试 | `npm test` | 验证状态机、主工程桥接集成、GPU AO、2D 物理（含 `season-course.test.ts` 41 项）与 3D 锚点/模型回归 |
 
 ## 2. 端到端标准工作流
 
@@ -78,7 +78,7 @@
 
 推荐并行隔离边界（按任务划分）：
 - 3D 世界模块：`src/world3d/**`（含 `whitetide-stage.ts`、`ep6-actor.ts`、`sylvia-q.ts`、`gpu-ao.ts`、`print-fx.ts`、`sylvia-full.ts`、`tabletop-anchors.ts`）
-- 2D 世界模块：`src/world2d/**`（含 `season-stage.ts`、`season-course.ts`、`ginkgo-course.ts`、`preview.ts`）
+- 2D 世界模块：`src/world2d/**`（含 `season-stage.ts`、`season-course.ts`、`season-room-blueprint.ts`、`season-rooms/**`、`ginkgo-course.ts`、`preview.ts`）
 - 跨次元桥接与共享状态：`src/bridge/**`（含 `runtime.ts`、`integration.ts`）、`src/shared/**`（含 `state/`、`audio/sound-kit.ts`）
 - 二次元美术资源与 UI：`src/ui/**`（含 `app.css`）、`public/assets/**`（含 `models/`、`room/`、`world2d/`）
 - 关卡与数据配置：`src/levels/**`、`src/data/**`

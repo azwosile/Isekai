@@ -112,6 +112,9 @@ export class AudioDirector {
       const freqs = [587, 659, 523, 784] as const
       this.note(freqs[SEASON_ORDER.indexOf(e.season)]!, 0.22, 0.06, 0, 1175)
     }
+    if (e.type === 'roomClear') {
+      for (const [i, n] of [587, 740, 880].entries()) this.note(n, 0.42, 0.052, 0.055 * i)
+    }
     if (e.type === 'respawn') this.note(370, 0.31, 0.066, 0, 147)
   }
 

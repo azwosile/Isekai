@@ -186,7 +186,7 @@ const cam = new T.PerspectiveCamera(40, 16 / 9, 0.015, 220)
 const aoPass = createGpuAoPass(renderer, cam)
 
 // Live 2D Season Cloister (shared sim feeding BOTH the 3D tabletop hero photo AND the full-screen 2D canvas!)
-const sim2D = createSeasonSimulation({ style: 0, acUnlocked: true, initialSeason: 'autumn' })
+const sim2D = createSeasonSimulation({ style: 0, acUnlocked: true })
 const photo2DCanvas = document.createElement('canvas')
 photo2DCanvas.width = 512
 photo2DCanvas.height = 288
@@ -282,7 +282,7 @@ function resetAudioFlags(t: number): void {
 }
 
 function reset2DSim(): void {
-  const fresh = createSeasonSimulation({ style: 0, acUnlocked: true, initialSeason: 'autumn' })
+  const fresh = createSeasonSimulation({ style: 0, acUnlocked: true })
   Object.assign(sim2D, fresh)
   photo2DRenderer.resetEffects()
   full2DRenderer.resetEffects()
@@ -718,8 +718,11 @@ function updateVisuals(dt: number): void {
         switchSeason(sim2D, pendingSeason2D)
         pendingSeason2D = null
       }
-      // Gentle charming auto-walk forward right after arrival if user hasn't taken manual keyboard control yet
-      const autoMove: -1 | 0 | 1 = !userTookControl2D && state.t < SELFIE_TIMELINE.diveEnd + 2.2 ? 1 : 0
+      // Gentle charming auto-walk forward right after arrival if user hasn't taken manual keyboard control yet;
+      // stop cleanly on 1-1's far bank (花岸, local x <= 900) after crossing the frozen winter stream so she never walks off the ledge.
+      const roomOriginX = sim2D.rooms[sim2D.roomIndex]?.originX ?? 0
+      const autoMove: -1 | 0 | 1 =
+        !userTookControl2D && state.t < SELFIE_TIMELINE.diveEnd + 2.2 && sim2D.player.x < roomOriginX + 900 ? 1 : 0
       const axis: -1 | 0 | 1 = userTookControl2D
         ? manualMove > 0
           ? 1
