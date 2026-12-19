@@ -19,6 +19,7 @@
 
 import {
   COURSE_STEP,
+  COURSE_PORTAL_BODY_OFFSET,
   createSeasonSimulation,
   findTargetBell,
   stepSeasonSimulation,
@@ -31,17 +32,14 @@ export function roomIndex(roomId) {
   return ROOM_SPECS.findIndex((r) => r.id === roomId)
 }
 
-/** True while the player's feet are inside the current room's authored exit rectangle (world coords). */
+/** True while the player's body centre is inside the current room's visible portal circle (world coords). */
 export function atExit(sim, index = sim.roomIndex) {
   const room = sim.rooms[index]
-  if (!room || !room.exit) return false
+  if (!room || !room.portal) return false
   const p = sim.player
-  return (
-    p.x >= room.exit.x &&
-    p.x <= room.exit.x + room.exit.w &&
-    p.y >= room.exit.y &&
-    p.y <= room.exit.y + room.exit.h
-  )
+  const dx = p.x - room.portal.x
+  const dy = p.y - COURSE_PORTAL_BODY_OFFSET - room.portal.y
+  return dx * dx + dy * dy <= room.portal.r * room.portal.r
 }
 
 const NEUTRAL = Object.freeze({ axis: 0, down: false, holdJump: false, pressJump: false, pressAttack: false })
@@ -95,8 +93,7 @@ function ch3Solver(roomId, eventBase = null) {
       const s = sim.season
       const on = p.on?.label ?? null
       const input = clearInput(1)
-      const exit = room.exit
-      const exitCenter = exit.x + exit.w * 0.5
+      const exitCenter = room.portal.x
       const localX = p.x - room.originX
       // Events are scanned only from the moment this controller took over (so a chained
       // 12-room run cannot mistake an earlier room's bell for this room's).
@@ -205,8 +202,7 @@ function ch4Solver(roomId, eventBase = null) {
       const s = sim.season
       const on = p.on?.label ?? null
       const input = clearInput(1)
-      const exit = room.exit
-      const exitCenter = exit.x + exit.w * 0.5
+      const exitCenter = room.portal.x
       if (st.eventBase == null) st.eventBase = sim.events.length
 
       for (const e of sim.events.slice(st.eventBase)) {

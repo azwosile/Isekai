@@ -15,7 +15,7 @@ export const CH1_ROOMS: readonly RoomSpec[] = [
     title: '霜溪花阶',
     entrySeason: 'winter',
     entry: { x: 120, slab: '霜岸', facing: 1 },
-    exit: { x: 1010, y: 110, w: 160, h: 150 },
+    portal: { x: 1090, y: 185 },
     requiredSeasons: ['spring'],
     requiredBells: ['回春藤铃'],
     slabs: [
@@ -40,7 +40,7 @@ export const CH1_ROOMS: readonly RoomSpec[] = [
     title: '回风花崖',
     entrySeason: 'winter',
     entry: { x: 110, slab: '雪岸', facing: 1 },
-    exit: { x: 70, y: 110, w: 230, h: 160 },
+    portal: { x: 185, y: 190 },
     requiredSeasons: ['spring'],
     requiredBells: ['回风藤铃'],
     slabs: [

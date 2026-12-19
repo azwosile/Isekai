@@ -8,10 +8,10 @@ import { barrier, bell, leaf, slab } from '../season-room-blueprint.ts'
  * Both rooms are a single authored chain with no forks:
  *   3-1 (5 slabs): entry stone → Winter slide on thorns → leap + mid-air Summer melt of the
  *        ice gate → 热铃 (thermal) → 融铃中台 → 秋铃 (autumn, struck left) → 秋叶台 →
- *        藤铃 (spring vine, struck left) → 藤铃高台 → exit.
+ *        藤铃 (spring vine, struck left) → 藤铃高台 → portal.
  *   3-2 (4 slabs): entry stone → Winter slide on thorns → leap + mid-air Summer melt of the
  *        ice gate → 热铃 → 热铃台 → 藤铃 (spring vine, struck left) → mid-air 秋铃 →
- *        藤铃高台 → exit.
+ *        藤铃高台 → portal.
  *
  * Every bell is required and every layer is height-gated (>182px, so no jump + air-dash
  * can climb it): 3-1's tiers are 780 → 584 → 388 → 192; 3-2's are 780 → 520 → 250.
@@ -28,9 +28,9 @@ export const CH3_ROOMS: readonly RoomSpec[] = [
     title: '雪棘融铃',
     entrySeason: 'autumn',
     entry: { x: 110, slab: '坡脚石', facing: 1 },
-    // tight band above the top stone (y=192); the mid2 jump tops out at y=201.9, so it
-    // cannot trigger the exit or land on the top stone without the Spring vine.
-    exit: { x: 180, y: 182, w: 200, h: 12 },
+// The portal floats above the top stone (y=192); its round trigger is the visible object.
+// The exit gate also requires the ordered winter→summer→autumn→spring contract.
+    portal: { x: 280, y: 188 },
     requiredSeasons: ['winter', 'summer', 'autumn', 'spring'],
     requiredBells: ['热铃', '秋铃', '藤铃'],
     slabs: [
@@ -49,7 +49,7 @@ export const CH3_ROOMS: readonly RoomSpec[] = [
       // → dy=-178.9), so it cannot be rung before the thermal bell.
       bell('秋铃', 900, 369, 'autumn', 548, 388, { height: 130, speed: 540 }),
       // apex = 300 - 200 = 100; from 秋叶台's right half (x>=700, holding left) → lands
-      // ~x 361 inside the exit band on the top stone.
+// ~x 361 inside the portal trigger on the top stone.
       bell('藤铃', 800, 300, 'vine', 361, 192, { height: 200, speed: 540 }),
     ],
     // Ice gate on the leap arc (top y=530, base y=780): a Winter slide-jump / low air-dash
@@ -67,8 +67,8 @@ export const CH3_ROOMS: readonly RoomSpec[] = [
     entrySeason: 'spring',
     entry: { x: 100, slab: '棘前石', facing: 1 },
     // the Spring vine now hands over to a mid-air Autumn bell; its arc lands on the top
-    // stone around x 300, inside this band (y 180..330; the stone top is y=250)
-    exit: { x: 70, y: 180, w: 260, h: 150 },
+// Round portal over the stone around x 300 (stone top y=250), never an invisible rectangle.
+    portal: { x: 200, y: 255 },
     requiredSeasons: ['winter', 'summer', 'spring', 'autumn'],
     requiredBells: ['热铃', '藤铃', '秋铃'],
     slabs: [

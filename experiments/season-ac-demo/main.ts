@@ -620,6 +620,7 @@ async function boot(): Promise<void> {
         width: room.width,
         entryX: room.entryX,
         entryY: room.entrySlab.y,
+        portal: room.portal ? { x: room.portal.x, y: room.portal.y, r: room.portal.r } : null,
         terminal: room.terminal ? { x: room.terminal.x, y: room.terminal.y } : null,
       })),
     enterRoomNow: (index: number) => enterRoom(sim, index),

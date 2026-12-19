@@ -785,8 +785,8 @@ export class SeasonRenderer2D {
 
   /**
    * Screen-space stage around the locked room: cool side vignettes in the margins (only when the
-   * logical viewport is wider than the 1240px room), slim light posts with diamond finials, and a
-   * quiet exit glow derived from room.exit. Drawn before the world layer so it never covers a route.
+   * logical viewport is wider than the 1240px room) and slim light posts with diamond finials.
+   * The exit portal itself is drawn in world space so its circle is the real trigger.
    */
   private drawRoomStage(room: CourseRoom | null): void {
     if (!room) return
@@ -842,35 +842,6 @@ export class SeasonRenderer2D {
         ctx.lineTo(fx - 4, fy)
         ctx.closePath()
         ctx.fill()
-      }
-    }
-    const exit = room.exit
-    if (exit) {
-      const ex = exit.x - this.cam
-      const ey = exit.y
-      if (ex + exit.w > -20 && ex < W + 20 && ey < H && ey + exit.h > 0) {
-        const glow = ctx.createLinearGradient(0, ey - 28, 0, ey + exit.h + 14)
-        glow.addColorStop(0, 'rgba(255, 242, 192, 0)')
-        glow.addColorStop(0.45, 'rgba(255, 242, 192, 0.11)')
-        glow.addColorStop(1, 'rgba(255, 242, 192, 0)')
-        ctx.fillStyle = glow
-        ctx.fillRect(ex - 10, ey - 28, exit.w + 20, exit.h + 42)
-        const pulse = 0.5 + 0.22 * sin(this.clock * 3.2)
-        ctx.strokeStyle = `rgba(255, 247, 214, ${pulse.toFixed(3)})`
-        ctx.lineWidth = 2.2
-        ctx.lineCap = 'round'
-        ctx.lineJoin = 'round'
-        const baseY = clamp(ey + 24, 74, H - 70)
-        for (let i = 0; i < 3; i++) {
-          const px = ex + exit.w - 44 - i * 11
-          ctx.globalAlpha = 0.45 + 0.3 * (i / 2)
-          ctx.beginPath()
-          ctx.moveTo(px - 5, baseY - 7)
-          ctx.lineTo(px + 2, baseY)
-          ctx.lineTo(px - 5, baseY + 7)
-          ctx.stroke()
-        }
-        ctx.globalAlpha = 1
       }
     }
     ctx.restore()
@@ -1968,19 +1939,103 @@ export class SeasonRenderer2D {
     }
   }
 
-  /** A readable in-world goal plate; the top HUD can otherwise cover thin exit zones. */
+  /**
+   * Every normal room ends in the same round portal. Its visible circle is the actual
+   * trigger circle (centre + radius from CourseRoom.portal): dark, barred and padlocked
+   * until the room's ordered season/bell contract is met, then a bright open vortex.
+   */
+  private drawPortal(sim: SeasonSimulation): void {
+    const portal = sim.rooms[sim.roomIndex]?.portal
+    if (!portal) return
+    const ready = roomRequirementsMet(sim)
+    const ctx = this.ctx
+    const { x, y, r } = portal
+    const t = this.clock
+    ctx.save()
+    if (ready) {
+      this.glow(x, y, r + 46, '#8ef8ed', 0.25 + 0.035 * sin(t * 3.4))
+      const halo = ctx.createRadialGradient(x, y, r * 0.22, x, y, r)
+      halo.addColorStop(0, 'rgba(255,253,224,0.98)')
+      halo.addColorStop(0.34, 'rgba(136,248,235,0.92)')
+      halo.addColorStop(0.72, 'rgba(28,145,157,0.92)')
+      halo.addColorStop(1, 'rgba(10,62,85,0.96)')
+      ctx.fillStyle = halo
+      ctx.beginPath()
+      ctx.arc(x, y, r, 0, TAU)
+      ctx.fill()
+      for (let i = 0; i < 3; i++) {
+        const start = t * 1.75 + i * (TAU / 3)
+        ctx.strokeStyle = i === 0 ? 'rgba(255,253,218,0.95)' : 'rgba(193,255,243,0.82)'
+        ctx.lineWidth = i === 0 ? 4.2 : 3
+        ctx.lineCap = 'round'
+        ctx.beginPath()
+        ctx.arc(x, y, r * (0.54 + i * 0.07), start, start + 1.15)
+        ctx.stroke()
+      }
+      for (let i = 0; i < 5; i++) {
+        const a = t * 0.9 + i * (TAU / 5)
+        this.sparkle(x + cos(a) * (r + 10), y + sin(a * 1.3) * (r + 5), 3.4 + 1.7 * sin(t * 3 + i), '#fffad2')
+      }
+    } else {
+      this.glow(x, y, r + 18, '#92a8c5', 0.10)
+      const dark = ctx.createRadialGradient(x, y, r * 0.15, x, y, r)
+      dark.addColorStop(0, 'rgba(59,73,92,0.96)')
+      dark.addColorStop(0.72, 'rgba(32,45,63,0.97)')
+      dark.addColorStop(1, 'rgba(15,25,40,0.98)')
+      ctx.fillStyle = dark
+      ctx.beginPath()
+      ctx.arc(x, y, r, 0, TAU)
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(178,194,212,0.76)'
+      ctx.lineWidth = 5
+      ctx.beginPath()
+      ctx.moveTo(x - r * 0.48, y - r * 0.48)
+      ctx.lineTo(x + r * 0.48, y + r * 0.48)
+      ctx.moveTo(x + r * 0.48, y - r * 0.48)
+      ctx.lineTo(x - r * 0.48, y + r * 0.48)
+      ctx.stroke()
+      // Padlock: a closed portal must read as a lock before the player gets close.
+      ctx.strokeStyle = 'rgba(235,242,250,0.92)'
+      ctx.lineWidth = 4.5
+      ctx.beginPath()
+      ctx.arc(x, y - 8, 13, PI, 0)
+      ctx.stroke()
+      ctx.fillStyle = 'rgba(222,235,245,0.94)'
+      ctx.beginPath()
+      ctx.roundRect(x - 19, y - 9, 38, 30, 7)
+      ctx.fill()
+      ctx.fillStyle = 'rgba(24,43,61,0.96)'
+      ctx.beginPath()
+      ctx.arc(x, y + 3, 3.7, 0, TAU)
+      ctx.fill()
+      ctx.fillRect(x - 1.8, y + 4, 3.6, 9)
+    }
+    ctx.strokeStyle = ready ? 'rgba(226,255,250,0.96)' : 'rgba(191,207,225,0.78)'
+    ctx.lineWidth = 5
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, TAU)
+    ctx.stroke()
+    ctx.strokeStyle = ready ? 'rgba(111,248,231,0.78)' : 'rgba(79,104,130,0.88)'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.arc(x, y, r - 10, 0, TAU)
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  /** A readable in-world goal plate; the top HUD can otherwise cover high goal areas. */
   private drawExitSign(sim: SeasonSimulation): void {
     const room = sim.rooms[sim.roomIndex]
-    const exit = room?.exit
-    if (!room || !exit) return
+    const portal = room?.portal
+    if (!room || !portal) return
     const ready = roomRequirementsMet(sim)
-    const cx = exit.x + exit.w * 0.5
-    const cy = clamp(exit.y + exit.h + 28, 212, this.height - 95)
+    const cx = portal.x
+    const cy = clamp(portal.y + portal.r + 30, 212, this.height - 95)
     this.drawDiegeticBadge(
       cx,
       cy,
-      '出',
-      ready ? '出口 · 进入下一间' : '出口未启 · 完成本房必考',
+      '门',
+      ready ? '传送门 · 进入下一间' : '传送门未启 · 完成本房必考',
       ready ? 'rgba(22, 112, 108, 0.95)' : 'rgba(52, 67, 90, 0.92)',
       ready,
     )
@@ -2034,6 +2089,7 @@ export class SeasonRenderer2D {
     sim.leaves.forEach((l, i) => this.drawCollectibleLeaf(l, i))
     sim.bells.forEach((b, i) => this.drawBell(sim, b, i))
     sim.guards.forEach((g) => this.drawGuard(sim, g))
+    this.drawPortal(sim)
 
     const p = sim.player
     this.drawTargetCues(sim, down)

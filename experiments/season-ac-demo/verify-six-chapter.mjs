@@ -62,6 +62,12 @@ try {
     rooms.map((room) => room.id),
     ['1-1', '1-2', '2-1', '2-2', '3-1', '3-2', '4-1', '4-2', '5-1', '5-2', '6-1', '6-2'],
   )
+  assert.equal(rooms.filter((room) => room.portal).length, 11, 'all eleven normal rooms share a portal exit')
+  assert.equal(rooms.at(-1).portal, null, 'the final room keeps its top printer terminal instead of a portal')
+  for (const room of rooms.filter((room) => room.portal)) {
+    assert.ok(room.portal.r > 0)
+    assert.ok(room.portal.x - room.portal.r >= room.originX && room.portal.x + room.portal.r <= room.originX + room.width)
+  }
   for (let index = 0; index < rooms.length; index++) {
     await page.evaluate((roomIndex) => window.seasonDemo.enterRoomNow(roomIndex), index)
     await page.waitForTimeout(220)

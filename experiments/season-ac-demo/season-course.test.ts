@@ -7,6 +7,7 @@ import {
   COURSE_TERMINAL,
   COURSE_STEP,
   COURSE_ROOM_WIDTH,
+  COURSE_PORTAL_BODY_OFFSET,
   COURSE_WORLD_END,
   courseRoomOriginX,
   createSeasonSimulation,
@@ -245,13 +246,14 @@ test('Room-chain invariants: 12 single-exit rising rooms, minimal surfaces, six 
     assert.equal(new Set(room.requiredBellKeys).size, room.requiredBellKeys.length)
 
     if (room.index < sim.rooms.length - 1) {
-      assert.ok(room.exit, `${room.id} must have an exit`)
+      assert.ok(room.portal, `${room.id} must have a portal`)
       assert.ok(!room.terminal, `${room.id} is not the final room`)
-      assert.ok(room.exit.x >= room.originX && room.exit.x + room.exit.w <= room.originX + room.width)
-      assert.ok(room.exit.y >= 0 && room.exit.y + room.exit.h <= room.height)
-      if (room.exit.y + room.exit.h < room.entrySlab.y - 140) upwardExits++
+      assert.ok(room.portal.r > 0)
+      assert.ok(room.portal.x - room.portal.r >= room.originX && room.portal.x + room.portal.r <= room.originX + room.width)
+      assert.ok(room.portal.y - room.portal.r >= 0 && room.portal.y + room.portal.r <= room.height)
+      if (room.portal.y < room.entrySlab.y - 140) upwardExits++
     } else {
-      assert.equal(room.exit, undefined, 'final room must not auto-advance')
+      assert.equal(room.portal, undefined, 'final room must not auto-advance')
       assert.ok(room.terminal, 'final room must end at the top printer terminal')
       assert.equal(room.terminal.slab.kind, 'stone')
       assert.ok(room.terminal.x >= room.terminal.slab.x && room.terminal.x <= room.terminal.slab.x + room.terminal.slab.w)
@@ -269,14 +271,14 @@ test('Room-chain invariants: 12 single-exit rising rooms, minimal surfaces, six 
   assert.equal(roomIndexForSection(6), sim.rooms.length - 1)
 })
 
-test('Exit/terminal gate: a room goal is inert until its required seasons and bells were actually done', () => {
+test('Portal/terminal gate: a room goal is inert until its required seasons and bells were actually done', () => {
   for (let index = 0; index < 12; index++) {
     const sim = createSeasonSimulation({ acUnlocked: true, room: index })
     const room = sim.rooms[index]!
     assert.equal(roomRequirementsMet(sim), false, `${room.id} requirements must reset on room entry`)
-    if (room.exit) {
-      sim.player.x = room.exit.x + room.exit.w / 2
-      sim.player.y = room.exit.y + room.exit.h / 2
+    if (room.portal) {
+      sim.player.x = room.portal.x
+      sim.player.y = room.portal.y + COURSE_PORTAL_BODY_OFFSET
       sim.player.vx = 0
       sim.player.vy = 0
       sim.player.on = null
@@ -361,7 +363,7 @@ function driveRoom(sim: SeasonSimulation, maxTicks = 2400): RoomTestOutcome {
 
 for (const style of [0, 1] as const) {
   for (let index = 0; index < 12; index++) {
-    test(`Single-route room ${index + 1}/12 (style ${style}) — real input solver reaches its exit`, () => {
+    test(`Single-route room ${index + 1}/12 (style ${style}) — real input solver enters its portal`, () => {
       const sim = createSeasonSimulation({ style, acUnlocked: true, room: index })
       const room = sim.rooms[index]!
       driveRoom(sim)

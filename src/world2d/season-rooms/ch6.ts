@@ -3,9 +3,9 @@ import { bell, bud, icicle, leaf, slab } from '../season-room-blueprint.ts'
 
 /**
  * Chapter 6 — 「四时井」终章：冬铃 → 春苞 → 空中夏融冰锥 → 切秋落秋叶。
- * 6-1 是四时协奏的下井，秋叶台即出口并送入 6-2；
+ * 6-1 是四时协奏的下井，秋叶顶右侧的圆传送门送入 6-2；
  * 6-2 是最后房间：同一段四时连段后，在冰锥之后切秋、空中击「秋铃」直接弹上顶部中央的 stone 终台
- * （无 exit，terminal 指向打印终端）。秋铃高悬在 170，跳跃/冲刺都够不到，只有春苞弧线切秋后才进得了范围。
+ * （无 portal，terminal 指向顶部打印终台）。秋铃高悬在 170，跳跃/冲刺都够不到，只有春苞弧线切秋后才进得了范围。
  * 旧叶 5（冬）放在 6-2 春苞弧线的主路上（x≈904 处已被拾取，不依赖秋叶台）。
  */
 export const CH6_ROOMS: readonly RoomSpec[] = [
@@ -16,7 +16,7 @@ export const CH6_ROOMS: readonly RoomSpec[] = [
     title: '四时井·下',
     entrySeason: 'winter',
     entry: { x: 140, slab: '霜铃台', facing: 1 },
-    exit: { x: 1100, y: 318, w: 120, h: 8 },
+    portal: { x: 1160, y: 322 },
     requiredSeasons: ['spring', 'summer', 'autumn'],
     requiredBells: ['冬铃'],
     slabs: [

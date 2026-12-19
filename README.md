@@ -83,7 +83,7 @@ npm run dev
 
 - **硬件显卡**：`ANGLE (Intel, Intel(R) Graphics (0x00007D67) Direct3D11 vs_5_0 ps_5_0, D3D11)`（WebGL2 真硬件加速，`isSoftware = false`）
 - **实测帧率与负载**：白潮 Q 版桌面首屏 **`66–77 FPS`**（`13.0–15.2 ms`，`45` Draw Calls，`759k` Tris，`12-tap AO + 2x MSAA`）；EP6 等身高清 `136k` 漫游 **`68 FPS`**（`14.8 ms`，`42` Draw Calls，`544k` Tris，`24-tap AO + 4x MSAA`，`G` 切档即时释放旧显存）；进入 2D 后彻底暂停 3D GPU 渲染
-- **工程质量门禁**：`npm run check` 全绿（严格 `tsc --noEmit` 零错误、**90/90** 无头单测全通过、Vite 生产包首屏入口 `102.65 kB` / gzip `37.22 kB` + 懒加载 3D 舞台 `878.52 kB` / gzip `243.63 kB`）；离线试玩在 Chrome 中实际打开，0 console/page 报错
+- **工程质量门禁**：`npm run check` 全绿（严格 `tsc --noEmit` 零错误、**90/90** 无头单测全通过、Vite 生产包首屏入口 `103.72 kB` / gzip `37.52 kB` + 懒加载 3D 舞台 `878.52 kB` / gzip `243.63 kB`）；离线试玩在 Chrome 中实际打开，0 console/page 报错
 
 ---
 

@@ -2,7 +2,7 @@
 
 本目录保存 `四季回廊 单解房间重做版`（**拍立得自拍入画 + 真实帧缓冲人像 + 严格无二段跳 + 六章共 12 间单屏单解房的四季《汐》跳台**）的完整 TypeScript 源码、2D 图集与单页打包脚本。确定性 2D 关卡核心与 57 项单元测试已同步集成至主线 [`src/world2d/season-course.ts`](../../src/world2d/season-course.ts) 与 [`src/world2d/season-course.test.ts`](../../src/world2d/season-course.test.ts)，设计见 [`docs/10`](../../docs/10-四季回廊垂直层次重排设计.md)。
 
-> **离线可玩成品**：已预打包的单页离线实机演示位于 [`public/demos/season-ac-demo.html`](../../public/demos/season-ac-demo.html)（`8.27 MiB` / `8,672,117 B`，开发服访问 `/demos/season-ac-demo.html`）。
+> **离线可玩成品**：已预打包的单页离线实机演示位于 [`public/demos/season-ac-demo.html`](../../public/demos/season-ac-demo.html)（`8.27 MiB` / `8,673,177 B`，开发服访问 `/demos/season-ac-demo.html`）。
 
 ## 目录结构
 

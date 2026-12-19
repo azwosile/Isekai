@@ -3,7 +3,7 @@ import type { BellKind, SeasonId, SlabKind } from './season-course.ts'
 /**
  * Authoring format for the room-based course. All coordinates in a room are local:
  * x runs from 0..1240 and y from 0..900; the builder places the room at a fixed world origin.
- * `exit` is optional only for the final room, which uses `terminal` instead.
+ * `portal` is optional only for the final room, which uses `terminal` instead.
  */
 export interface RoomSlabSpec {
   readonly key: string
@@ -73,11 +73,11 @@ export interface RoomLeafSpec {
   readonly y: number
 }
 
-export interface RoomExitSpec {
+export interface RoomPortalSpec {
   readonly x: number
   readonly y: number
-  readonly w: number
-  readonly h: number
+  /** Trigger radius around the visual portal centre. Defaults to COURSE_PORTAL_RADIUS. */
+  readonly r?: number
 }
 
 export interface RoomTerminalSpec {
@@ -96,7 +96,8 @@ export interface RoomSpec {
   readonly title: string
   readonly entrySeason: SeasonId
   readonly entry: { readonly x: number; readonly slab: string; readonly facing?: -1 | 1 }
-  readonly exit?: RoomExitSpec
+  /** A round portal: its visible centre and its trigger radius are the same object. */
+  readonly portal?: RoomPortalSpec
   readonly terminal?: RoomTerminalSpec
   /** Ordered switches that must occur before the exit opens; the room must end in the last season. */
   readonly requiredSeasons: readonly SeasonId[]

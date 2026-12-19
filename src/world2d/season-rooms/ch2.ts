@@ -17,7 +17,7 @@ export const CH2_ROOMS: readonly RoomSpec[] = [
     title: '荷台回秋',
     entrySeason: 'summer',
     entry: { x: 110, slab: '荷岸', facing: 1 },
-    exit: { x: 70, y: 110, w: 110, h: 160 },
+    portal: { x: 125, y: 190 },
     requiredSeasons: ['autumn'],
     requiredBells: ['渡夏热铃', '金风秋铃', '回秋铃'],
     slabs: [
@@ -36,7 +36,7 @@ export const CH2_ROOMS: readonly RoomSpec[] = [
       // From 荷台 (y=520) in autumn: rise 390 → landing x≈1056 on 秋台 (y=250).
       bell('金风秋铃', 720, 440, 'autumn', 1060, 250, { height: 310, speed: 540 }),
       // From 秋台 (y=250) walk left to x≤924 and ring it with ← (hit at x≈917): rise 300 →
-      // apex ≈ -51 → 0.86s return flight lands at x≈183 on 归秋台 (y=250), then walk into the exit.
+// apex ≈ -51 → 0.86s return flight lands at x≈183 on 归秋台 (y=250), then enter the portal.
       bell('回秋铃', 760, 200, 'autumn', 1150, 250, { height: 250, speed: 930 }),
     ],
     leaves: [leaf(1, '夏叶·荷台', 'summer', 760, 480)],
@@ -48,7 +48,7 @@ export const CH2_ROOMS: readonly RoomSpec[] = [
     title: '金叶回廊',
     entrySeason: 'summer',
     entry: { x: 110, slab: '夏岸', facing: 1 },
-    exit: { x: 70, y: 110, w: 230, h: 160 },
+    portal: { x: 185, y: 190 },
     requiredSeasons: ['autumn'],
     requiredBells: ['渡夏热铃', '回旋秋铃'],
     slabs: [

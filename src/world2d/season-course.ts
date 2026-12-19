@@ -71,6 +71,10 @@ export const COURSE_ROOM_HEIGHT = 900
 export const COURSE_ROOM_SLOT = 2200
 export const COURSE_ROOM_ORIGIN_X = 500
 export const COURSE_ROOM_COUNT = ROOM_SPECS.length
+/** A portal is both the visible goal and its activation circle (radius in world px). */
+export const COURSE_PORTAL_RADIUS = 64
+/** Distance from feet to the character's body centre used for portal selection. */
+export const COURSE_PORTAL_BODY_OFFSET = 44
 export function courseRoomOriginX(index: number): number {
   return COURSE_ROOM_ORIGIN_X + index * COURSE_ROOM_SLOT
 }
@@ -264,7 +268,7 @@ export interface CourseRoom {
   readonly entryX: number
   readonly entryFacing: -1 | 1
   readonly entrySlab: SeasonSlab
-  readonly exit?: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } | undefined
+  readonly portal?: { readonly x: number; readonly y: number; readonly r: number } | undefined
   readonly terminal?: { readonly x: number; readonly y: number; readonly slab: SeasonSlab } | undefined
   readonly requiredSeasons: readonly SeasonId[]
   readonly requiredBellKeys: readonly string[]
@@ -509,8 +513,8 @@ function buildCourseWorld(): {
 
     const entrySlab = localSlabs.get(spec.entry.slab)
     if (!entrySlab) throw new Error(`room ${spec.id}: missing entry slab ${spec.entry.slab}`)
-    const exit = spec.exit
-      ? { x: originX + spec.exit.x, y: spec.exit.y, w: spec.exit.w, h: spec.exit.h }
+    const portal = spec.portal
+      ? { x: originX + spec.portal.x, y: spec.portal.y, r: spec.portal.r ?? COURSE_PORTAL_RADIUS }
       : undefined
     const terminalDef = spec.terminal
     const terminalSlab = terminalDef ? localSlabs.get(terminalDef.slab) : undefined
@@ -533,7 +537,7 @@ function buildCourseWorld(): {
       entryX: originX + spec.entry.x,
       entryFacing: spec.entry.facing ?? 1,
       entrySlab,
-      exit,
+      portal,
       terminal: terminalDef && terminalSlab ? { x: originX + terminalDef.x, y: terminalDef.y, slab: terminalSlab } : undefined,
       requiredSeasons: [...spec.requiredSeasons],
       requiredBellKeys: [...spec.requiredBells],
@@ -1528,19 +1532,16 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
 
   const room = sim.rooms[sim.roomIndex]
   if (!room) return
-  if (
-    room.exit &&
-    roomRequirementsMet(sim) &&
-    p.x >= room.exit.x &&
-    p.x <= room.exit.x + room.exit.w &&
-    p.y >= room.exit.y &&
-    p.y <= room.exit.y + room.exit.h
-  ) {
-    const next = sim.roomIndex + 1
-    if (next < sim.rooms.length) {
-      sim.events.push({ type: 'roomClear', room: sim.roomIndex, id: room.id })
-      enterRoom(sim, next)
-      return
+  if (room.portal && roomRequirementsMet(sim)) {
+    const dx = p.x - room.portal.x
+    const dy = p.y - COURSE_PORTAL_BODY_OFFSET - room.portal.y
+    if (dx * dx + dy * dy <= room.portal.r * room.portal.r) {
+      const next = sim.roomIndex + 1
+      if (next < sim.rooms.length) {
+        sim.events.push({ type: 'roomClear', room: sim.roomIndex, id: room.id })
+        enterRoom(sim, next)
+        return
+      }
     }
   }
 

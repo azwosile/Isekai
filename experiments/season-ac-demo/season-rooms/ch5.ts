@@ -15,8 +15,8 @@ export const CH5_ROOMS: readonly RoomSpec[] = [
     title: '春铃三叠',
     entrySeason: 'spring',
     entry: { x: 140, slab: '春芽台', facing: 1 },
-    // 春苞顶左端的出口：落回顶台后还要向左走过约 200~216px（约 0.42s / 0.51s）才出口。
-    exit: { x: 300, y: 178, w: 80, h: 8 },
+    // 春苞顶左端的圆传送门：落回顶台后向左走进圆内才触发；不再有矩形出口判定。
+    portal: { x: 340, y: 182 },
     requiredSeasons: ['summer', 'spring'],
     requiredBells: ['热铃'],
     slabs: [
@@ -42,12 +42,10 @@ export const CH5_ROOMS: readonly RoomSpec[] = [
     title: '热铃落荷',
     entrySeason: 'summer',
     entry: { x: 140, slab: '晴澜台', facing: 1 },
-    // 夏荷台会下沉 24px：出口带只向下留 14px（y=338..354），贴住台面。
-    // 关键防 cheese：热铃台(540) 单跳最高脚 y≈358.5（精控）/ 363（疾行），够不到 band 的 354 下沿，
-    // 所以“不切春、从热铃台跳+空中冲刺”既落不上夏荷台(340)也擦不到出口；而落地夏荷台后走到 x=1090
-    // 只下沉约 8~11px，仍在带内。不切夏的春苞弧线穿过 y=338..354 时 x 只到 ~1038..1064，够不到 x≥1090。
-    // 夏荷台中心 x=1070 留在出口带之外（机制回归夹具会把人放在 lotus 中心 x=1070 上验下沉）。
-    exit: { x: 1090, y: 338, w: 130, h: 16 },
+    // 夏荷台右侧的圆传送门（中心 1155,346，r64），视觉圆与触发圆一致。必须实际完成
+    // spring→summer 的有序切季（离开时仍是夏）并命中热铃才开启；因此旧“不切夏、春苞弧线
+    // 直接擦出口”的几何绕过不成立。落夏荷台后向右走进圆内即可。
+    portal: { x: 1155, y: 346 },
     requiredSeasons: ['spring', 'summer'],
     requiredBells: ['热铃'],
     slabs: [
