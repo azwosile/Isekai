@@ -5,6 +5,8 @@ import { ground, smooth, WIDTH } from './paper.ts'
 export function layer(i: number, bg: T.Texture, portrait: T.Texture, profile: T.Texture) {
   const u = {
     bg: { value: bg },
+    scanMap: { value: null as T.Texture | null },
+    scanBounds: { value: new T.Vector4() },
     hero: { value: portrait },
     clock: { value: 0 },
     chem: { value: 0 },
@@ -26,7 +28,8 @@ export function layer(i: number, bg: T.Texture, portrait: T.Texture, profile: T.
     vertexShader: 'varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `
     varying vec2 p;
-    uniform sampler2D bg,hero;
+    uniform sampler2D bg,hero,scanMap;
+    uniform vec4 scanBounds;
     uniform float blend,clock,chem,panel,bump,size,dir,flash,foot,ink;
     uniform vec2 center,gate,sheet,tile;
     vec4 figure(vec2 q){
@@ -76,6 +79,16 @@ export function layer(i: number, bg: T.Texture, portrait: T.Texture, profile: T.
       vec2 margin=b-vec2(86.)*(vec2(1.)-gate);
       if(min(margin.x,margin.y)<-.01)discard;
       vec4 bgc=texture2D(bg,p);
+      // Fully developed paper needs neither the portrait taps nor the chemistry pass.
+      if(blend>=1.){
+        if(scanBounds.z>0.){
+          vec2 uv=(p-scanBounds.xy)/scanBounds.zw;
+          if(all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.))))
+            bgc=texture2D(scanMap,uv);
+        }
+        gl_FragColor=vec4(bgc.rgb,1.);
+        return;
+      }
       vec3 rgb=bgc.rgb;
 
       if(size<0.){
@@ -128,5 +141,9 @@ export function layer(i: number, bg: T.Texture, portrait: T.Texture, profile: T.
     u.size.value = clear || i > 1 || (i === 1 && size < 0) ? 0 : size
     u.blend.value = i === 1 ? blend : 0
   }
-  return { material, update }
+  function setScanPatch(map: T.Texture | null, bounds: T.Vector4) {
+    u.scanMap.value = map
+    u.scanBounds.value.copy(bounds)
+  }
+  return { material, update, setScanPatch }
 }

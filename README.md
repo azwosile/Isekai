@@ -23,6 +23,10 @@
 > **当前阶段** · [M1 双世界竖切实机推进中](https://github.com/azwosile/Isekai/milestone/2) · **一体化跨维主工程（`src/main.ts`）已源码直拼落地**（白潮午夜客厅 Q 版 56 骨 9 动作桌 ↔ EP6 等身真实步行/小跑漫游 ↔ 手绘 WebP 2D 四季回廊 ↔ 5 层蓝光云图逐层打印 + 三档双边 GPU 接触 AO、分部位 `aoMask` 与实时性能监控，**61/61 单测通过**）· 另有 **13 份零外链离线单页演示**与 Q 版（`4.29 MB`）/ 等身双档动作 Web GLB（`4.84 / 2.45 MB`）<br>
 > **技术路线** · Three.js + Canvas 2D · Vite + TypeScript · [多引擎评估](docs/05-HTML5技术架构与多引擎评估.md) · [选型讨论 #2](https://github.com/azwosile/Isekai/discussions/2) · [实机成果总览](docs/09-实机演示与阶段成果总览.md) · [离线包下载](https://github.com/azwosile/Isekai/releases)
 
+## Windows 独显启动
+
+双击 [play-gpu.cmd](play-gpu.cmd)，按 1 玩前两章连玩版，按 2 进入独立第二章，按 3 进入第三章。独立第二章需先运行 `npm run demo:level2`。启动器为 Chrome 使用独立的本地配置目录 `%LOCALAPPDATA%\Isekai\ChromeGPU`，请求高性能显卡。实际使用的显卡取决于浏览器和系统。也可以直接打开原有 HTML。
+
 ## 两关连玩
 
 下载 [opening-chapter1.html](public/demos/opening-chapter1.html) 后用支持 WebGL 2 的桌面浏览器打开，所有素材已内嵌。选择「开始第一关」从四季回廊出发，也可以选择「从序章开始」探索公寓，或用「直达衔接」从 6-2 终台开始。

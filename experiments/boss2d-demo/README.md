@@ -4,6 +4,9 @@
 
 ## 试玩
 
+Windows 可从仓库根目录运行 `play-gpu.cmd boss`。旁白固定在攻击提示下方，风铃把希尔薇娅弹到高处时字幕暂时移到平台上方。相机对决和失败重试有各自的字幕位置。验收时可用第一句长旁白检查血条、预警和角色是否都能看清。
+
+
 **直接试玩**时，用桌面版 Chrome 打开 [boss2d-offline.html](./boss2d-offline.html) 即可离线游玩。3D 演出需要 WebGL 2。
 
 若已下载完整源码，保留目录结构并用桌面版 Chrome 打开 [index.html](./index.html)。

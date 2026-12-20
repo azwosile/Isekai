@@ -3876,7 +3876,8 @@ export function mountWhiteTideStage(
             contactShadow,
             bossAmbushCallbacks,
           )
-          chapter.dive = bossAmbush.lastDive
+          // step() can finish the ambush and hand control back to roaming in this frame.
+          chapter.dive = bossAmbush.active ? bossAmbush.lastDive : 0
           if (bossAmbush.active) {
             bossAmbush.evaluateCamera(cam.fov, cam.aspect, cam.position, lookTarget)
             cam.lookAt(lookTarget)

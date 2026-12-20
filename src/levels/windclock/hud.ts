@@ -10,6 +10,12 @@ export const el = <T extends HTMLElement = HTMLElement>(selector: string): T => 
   return item
 }
 
+// The white veil belongs only to the dive, never the post-ambush avatar.
+export function diveVeilOpacity(dive: number, full: boolean): string {
+  if (full || dive <= 0.79) return '0'
+  return ((dive - 0.79) / 0.21 * 0.8).toFixed(2)
+}
+
 function label(element: HTMLElement, value: string) {
   if (element.textContent !== value) element.textContent = value
 }
@@ -269,7 +275,7 @@ export class HUD {
   update(now: number, paper: boolean, full: boolean, busy: boolean, force = false) {
     const fade = (!paper && busy) || !!this.scene.echo
     this.play.classList.toggle('dim', fade)
-    const opacity = this.scene.dive > 0.79 ? ((this.scene.dive - 0.79) / 0.21 * 0.8).toFixed(2) : '0'
+    const opacity = diveVeilOpacity(this.scene.dive, full)
     if (this.veil.style.opacity !== opacity) this.veil.style.opacity = opacity
     if (fade) return
     if (!this.pin.hidden) this.movePin()

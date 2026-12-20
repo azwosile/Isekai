@@ -1,22 +1,38 @@
 #narration {
-  position: fixed;
   z-index: 28;
-  left: 50%;
   bottom: clamp(82px, 15vh, 160px);
+  position: fixed;
+  left: 50%;
   transform: translateX(-50%);
   box-sizing: border-box;
   width: max-content;
-  max-width: min(88vw, 39em);
-  padding: .55em 1.5em;
+  max-width: min(90vw, 39em);
+  padding: .48em 1.75em .52em;
   color: #fff9e9;
-  background: linear-gradient(90deg, transparent, #071827e8 6%, #071827e8 94%, transparent);
-  text-shadow: 0 1px 4px #031423;
+  background:
+    linear-gradient(90deg, transparent, #f4d494a6 22% 78%, transparent) top / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent, #efcc8566 22% 78%, transparent) bottom / 100% 1px no-repeat,
+    linear-gradient(90deg, #07142600, #0b2039eb 1.6em, #08172aee 50%, #0b2039eb calc(100% - 1.6em), #07142600);
+  font: 550 clamp(15px, min(1.55vw, 2.35vh), 26px)/1.55 "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  text-shadow: 0 1px 3px #000b1c;
   text-align: center;
   text-wrap: balance;
-  font: 500 clamp(15px, 1.46vw, 25px)/1.6 "Microsoft YaHei", sans-serif;
-  letter-spacing: .035em;
+  line-break: strict;
+  letter-spacing: .045em;
   pointer-events: none;
 }
+#narration::before, #narration::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: .33em;
+  height: .33em;
+  background: #ffe3aa;
+  transform: translateY(-50%) rotate(45deg);
+  box-shadow: 0 0 .4em #ffca6870;
+}
+#narration::before {left: .9em}
+#narration::after {right: .9em}
 #narration:empty, #app[data-phase="wakeup"]:has(#narration:not(:empty)) #wakeupCaption {display:none}
 #app[data-phase="seam"] #narration {bottom: 27vh}
 #app[data-phase="level1"] #narration {bottom: clamp(58px, 9vh, 105px)}

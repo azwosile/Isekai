@@ -1861,6 +1861,20 @@ const watchStatus = document.querySelector('#watchStatus');
 const timepiece = document.querySelector('#timepiece');
 const audioBtn = document.querySelector('#audioBtn');
 
+// Measure the HUD only when it changes size. Leave room for the attack warning
+// even between attacks so the narration stays still during a sentence.
+function placeNarration() {
+  if (combat.hidden) return;
+  const rect = opponent.getBoundingClientRect();
+  const reserve = innerHeight <= 540 ? 28 : 43;
+  narrationLabel.style.setProperty('--voice-top', Math.ceil(Math.max(rect.bottom,
+    meter.getBoundingClientRect().bottom + reserve) + 7) + 'px');
+}
+const voiceLayout = new ResizeObserver(placeNarration);
+voiceLayout.observe(opponent);
+voiceLayout.observe(combat);
+window.addEventListener('resize', placeNarration);
+
 // Compose the failed print once, using this attempt's sky and Sylvia's blink pose.
 // Both pieces share one image space so the torn edges line up.
 function drawFailedPrint(photo = null) {
@@ -2014,6 +2028,10 @@ function syncCombat() {
   writeText(watchStatus, slow ? `缓时 ${sim.watchActive.toFixed(1)}s` : cool ? `冷却 ${sim.watchCooldown.toFixed(1)}s` : '时之表');
   // Allow a bell launch to pass in front of the status area without hiding the actor.
   opponent.classList.toggle('clear', p.y < 245 && Math.abs(p.x - ARENA_W / 2) < 320);
+  // A bell can launch Sylvia through the upper caption lane. Move the line
+  // above the floor until she has descended, with hysteresis at the boundary.
+  const lane = (innerHeight < 640 ? 378 : 332) + (narrationLabel.classList.contains('above-floor') ? 26 : 0);
+  narrationLabel.classList.toggle('above-floor', p.y < lane && Math.abs(p.x - ARENA_W / 2) < 670);
   const cue = combatCue();
   writeText(tactic, cue);
   tactic.classList.toggle('alert', Boolean(cue) && !cue.startsWith('靠近'));

@@ -29,8 +29,12 @@ export async function createFirstPrint(bridge: CutsceneBridge) {
   const line = document.getElementById('quip')!
   const plate = document.createElement('canvas')
   const capture = plate.getContext('2d')!
+  const patch = document.createElement('canvas')
+  const ink = patch.getContext('2d', { alpha: false })!
+  let left = 0, top = 0
   let last = -1
   function reset() {
+    stage.setScanPatch(null)
     breeze.update(-1)
     fault.style.opacity = line.style.opacity = '0'
     last = -1
@@ -58,28 +62,37 @@ export async function createFirstPrint(bridge: CutsceneBridge) {
     plate.height = canvas.height
     capture.drawImage(canvas,0,0)
     bridge.preparePrintReturn()
+    rift(RIFT_TIME)
+    // Freeze the course once. Include the footprint, rising sparks and the arc
+    // to the print head, with a margin for glow, in physical texture pixels.
+    const { scale, width, height } = view
+    const x = game.sim.player.x - view.cam, y = game.sim.player.y
+    left = Math.max(0, Math.floor((Math.min(x, width / 2) - 104) * scale))
+    top = Math.max(0, Math.floor(Math.min(y - 272, height / 2 - 72) * scale))
+    patch.width = Math.min(canvas.width, Math.ceil((Math.max(x, width / 2) + 104) * scale)) - left
+    patch.height = Math.min(canvas.height, Math.ceil((Math.max(y, height / 2) + 72) * scale)) - top
     audio.note(340,.132,.052,0,310,'triangle')
     audio.note(246,.23,.04,.17,219,'triangle')
     audio.note(590,.6,.042,.65,1174)
     audio.note(880,.52,.035,.77)
   }
   // Scan away the actual character sprite and leave the original room behind.
-  // This canvas is already the emulsion texture on the second Polaroid.
   function exposure(t: number) {
-    const sim=game.sim
-    view.render(sim,false,{hideActor:true,hideTerminalBadge:true,hideHints:true})
-    rift(RIFT_TIME)
+    const sim = game.sim
+    const ctx = ink
+    const { width, height } = patch
+    ctx.drawImage(canvas, left, top, width, height, 0, 0, width, height)
     const x = sim.player.x-view.cam, y=sim.player.y
     const scan=S(.64,1.42,t)
     const h=y-136+scan*146
     ctx.save()
-    ctx.setTransform(view.scale,0,0,view.scale,0,0)
+    ctx.setTransform(view.scale,0,0,view.scale,-left,-top)
     if(scan < 1){
       ctx.save()
       ctx.beginPath()
       ctx.rect(x-68,h,136,Math.max(0,y+9-h))
       ctx.clip()
-      ctx.drawImage(plate,0,0,view.width,view.height)
+      ctx.drawImage(plate, left, top, width, height, left/view.scale, top/view.scale, width/view.scale, height/view.scale)
       ctx.restore()
     }
     const intensity = S(.12,.58,t)*(1-S(1.47,1.92,t))
@@ -95,6 +108,7 @@ export async function createFirstPrint(bridge: CutsceneBridge) {
     ctx.stroke()
     ctx.fillStyle='#c9feff'
     ctx.fillRect(x-43,Math.min(h,y),86,2.7)
+    ctx.shadowBlur = 0 // Blur the scan line once, never each individual spark.
     for(let i=0;i<67;i++){
       const n=i*13.47, u=(t*.93+i*.197)%1
       const a=1-u
@@ -118,6 +132,7 @@ export async function createFirstPrint(bridge: CutsceneBridge) {
       }
     }
     ctx.restore()
+    stage.setScanPatch(patch, left, top)
   }
   function frame(t: number) {
     if(last<SCAN && t>=SCAN) audio.printing()
@@ -126,8 +141,8 @@ export async function createFirstPrint(bridge: CutsceneBridge) {
       audio.note(1568,.79,.029,.11)
     }
     if(last<WIND && t>=WIND) audio.wind()
-    const updatingPhoto = t<=2.18 || last<=2.18
-    if(updatingPhoto) exposure(t)
+    if (t < 2.18) exposure(t)
+    else if (last < 2.18) stage.setScanPatch(null)
     const presence = S(.02,.14,t)*(1-S(1.28,1.65,t))
     fault.style.opacity = String(presence)
     fault.style.translate = (t<.22 ? 2*Math.sin(137*t) : 0)+'px '+((1-presence)*6)+'px'
@@ -137,7 +152,7 @@ export async function createFirstPrint(bridge: CutsceneBridge) {
     page.position.y=2.078+Math.sin(t*2.45)*.013
     page.rotation.y=0.09*Math.sin(t*1.93)
     breeze.update(t-WIND)
-    stage.print(Math.max(0,t-SCAN),true,updatingPhoto)
+    stage.print(Math.max(0,t-SCAN),true,last < 0)
     last=t
   }
   return { begin, frame, hold, reset }

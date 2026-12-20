@@ -128,12 +128,44 @@ export async function initStage(
   const prints = [back.texture, live, ...game.others.map(liveTex)].map((tex, i) =>
     layer(i, tex, portrait.texture, side.texture),
   )
+  // The full-size course stays resident. Upload only the moving exposure rectangle.
+  let scan: T.CanvasTexture | undefined
+  const bounds = new T.Vector4()
+  function setScanPatch(source: HTMLCanvasElement | null, left = 0, top = 0) {
+    if (!source) {
+      if (!scan) return
+      prints[1]!.setScanPatch(null, bounds.set(0, 0, 0, 0))
+      scan.dispose()
+      scan = undefined
+      return
+    }
+    scan ??= liveTex(source)
+    scan.needsUpdate = true
+    const { width, height } = game.canvas
+    bounds.set(left / width, 1 - (top + source.height) / height, source.width / width, source.height / height)
+    prints[1]!.setScanPatch(scan, bounds)
+  }
   const unit = instant(frame, prints.map((p) => p.material))
   studio.registerSrgbBuiltins(frame)
   studio.registerAoUniform(actor.avatar.uniforms.uAoEnabled)
   const mini = await miniPrinter(studio, resolveAsset)
   studio.registerAoUniform(mini.shared.uAoEnabled)
   studio.registerSrgbBuiltins(studio.scene)
+  // During overhead close-ups the opaque mat fills the frustum. Skip the
+  // apartment, its shadow passes and screen-space AO, keeping the real paper,
+  // lights and perspective. The normal studio path resumes before the FX rise.
+  const tabletopLayer = 1
+  frame.traverse(obj => obj.layers.enable(tabletopLayer))
+  scene.traverse(obj => { if (obj instanceof T.Light) obj.layers.enable(tabletopLayer) })
+  function drawTabletop() {
+    const mask = cam.layers.mask
+    cam.layers.set(tabletopLayer)
+    try {
+      renderer.render(scene, cam)
+    } finally {
+      cam.layers.mask = mask
+    }
+  }
   const origin = point(unit.center)
   const flashPose = unit.pose(flash, 0)
   const grip = local(flashPose.grip)
@@ -192,6 +224,7 @@ export async function initStage(
     faceCamera(portraitCam, eye, center, top, 0.032 * (1 - pull), fov)
   }
   let frozen = false, lastLens = -10, lastPreview = -100
+  let previewActor = false
   function portraitLayers(t: number) {
     const tt = t < escape ? flash : Math.min(flatten, t)
     lens(tt)
@@ -263,9 +296,13 @@ export async function initStage(
     } else hide()
     if (t >= feed) {
       portraitLayers(t)
-      if (t >= flatten) sideView(t, seam)
-      if (t >= 8.355 && (Math.abs(t - lastPreview) > 1 / 30 || travel > 0 || t === arrival)) {
-        game.preview(t, blend > 0.001)
+      if (t >= flatten && blend < 1) sideView(t, seam)
+      // Only the animated scenery is sampled at film cadence. Track the camera,
+      // player and seam every frame, including the handoff to the 2D sprite.
+      const actorInPhoto = blend > 0.001
+      if (t >= 8.355 && (t < lastPreview || t - lastPreview >= 1 / 24 || previewActor !== actorInPhoto)) {
+        previewActor = actorInPhoto
+        game.preview(t, actorInPhoto)
         refreshLivePhoto()
         lastPreview = t
       }
@@ -318,7 +355,8 @@ export async function initStage(
         .lerp(v(0, 0, -1), raise)
         .normalize()
       faceCamera(cam, eye, target, cameraUp, -0.032 * up * (1 - wide) + 0.009 * knock(t))
-      studio.draw(cam, t, null, t < flash ? hero : undefined)
+      if (t >= arrival) drawTabletop()
+      else studio.draw(cam, t, null, t < flash ? hero : undefined)
     }
     overlays(ctx, t, cam, unit.cards[0]!.sheet, origin, scale, x, travel)
   }
@@ -372,7 +410,8 @@ export async function initStage(
       }
     }
     faceCamera(cam, eye, target, up)
-    studio.draw(cam, 19 + t)
+    if (t < 0.47) drawTabletop()
+    else studio.draw(cam, 19 + t)
   }
   function prime() {
     const seam = { x: startX, step: 0, weight: 0, travel: 0 }
@@ -384,6 +423,7 @@ export async function initStage(
     cover(0)
   }
   function reset() {
+    setScanPatch(null)
     mini.update(0)
     frozen = false
     lastPreview = -100
@@ -393,12 +433,33 @@ export async function initStage(
   }
   notify(75)
   if (!options?.skipPrime) prime()
-  else prepareIdleTable()
+  else {
+    // Chrome/ANGLE can defer texture uploads and driver compilation until an
+    // actual draw. Exercise the print rig in a tiny target behind the loader,
+    // without advancing the playable course or drawing on the visible canvas.
+    const probe = new T.WebGLRenderTarget(32, 32)
+    const previous = renderer.getRenderTarget()
+    const lens = new T.PerspectiveCamera(50, 1, 0.002, 2)
+    lens.position.copy(mini.anchor).add(v(0.1, 0.17, 0.38))
+    lens.lookAt(mini.anchor.clone().add(v(0, 0.1, 0)))
+    try {
+      // Use the same lights as the final shot to warm the correct shader variants.
+      mini.update(1.7, true)
+      studio.draw(lens, 20.7, probe)
+      mini.update(2.83, true)
+      studio.draw(lens, 21.83, probe)
+    } finally {
+      renderer.setRenderTarget(previous)
+      probe.dispose()
+      prepareIdleTable()
+    }
+  }
   notify(100)
   return {
     intro,
     cover,
     print,
+    setScanPatch,
     prime,
     reset,
     resize,
