@@ -22,6 +22,8 @@
 > **最终版**　从午夜公寓出发，穿过四季回廊、回声钟塔和底片终局台，回家完成 1:1 打印。收录 [118 条条件旁白](docs/三章旁白与触发条件.md)、同步字幕、操作音效和 [5 首背景音乐](docs/16-最终版配乐与验收.md)。参见[故事定稿](docs/14-试印版人生-故事线设计.md)与[分支集成清单](docs/15-无背景音乐版集成清单.md)。
 > **技术路线** · Three.js + Canvas 2D · Vite + TypeScript · [多引擎评估](docs/05-HTML5技术架构与多引擎评估.md) · [选型讨论 #2](https://github.com/azwosile/Isekai/discussions/2) · [实机成果总览](docs/09-实机演示与阶段成果总览.md) · [离线包下载](https://github.com/azwosile/Isekai/releases)
 
+第二关按 **2** 搭桥后，桌上的「回声钟塔」会显示动态关卡画面。首次加载或从墙面返回时，可按[相纸验收步骤](docs/13-第二关交付清单.md#相纸显示与道具验收)检查桌面和墙面。
+
 ## Windows 独显启动
 
 双击 [play-gpu.cmd](play-gpu.cmd)，按 1 从序章玩到终章，按 2 进入独立第二章，按 3 进入第三章。独立第二章需先运行 `npm run demo:level2`。启动器为 Chrome 使用独立的本地配置目录 `%LOCALAPPDATA%\Isekai\ChromeGPU`，请求高性能显卡。实际使用的显卡取决于浏览器和系统。也可以直接打开原有 HTML。

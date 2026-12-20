@@ -19,25 +19,29 @@ const bedroomSolids:Block[]=[
  [-.6,.57,3.438,3.968,1.026]
 ]
 const solids:Block[]=bedroomSolids.concat(livingSolids)
-export function walkable(x:number,z:number,margin=0){
+// Each furnished scene can extend the base layout without mutating the demo's pathfinding grid.
+export function withRoomObstacles(...extra:Block[]):readonly Block[]{
+ return solids.concat(extra)
+}
+export function walkable(x:number,z:number,margin=0,obstacles:readonly Block[]=solids){
  const inside=z>=4.03
    ? x>=-4.48&&x<=4.48&&z<=11.01
    : z>=-2.48&&x>=-3.31&&x<=5.68
  if(!inside)return false
- for(const [l,r,t,b,,k] of solids){
+ for(const [l,r,t,b,,k] of obstacles){
    if(k)continue
    const u=x-Math.max(l,Math.min(r,x)), v=z-Math.max(t,Math.min(b,z))
    if(u*u+v*v<(radius+margin)**2-1e-8)return false
  }
  return true
 }
-export function slide(p:T.Vector3,dx:number,dz:number){
+export function slide(p:T.Vector3,dx:number,dz:number,obstacles:readonly Block[]=solids){
  const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.044))
  for(let j=0;j<n;j++){
    let x=p.x+dx/n,z=p.z+dz/n
    for(let i=0;i<3;i++){
      let moved=false
-     for(const [l,r,t,b,,k] of solids){
+     for(const [l,r,t,b,,k] of obstacles){
        if(k)continue
        const u=x-Math.max(l,Math.min(r,x)),v=z-Math.max(t,Math.min(b,z))
        const sq=u*u+v*v
@@ -47,7 +51,7 @@ export function slide(p:T.Vector3,dx:number,dz:number){
      }
      if(!moved)break
    }
-   if(walkable(x,z)){p.x=x;p.z=z}
+   if(walkable(x,z,0,obstacles)){p.x=x;p.z=z}
  }
 }
 export function ground(x:number,z:number){

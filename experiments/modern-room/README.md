@@ -4,6 +4,8 @@
 
 > **离线可玩成品**：已预打包的单页离线实机演示位于 [`public/demos/modern-room-explore.html`](../../public/demos/modern-room-explore.html)（开发服访问 `/demos/modern-room-explore.html`）。本源码快照刻意**不包含** 8 MB 原始几何二进制缓存 `surfaces.bin`、`dist/` 构建产物与 `node_modules/`，以保持主仓库体积轻量化。
 
+主线房间在 `walk-space.ts` 的默认碰撞列表上追加[北墙柜体](../../src/world3d/archive-collision.ts)，同时用于角色移动与相机射线。独立公寓演示沿用默认列表，未摆放柜体的区域仍可通行。
+
 ## 模块结构
 
 | 模块 | 职责 |

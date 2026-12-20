@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { walkable, ground } from '../../../experiments/modern-room/walk-space.ts'
+import { Vector3 } from 'three'
+import { walkable, ground, radius, slide } from '../../../experiments/modern-room/walk-space.ts'
+import { ARCHIVE_WALK_SOLIDS } from '../../world3d/archive-collision.ts'
+import { ARCHIVE } from '../../world3d/tabletop-anchors.ts'
 import {
   APPROACH_DURATION,
   BEDROOM_RUG_SPAWN,
@@ -144,7 +147,7 @@ test('all apartment spawn, selfie beacon, and breadcrumb waypoints are walkable'
   assert.equal(BEDROOM_RUG_SPAWN.x, -0.5)
   assert.equal(BEDROOM_RUG_SPAWN.z, 0.2)
   assert.equal(
-    walkable(BEDROOM_RUG_SPAWN.x, BEDROOM_RUG_SPAWN.z),
+    walkable(BEDROOM_RUG_SPAWN.x, BEDROOM_RUG_SPAWN.z, 0, ARCHIVE_WALK_SOLIDS),
     true,
     'Bedroom rug spawn (-0.50, 0.20) must be walkable',
   )
@@ -153,7 +156,7 @@ test('all apartment spawn, selfie beacon, and breadcrumb waypoints are walkable'
     'Bedroom rug Y must match walk-space ground()',
   )
   assert.equal(
-    walkable(SELFIE_TRIGGER_SPOT.x, SELFIE_TRIGGER_SPOT.z),
+    walkable(SELFIE_TRIGGER_SPOT.x, SELFIE_TRIGGER_SPOT.z, 0, ARCHIVE_WALK_SOLIDS),
     true,
     'Living room west workMat selfie trigger spot must be walkable',
   )
@@ -161,7 +164,7 @@ test('all apartment spawn, selfie beacon, and breadcrumb waypoints are walkable'
   for (let i = 0; i < GUIDE_WAYPOINTS.length; i++) {
     const wp = GUIDE_WAYPOINTS[i]!
     assert.equal(
-      walkable(wp.x, wp.z),
+      walkable(wp.x, wp.z, 0, ARCHIVE_WALK_SOLIDS),
       true,
       `Waypoint #${i} (${wp.x}, ${wp.z}) must be walkable`,
     )
@@ -177,12 +180,32 @@ test('all apartment spawn, selfie beacon, and breadcrumb waypoints are walkable'
       const x = a.x + (b.x - a.x) * t
       const z = a.z + (b.z - a.z) * t
       assert.equal(
-        walkable(x, z),
+        walkable(x, z, 0, ARCHIVE_WALK_SOLIDS),
         true,
         `Segment #${i}->#${i + 1} at t=${t.toFixed(2)} (${x.toFixed(3)}, ${z.toFixed(3)}) must be walkable`,
       )
     }
   }
+})
+
+test('the north cabinet blocks the furnished aisle but leaves the original room open', () => {
+  const { maxX, maxZ } = ARCHIVE.cabinet
+  const player = new Vector3(0, 0, 5.7)
+  slide(player, 0, -1.1, ARCHIVE_WALK_SOLIDS)
+  assert.ok(Math.abs(player.z - maxZ - radius) < 1e-6)
+  slide(player, 0.55, -0.3, ARCHIVE_WALK_SOLIDS)
+  assert.ok(Math.abs(player.x - 0.55) < 1e-6)
+  assert.ok(Math.abs(player.z - maxZ - radius) < 1e-6)
+
+  // A diagonal approach follows the rounded player capsule around the east corner.
+  player.set(maxX + 0.5, 0, maxZ + 0.5)
+  slide(player, -0.6, -0.6, ARCHIVE_WALK_SOLIDS)
+  assert.ok(Math.abs(Math.hypot(player.x - maxX, player.z - maxZ) - radius) < 1e-6)
+  assert.equal(walkable(0, 4.6, 0, ARCHIVE_WALK_SOLIDS), false)
+  player.set(0, 0, 5.7)
+  slide(player, 0, -1.1)
+  assert.ok(Math.abs(player.z - 4.6) < 1e-6)
+  assert.equal(walkable(0, 4.6), true)
 })
 
 test('guidance objective, room zones, interaction radius, and route progress are consistent', () => {
@@ -265,6 +288,10 @@ test('clampCameraRay stops camera rays before apartment walls', () => {
 
   const openDist = clampCameraRay(0.4, 1.5, 5.7, 1, 0, 0, 2.0, 0.18)
   assert.equal(openDist, 2.0)
+
+  const cabinetDist = clampCameraRay(0, 0.7, 5.7, 0, 0, -1, 1.2)
+  assert.ok(Math.abs(cabinetDist - (5.7 - ARCHIVE.cabinet.maxZ - 0.18)) < 1e-6)
+  assert.equal(clampCameraRay(0, 1.5, 5.7, 0, 0, -1, 1.2), 1.2)
 })
 
 test('Level 1 8-room remaster starts 1-1 in autumn and final-room terminal teleport stays stable when stepped', () => {

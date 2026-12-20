@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { createPhotoSurface } from '../../world3d/photo-surface.ts'
 import {
   COURSE_TERMINAL,
   countCollectedLeaves,
@@ -89,10 +90,7 @@ export function createBaseSeam(): Seam {
  * (`(0.18, 0.858, 7.46)`, matching `whitetide-stage.ts`) so players exploring the
  * living room already see Level 1 breathing live on the table before taking the selfie.
  */
-function createTabletopLivePhoto(canvas2d: HTMLCanvasElement): {
-  group: T.Group
-  texture: T.CanvasTexture
-} {
+function createTabletopLivePhoto() {
   const group = new T.Group()
   group.name = 'OpeningTabletopLivePhoto'
   group.position.set(0.18, 0.858, 7.46)
@@ -108,15 +106,12 @@ function createTabletopLivePhoto(canvas2d: HTMLCanvasElement): {
   frameMesh.castShadow = false
   group.add(frameMesh)
 
-  const texture = new T.CanvasTexture(canvas2d)
-  texture.generateMipmaps = false
-  texture.minFilter = T.LinearFilter
-  texture.magFilter = T.LinearFilter
+  const photo = createPhotoSurface(1600, 900)
 
   // Display-sRGB passthrough shader matching WhiteTide's display-RGB pipeline.
   const photoMat = new T.ShaderMaterial({
     uniforms: {
-      uMap: { value: texture },
+      uMap: { value: photo.texture },
     },
     vertexShader: `
       varying vec2 vUv;
@@ -139,7 +134,7 @@ function createTabletopLivePhoto(canvas2d: HTMLCanvasElement): {
   photoMesh.position.set(0, 0.0032, 0)
   group.add(photoMesh)
 
-  return { group, texture }
+  return { group, photo }
 }
 
 export async function createCutsceneBridge(
@@ -165,7 +160,7 @@ export async function createCutsceneBridge(
   const cutsceneStartEye = stage.studio.point(v(-0.25, 1.657, 1.68))
   const cutsceneStartTarget = stage.studio.point(v(-0.03, 1.208, 0.094))
 
-  const tabletop = createTabletopLivePhoto(stage.game.canvas)
+  const tabletop = createTabletopLivePhoto()
   stage.studio.scene.add(tabletop.group)
   stage.studio.skip.push(tabletop.group)
 
@@ -183,7 +178,7 @@ export async function createCutsceneBridge(
   function refreshTabletopPreview(clock: number, force = false): void {
     if (!force && Math.abs(clock - lastTablePreviewClock) < 0.1) return
     stage.game.preview(clock, false)
-    tabletop.texture.needsUpdate = true
+    tabletop.photo.capture(stage.game.canvas)
     lastTablePreviewClock = clock
   }
 

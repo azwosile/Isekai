@@ -19,6 +19,9 @@ import {
 import type { SoundKit } from '../shared/audio/sound-kit.ts'
 import { SEASON_META, type SeasonId } from '../world2d/season-course.ts'
 import { ARCHIVE, TABLETOP_ANCHORS, TABLETOP_BOUNDS } from './tabletop-anchors.ts'
+import { createPhotoSurface } from './photo-surface.ts'
+import { createPrintContact } from './print-contact.ts'
+import { ARCHIVE_CABINET_BLOCK, ARCHIVE_WALK_SOLIDS } from './archive-collision.ts'
 import { advanceStride, createDeskLegs } from '../levels/windclock/gait.ts'
 import type { DeskScene } from '../levels/windclock/desk-scene.ts'
 import {
@@ -298,10 +301,11 @@ function clampCameraRay(
   dz: number,
   maxDist: number,
   pad: number,
+  solids: readonly Block[],
 ): number {
   let best = maxDist
-  for (let i = 0; i < CAMERA_SOLIDS.length; i++) {
-    const b = CAMERA_SOLIDS[i]!
+  for (let i = 0; i < solids.length; i++) {
+    const b = solids[i]!
     const minX = b[0] - pad
     const maxX = b[1] + pad
     const minZ = b[2] - pad
@@ -605,6 +609,7 @@ export function mountWhiteTideStage(
     onPrintStatusChange,
     onPerfUpdate,
   } = options
+  const cameraSolids = chapter ? [...CAMERA_SOLIDS, ARCHIVE_CABINET_BLOCK] : CAMERA_SOLIDS
 
   // Explicitly create opaque WebGL2 context with AA for L=0 direct output (and zero alpha-bleed!)
   const gl2 = canvas.getContext('webgl2', {
@@ -640,6 +645,7 @@ export function mountWhiteTideStage(
   let light: ReturnType<typeof lighting> | null = null
   let apt: Awaited<ReturnType<typeof room>> | null = null
   let lounge: Awaited<ReturnType<typeof livingRoom>> | null = null
+  let printContact: ReturnType<typeof createPrintContact> | undefined
   let retWallMesh: T.Mesh | null = null
   const shadowSkipList: T.Object3D[] = []
   const sylviaQMaterials: {
@@ -720,7 +726,7 @@ export function mountWhiteTideStage(
 
   // Story props mounted inside real WhiteTide room
   let contactShadow: T.Mesh | null = null
-  let live2DTexture: T.CanvasTexture | null = null
+  const livePhoto = createPhotoSurface()
   let heroCaptionTex: T.CanvasTexture | null = null
   let heroBorderMat: T.ShaderMaterial | null = null
   let remoteGroup: T.Group | null = null
@@ -885,7 +891,11 @@ export function mountWhiteTideStage(
   }
 
   function mark2DDirty(): void {
-    if (live2DTexture) live2DTexture.needsUpdate = true
+    livePhoto.capture(source2DCanvas)
+  }
+
+  function refreshPhoto(dt: number, printing: boolean): void {
+    if (onRefresh2DPhoto(dt, printing)) mark2DDirty()
   }
 
   function applyRendererSizing(): void {
@@ -1266,20 +1276,15 @@ export function mountWhiteTideStage(
     rimMesh.position.set(x, y + 0.002, z + 0.032)
     apt.decor.add(rimMesh)
 
-    live2DTexture = new T.CanvasTexture(source2DCanvas)
-    live2DTexture.colorSpace = T.NoColorSpace
-    live2DTexture.generateMipmaps = false
-    live2DTexture.minFilter = T.LinearFilter
-    live2DTexture.magFilter = T.LinearFilter
     const liveMesh = new T.Mesh(
       new T.PlaneGeometry(w, d).rotateX(-PI / 2),
-      makeUnlitDisplayMat(live2DTexture, 1, false),
+      makeUnlitDisplayMat(livePhoto.texture, 1, false),
     )
     liveMesh.position.set(x, y + 0.002, z - 0.01)
     apt.decor.add(liveMesh)
     if (chapter) {
       const atlas = lounge.prints.material.uniforms.images!.value as T.Texture
-      chapter.mount(paint, atlas, live2DTexture, liveMesh.material, lounge.root, apt.decor)
+      chapter.mount(paint, atlas, livePhoto, liveMesh.material, lounge.root, apt.decor)
     }
 
     heroCaptionTex = makeCanvasTexture(1024, 96, () => {})
@@ -1603,7 +1608,7 @@ export function mountWhiteTideStage(
     ep6LookVec.set(ep6Pos.x, ep6Pos.y + ep6TargetY, ep6Pos.z)
     const cp = cos(ep6CamPitch)
     ep6DirVec.set(sin(ep6CamYaw) * cp, sin(ep6CamPitch), cos(ep6CamYaw) * cp)
-    let dist = clampCameraRay(ep6LookVec.x, ep6LookVec.y, ep6LookVec.z, ep6DirVec.x, ep6DirVec.y, ep6DirVec.z, ep6CamDist, 0.18)
+    let dist = clampCameraRay(ep6LookVec.x, ep6LookVec.y, ep6LookVec.z, ep6DirVec.x, ep6DirVec.y, ep6DirVec.z, ep6CamDist, 0.18, cameraSolids)
     if (ep6DirVec.y < -1e-4) dist = min(dist, (0.14 - ep6LookVec.y) / ep6DirVec.y)
     if (ep6DirVec.y > 1e-4) dist = min(dist, (2.94 - ep6LookVec.y) / ep6DirVec.y)
     ep6SmoothDist = max(0.45, dist)
@@ -1803,9 +1808,7 @@ export function mountWhiteTideStage(
       chapter.progress.mount()
       chapter.desk.field.wall.latchWall()
       chapter.updateView(0)
-      if (onRefresh2DPhoto(0.016, false) && live2DTexture) {
-        live2DTexture.needsUpdate = true
-      }
+      refreshPhoto(0.016, false)
     },
     onSeamStart: () => {
       sfx.seamCross()
@@ -2298,9 +2301,7 @@ export function mountWhiteTideStage(
       acSnapped = true
       recordAcSnapped(store)
       refreshHeroCaption()
-      if (onRefresh2DPhoto(0.016, false) && live2DTexture) {
-        live2DTexture.needsUpdate = true
-      }
+      refreshPhoto(0.016, false)
       sfx.chime(3)
       onSnapPhase('merged', 1)
       store.dispatch({
@@ -2363,9 +2364,7 @@ export function mountWhiteTideStage(
         chapter.progress.mount()
         chapter.desk.field.wall.latchWall()
         chapter.updateView(0)
-        if (onRefresh2DPhoto(0.016, false) && live2DTexture) {
-          live2DTexture.needsUpdate = true
-        }
+        refreshPhoto(0.016, false)
       }
       setSelfieCameraFlash(0)
       ;(polaroidFlashLight.material as T.ShaderMaterial).uniforms.opacity!.value = 0
@@ -2854,10 +2853,7 @@ export function mountWhiteTideStage(
     const oldX = ep6Pos.x
     const oldZ = ep6Pos.z
     if (desiredStep > 0) {
-      roomSlide(ep6Pos, sin(ep6Heading) * desiredStep, cos(ep6Heading) * desiredStep)
-      if (chapter && ep6Pos.x > ARCHIVE.cabinet.minX - 0.27 && ep6Pos.x < ARCHIVE.cabinet.maxX + 0.27) {
-        ep6Pos.z = max(ep6Pos.z, ARCHIVE.cabinet.maxZ + 0.28)
-      }
+      roomSlide(ep6Pos, sin(ep6Heading) * desiredStep, cos(ep6Heading) * desiredStep, chapter ? ARCHIVE_WALK_SOLIDS : undefined)
       ep6Pos.y = roomGround(ep6Pos.x, ep6Pos.z)
     }
 
@@ -2890,6 +2886,7 @@ export function mountWhiteTideStage(
       ep6DirVec.z,
       ep6CamDist,
       0.18,
+      cameraSolids,
     )
     if (ep6DirVec.y < -1e-4) dist = min(dist, (0.14 - ep6LookVec.y) / ep6DirVec.y)
     if (ep6DirVec.y > 1e-4) dist = min(dist, (2.94 - ep6LookVec.y) / ep6DirVec.y)
@@ -3237,6 +3234,7 @@ export function mountWhiteTideStage(
 
     apt = aptRes
     lounge = loungeRes
+    printContact = createPrintContact(lounge.prints)
     lounge.setQuality(quality)
     apt.original.geometry.dispose()
     apt.decor.add(lounge.decor)
@@ -3406,10 +3404,8 @@ export function mountWhiteTideStage(
 
     loadMs = Math.round(performance.now() - t0)
     stageReady = true
-    if (onRefresh2DPhoto(0.016, false)) {
-      mark2DDirty()
-    }
-    if (isActive && light && apt) {
+    refreshPhoto(0.016, false)
+    if (isActive && light && apt && livePhoto.ready) {
       light.draw(cam, clock, pos, false, true, 15, apt.exterior, apt.decor, false, aoPass.rt, false, {
         shadowSkip: shadowSkipList,
       })
@@ -3633,9 +3629,7 @@ export function mountWhiteTideStage(
         setAnimQ('Idle', true)
         sfx.playPrintStart(printDuration)
         onPrintStatusChange({ active: true, progress: printProgress, label: printPhaseLabel })
-        if (onRefresh2DPhoto(0.016, true) && live2DTexture) {
-          live2DTexture.needsUpdate = true
-        }
+        refreshPhoto(0.016, true)
       } else {
         const saved = state.snapshots.reality_3d
         if (saved && avatarMode === 'tabletop-q') {
@@ -3662,9 +3656,7 @@ export function mountWhiteTideStage(
         if (carriedRemoteCharm) carriedRemoteCharm.visible = avatarMode === 'tabletop-q' && acAcquired
         if (avatarMode === 'ep6-full') snapEp6CameraImmediate()
         else snapQCameraImmediate()
-        if (onRefresh2DPhoto(0.016, false) && live2DTexture) {
-          live2DTexture.needsUpdate = true
-        }
+        refreshPhoto(0.016, false)
       }
 
       applyRendererSizing()
@@ -3730,9 +3722,7 @@ export function mountWhiteTideStage(
             refreshWallACLed()
           }
           refreshHeroCaption()
-          if (onRefresh2DPhoto(0.016, printFxActive) && live2DTexture) {
-            live2DTexture.needsUpdate = true
-          }
+          refreshPhoto(0.016, printFxActive)
           live2DTimer = 0
         }
       }
@@ -3753,9 +3743,7 @@ export function mountWhiteTideStage(
         }
         if (shouldRefreshPhoto) {
           live2DTimer = 0
-          if (onRefresh2DPhoto(photoInterval * 0.5, printFxActive) && live2DTexture) {
-            live2DTexture.needsUpdate = true
-          }
+          refreshPhoto(photoInterval * 0.5, printFxActive)
         } else {
           live2DTimer = photoInterval
         }
@@ -3850,14 +3838,15 @@ export function mountWhiteTideStage(
         stepSelfieSequence(step)
 
         const inCutscene = snapActive || selfieActive || bossAmbushActive || bossAmbushStarting || (chapter?.erasing ?? false)
-        sylviaQ.position.set(pos.x, pos.y + (inCutscene ? 0 : qGaitBob), pos.z)
+        const groundY = chapter?.desk.shadowY ?? getTabletopGroundY(pos.x, pos.z)
+        const contact = printContact?.(pos.x, pos.z, groundY) ?? groundY
+        const footY = onGround && !inCutscene ? max(pos.y, contact) : pos.y
+        sylviaQ.position.set(pos.x, footY + (inCutscene ? 0 : qGaitBob), pos.z)
         sylviaQ.rotation.order = 'YXZ'
         sylviaQ.rotation.set(inCutscene ? 0 : qGaitPitch, yaw, inCutscene ? 0 : qGaitRoll)
         if (contactShadow) {
-          const groundY = chapter?.desk.shadowY ?? getTabletopGroundY(pos.x, pos.z)
-          const contact = chapter && pos.z > TABLETOP_BOUNDS.minZ ? max(groundY, SURFACE_Y + 0.029) : groundY
           contactShadow.position.set(pos.x, contact + 0.004, pos.z)
-          contactShadow.scale.setScalar(clamp(1 - max(0, pos.y - groundY) * 1.4, chapter ? 0.65 : 0.45, 1))
+          contactShadow.scale.setScalar(clamp(1 - max(0, footY - contact) * 1.4, chapter ? 0.65 : 0.45, 1))
         }
         restorePrePostBlendQ()
         wallSelfie?.restorePreBlend()
@@ -4008,6 +3997,7 @@ export function mountWhiteTideStage(
         disposeObjectTree(lounge.decor, seen)
         disposeObjectTree(lounge.exterior, seen)
         lounge = null
+        printContact = undefined
       }
       if (apt) {
         scene.remove(apt.shell, apt.inside, apt.decor, apt.exterior, apt.sideTree, apt.foliage)
@@ -4019,10 +4009,7 @@ export function mountWhiteTideStage(
         disposeObjectTree(apt.foliage, seen)
         apt = null
       }
-      if (live2DTexture && !seen.has(live2DTexture)) {
-        seen.add(live2DTexture)
-        live2DTexture.dispose()
-      }
+      if (!seen.has(livePhoto.texture)) livePhoto.texture.dispose()
       aoPass.dispose()
       light?.dispose()
       light = null
