@@ -99,6 +99,7 @@ export interface WakeupPoseController {
     isTitle: boolean,
     outEye: T.Vector3,
     outTarget: T.Vector3,
+    aspect: number,
   ) => number
   readonly measureBoneClearances: () => SleepClearanceEntry[]
 }
@@ -452,6 +453,8 @@ export function createWakeupPoseController(actor: Ep6RoamingActor): WakeupPoseCo
   // Title panel so her head, relaxed arms, curled legs, pillows, and moonlit rain window compose cleanly.
   const titleEyeBase = new T.Vector3(0.46, 1.92, 1.96)
   const titleTargetBase = new T.Vector3(-2.32, 1.14, 0.78)
+  const titleRight = new T.Vector3().subVectors(titleTargetBase, titleEyeBase)
+    .cross(new T.Vector3(0, 1, 0)).normalize()
 
   // Gentle push-in during `eyes-open` (0..1.35 s) toward Sylvia's waking face before black-screen cut.
   const wakeEyeEnd = new T.Vector3(-0.46, 1.72, 1.24)
@@ -463,7 +466,12 @@ export function createWakeupPoseController(actor: Ep6RoamingActor): WakeupPoseCo
     isTitle: boolean,
     outEye: T.Vector3,
     outTarget: T.Vector3,
+    aspect: number,
   ): number {
+    // Portrait screens crop the pillow from the landscape framing. Recompose
+    // the first shot, then ease into the original wake-up camera.
+    const shift = clamp((1.6 - aspect) * 0.74, 0, 0.9)
+    const titleFov = 38 + 10 * smooth(0, 0.6, 1 - aspect)
     if (isTitle) {
       const sway = sin(clock * 0.36)
       const lift = sin(clock * 0.58)
@@ -476,14 +484,14 @@ export function createWakeupPoseController(actor: Ep6RoamingActor): WakeupPoseCo
         titleTargetBase.x + 0.015 * sway,
         titleTargetBase.y + 0.008 * lift,
         titleTargetBase.z,
-      )
-      return 38
+      ).addScaledVector(titleRight, shift)
+      return titleFov
     }
 
     const push = smooth(0, WAKEUP_FADE_OUT_END, wakeupTime)
     outEye.copy(titleEyeBase).lerp(wakeEyeEnd, push)
-    outTarget.copy(titleTargetBase).lerp(wakeTargetEnd, push)
-    return lerp(38, 34, push)
+    outTarget.copy(titleTargetBase).addScaledVector(titleRight, shift).lerp(wakeTargetEnd, push)
+    return lerp(titleFov, 34, push)
   }
 
   function measureBoneClearances(): SleepClearanceEntry[] {

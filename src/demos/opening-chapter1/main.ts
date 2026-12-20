@@ -1,4 +1,5 @@
 import './opening.css'
+import './title.css'
 import { createAdaptiveScaleGovernor } from '../../world3d/gpu-ao.ts'
 import { filmWidths, paperViewport, roomPixelRatio } from '../../shared/demo-resolution.ts'
 import '../../shared/audio/narrator.css'
@@ -156,12 +157,15 @@ async function main(): Promise<void> {
   const printBanner = byId('printBanner')
   const completeOverlay = byId('completeOverlay')
 
-  const helpModal = byId('helpModal')
+  const helpModal = byId<HTMLDialogElement>('helpModal')
+  const settingsTab = byId<HTMLButtonElement>('settingsTab')
+  const controlsTab = byId<HTMLButtonElement>('controlsTab')
+  const statsBtn = byId<HTMLButtonElement>('statsBtn')
 
   const paletteBtn = byId<HTMLButtonElement>('paletteBtn')
   const qualityBtn = byId<HTMLButtonElement>('qualityBtn')
   const audioBtn = byId<HTMLButtonElement>('audioBtn')
-  const titleQualityBtn = byId<HTMLButtonElement>('titleQualityBtn')
+  const qualityOptions = helpModal.querySelectorAll<HTMLInputElement>('input[name=quality]')
   const titleAudioBtn = byId<HTMLButtonElement>('titleAudioBtn')
 
   const seasonButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-season]'))
@@ -265,7 +269,6 @@ async function main(): Promise<void> {
   let quality: 0 | 1 | 2 = stage.gpu.recommendedQuality
   let muted = false
   let autoDemo = false
-  let helpOpen = false
   let clock = 0
   let cutsceneClock = 0
   let levelClock = 0
@@ -318,7 +321,7 @@ async function main(): Promise<void> {
     ep6Actor.setQuality(next)
     const label = `画质：${QUALITY_NAMES[next]}`
     qualityBtn.textContent = label
-    titleQualityBtn.textContent = label
+    qualityOptions.forEach(option => { option.checked = Number(option.value) === next })
     resizeSurfaces()
   }
 
@@ -331,7 +334,7 @@ async function main(): Promise<void> {
     }
     const label = next ? '声音：关' : '声音：开'
     audioBtn.textContent = label
-    titleAudioBtn.textContent = label
+    titleAudioBtn.setAttribute('aria-checked', String(!next))
   }
 
   function resizeSurfaces(): void {
@@ -808,7 +811,7 @@ async function main(): Promise<void> {
       }
       roamCam.updateMatrixWorld()
     } else {
-      const fov = wakeupPose.evaluateBedCamera(wakeupTime, clock, isTitle, tmpEye, tmpTarget)
+      const fov = wakeupPose.evaluateBedCamera(wakeupTime, clock, isTitle, tmpEye, tmpTarget, roamCam.aspect)
       roamCam.position.copy(tmpEye)
       roamCam.up.set(0, 1, 0)
       roamCam.lookAt(tmpTarget)
@@ -902,7 +905,7 @@ async function main(): Promise<void> {
       }
     }
 
-    if (helpOpen) return
+    if (helpModal.open) return
 
     switch (state.phase) {
       case 'title': {
@@ -1078,14 +1081,14 @@ async function main(): Promise<void> {
     const elapsedSeconds = lastRaf ? Math.max(0, (now - lastRaf) * 0.001) : 0
     const dt = Math.min(0.05, elapsedSeconds)
     lastRaf = now
-    voice.pause(helpOpen || document.hidden)
+    voice.pause(helpModal.open || document.hidden)
     if (!document.hidden) {
-      if (!helpOpen && quality !== 2 && (state.phase === 'roam' || state.phase === 'title') && roomScale.sample(dt, quality)) {
+      if (!helpModal.open && quality !== 2 && (state.phase === 'roam' || state.phase === 'title') && roomScale.sample(dt, quality)) {
         resizeSurfaces()
       }
       stepFrame(dt)
       voice.tick(elapsedSeconds)
-      if (!renderStats.hidden && !helpOpen) {
+      if (!renderStats.hidden && !helpModal.open) {
         if (!statsStart) statsStart = now
         else statsFrames++
         const elapsed = now - statsStart
@@ -1106,18 +1109,15 @@ async function main(): Promise<void> {
   window.addEventListener('keydown', (e) => {
     if (nextChapter.active) return
     if (e.ctrlKey || e.metaKey || e.altKey || e.code === 'Tab') return
+    // Let the dialog handle focus, Escape and the native radio-group keys.
+    if (helpModal.open) {
+      if (e.code === 'Slash' && !e.repeat) helpModal.close()
+      return
+    }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
       e.preventDefault()
     }
     if (e.repeat) return
-
-    if (helpOpen) {
-      if (e.code === 'Escape' || e.code === 'Slash' || e.code === 'Enter') {
-        helpOpen = false
-        helpModal.hidden = true
-      }
-      return
-    }
 
     if (e.code === 'KeyM') {
       applyMuted(!muted)
@@ -1128,9 +1128,7 @@ async function main(): Promise<void> {
       return
     }
     if (e.code === 'KeyP') {
-      renderStats.hidden = !renderStats.hidden
-      renderStats.textContent = ''
-      statsStart = statsFrames = 0
+      toggleStats()
       return
     }
     if (e.code === 'KeyO') {
@@ -1138,9 +1136,7 @@ async function main(): Promise<void> {
       return
     }
     if (e.code === 'Slash') {
-      helpOpen = true
-      helpModal.hidden = false
-      clearInputs()
+      openHelp()
       return
     }
 
@@ -1148,7 +1144,7 @@ async function main(): Promise<void> {
       if (e.code === 'Enter' || e.code === 'Space') {
         e.preventDefault()
         if (e.target instanceof HTMLButtonElement && titleOverlay.contains(e.target)) e.target.click()
-        else playCourse()
+        else triggerStartGame()
       }
       return
     }
@@ -1229,7 +1225,7 @@ async function main(): Promise<void> {
   document.addEventListener('visibilitychange', () => {
     lastRaf = 0
     statsStart = statsFrames = 0
-    voice.pause(helpOpen || document.hidden)
+    voice.pause(helpModal.open || document.hidden)
   })
   window.addEventListener('blur', clearInputs)
   window.addEventListener('resize', resizeSurfaces)
@@ -1271,10 +1267,8 @@ async function main(): Promise<void> {
   )
 
   // Button listeners
-  byId('startBtn').addEventListener('click', () => playCourse())
-  byId('previewBtn').addEventListener('click', () => playCourse(true))
+  byId('startBtn').addEventListener('click', triggerStartGame)
   byId('againBtn').addEventListener('click', () => playCourse(true))
-  byId('prologueBtn').addEventListener('click', () => triggerStartGame())
   byId('skipWakeupBtn').addEventListener('click', () => {
     if (state.phase !== 'wakeup') return
     voice.skip()
@@ -1318,26 +1312,41 @@ async function main(): Promise<void> {
 
   const cycleQuality = () => applyQuality(((quality + 1) % 3) as 0 | 1 | 2)
   qualityBtn.addEventListener('click', cycleQuality)
-  titleQualityBtn.addEventListener('click', cycleQuality)
+  qualityOptions.forEach(option => option.addEventListener('change', () => {
+    if (option.checked) applyQuality(Number(option.value) as 0 | 1 | 2)
+  }))
   const toggleMute = () => applyMuted(!muted)
   audioBtn.addEventListener('click', toggleMute)
   titleAudioBtn.addEventListener('click', toggleMute)
   paletteBtn.addEventListener('click', () => applyPalette(paletteIndex + 1))
 
-  const openHelp = () => {
-    helpOpen = true
-    helpModal.hidden = false
+  function toggleStats() {
+    renderStats.hidden = !renderStats.hidden
+    renderStats.textContent = ''
+    statsStart = statsFrames = 0
+    statsBtn.setAttribute('aria-checked', String(!renderStats.hidden))
+  }
+  function showPreferences(settings: boolean) {
+    settingsTab.setAttribute('aria-pressed', String(settings))
+    controlsTab.setAttribute('aria-pressed', String(!settings))
+    byId('preferences').hidden = !settings
+    byId('controls').hidden = settings
+  }
+  function openHelp(settings = false) {
     clearInputs()
+    showPreferences(settings)
+    helpModal.showModal()
+    const activeTab = settings ? settingsTab : controlsTab
+    activeTab.focus()
   }
-  const closeHelp = () => {
-    helpOpen = false
-    helpModal.hidden = true
-  }
-  byId('helpBtn').addEventListener('click', openHelp)
-  byId('titleHelpBtn').addEventListener('click', openHelp)
-  byId('closeHelpBtn').addEventListener('click', closeHelp)
+  statsBtn.addEventListener('click', toggleStats)
+  settingsTab.addEventListener('click', () => showPreferences(true))
+  controlsTab.addEventListener('click', () => showPreferences(false))
+  byId('settingsBtn').addEventListener('click', () => openHelp(true))
+  byId('helpBtn').addEventListener('click', () => openHelp())
+  byId('closeHelpBtn').addEventListener('click', () => helpModal.close())
   helpModal.addEventListener('click', (e) => {
-    if (e.target === helpModal) closeHelp()
+    if (e.target === helpModal) helpModal.close()
   })
 
   // Bind live debug methods once all 3D/2D actors and stages are initialized

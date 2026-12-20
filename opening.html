@@ -37,19 +37,34 @@
       <section id="titleOverlay" class="title-overlay" aria-label="开始界面">
         <div class="title-scrim" aria-hidden="true"></div>
         <div class="title-panel">
-          <p class="imprint"><i></i> ISEKAI <b>✦</b> 02:17</p>
+          <div class="title-mark" aria-hidden="true">
+            <span>ISEKAI</span>
+            <svg viewBox="0 0 124 86" fill="none" stroke="currentColor" stroke-width="1.4">
+              <circle cx="62" cy="43" r="37" opacity=".48" stroke-dasharray="1 4"/>
+              <path d="M29 43a33 33 0 0 1 52-27M95 43a33 33 0 0 1-52 27" opacity=".7"/>
+              <path d="M39 27C-14 66 36 69 83 47s28-34 9-29" opacity=".8"/>
+              <g transform="rotate(-12 62 43)">
+                <path fill="#102440" d="M43 20h38v46H43z"/>
+                <path d="M48 25h28v30H48zM48 50l9-9 6 6 5-5 8 8M59 60h6"/>
+                <path fill="currentColor" stroke="none" d="M64 29a6 6 0 1 0 7 8 6 6 0 0 1-7-8"/>
+              </g>
+              <path fill="currentColor" stroke="none" d="m88 6 2.3 8.7L99 17l-8.7 2.3L88 28l-2.3-8.7L77 17l8.7-2.3ZM31 52q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8ZM28 22l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z"/>
+              <circle cx="95" cy="52" r="2" fill="currentColor"/>
+            </svg>
+            <span>02:17</span>
+          </div>
           <h1 class="title-main">试印版人生</h1>
-          <p class="subtitle">四季回廊<span>·</span>风的刻度</p>
-          <div class="play-choices">
-            <button id="startBtn" type="button"><span>开始第一关</span><small>ENTER</small></button>
-            <button id="previewBtn" type="button"><span>直达衔接</span><small>6-2　终台</small></button>
-            <button id="prologueBtn" type="button"><span>从序章开始</span><small>午夜公寓</small></button>
-          </div>
-          <div class="title-secondary-row">
-            <button id="titleQualityBtn" class="ghost-btn" title="L 切换画质 · P 查看帧率" type="button">画质：高</button>
-            <button id="titleAudioBtn" class="ghost-btn" type="button">声音：开</button>
-            <button id="titleHelpBtn" class="ghost-btn" type="button">操作提示</button>
-          </div>
+          <p class="subtitle">四季回廊<i aria-hidden="true"></i>风的刻度</p>
+          <button id="startBtn" type="button" aria-keyshortcuts="Enter Space">
+            <span>开始游戏</span>
+          </button>
+          <button id="settingsBtn" type="button" aria-haspopup="dialog" aria-controls="helpModal">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+              <path d="m10 2-.6 2.3-2.1 1.2L5 5 3 8.5l1.7 1.7v3.6L3 15.5 5 19l2.3-.5 2.1 1.2L10 22h4l.6-2.3 2.1-1.2 2.3.5 2-3.5-1.7-1.7v-3.6L21 8.5 19 5l-2.3.5-2.1-1.2L14 2z"/>
+              <circle cx="12" cy="12" r="3.5"/>
+            </svg>
+            设置
+          </button>
         </div>
       </section>
 
@@ -184,14 +199,34 @@
         </nav>
       </section>
 
-      <!-- Help Modal -->
-      <section id="helpModal" class="help-modal" hidden role="dialog" aria-modal="true" aria-label="操作说明">
+      <dialog id="helpModal" aria-label="设置与操作说明">
         <div class="help-card">
           <div class="help-header">
-            <h3>操作说明</h3>
-            <button id="closeHelpBtn" class="util-btn" type="button">关闭</button>
+            <button id="settingsTab" type="button" aria-pressed="true" aria-controls="preferences">游戏设置</button>
+            <button id="controlsTab" type="button" aria-pressed="false" aria-controls="controls">操作说明</button>
+            <button id="closeHelpBtn" type="button" aria-label="关闭" title="关闭（Esc）">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg>
+            </button>
           </div>
-          <div class="help-grid">
+          <div id="preferences">
+            <div class="setting-row">
+              <span id="qualityLabel">画面质量</span>
+              <div class="quality-options" role="radiogroup" aria-labelledby="qualityLabel">
+                <label><input type="radio" name="quality" value="0"/>流畅</label>
+                <label><input type="radio" name="quality" value="1"/>平衡</label>
+                <label><input type="radio" name="quality" value="2"/>极清</label>
+              </div>
+            </div>
+            <div class="setting-row">
+              <span id="audioLabel">游戏声音</span>
+              <button id="titleAudioBtn" class="setting-switch" type="button" role="switch" aria-labelledby="audioLabel" aria-checked="true"></button>
+            </div>
+            <div class="setting-row">
+              <span id="statsLabel">显示帧率</span>
+              <button id="statsBtn" class="setting-switch" type="button" role="switch" aria-labelledby="statsLabel" aria-checked="false"></button>
+            </div>
+          </div>
+          <div id="controls" class="help-grid" hidden>
             <div class="help-block">
               <h4>3D 公寓漫游</h4>
               <ul>
@@ -210,12 +245,12 @@
                 <li><b>J</b> 挥斩击铃借力，<b>1–4 / K</b> 切换春夏秋冬</li>
                 <li><b>B</b> 回到本房入口，<b>E</b> 在终台启动试印</li>
                 <li><b>自动演示</b> 从当前房间入口开始，按移动键接手</li>
-                <li><b>直达衔接</b> 自动跑完最后一间，按 <b>E</b> 试印，标题出现后按 <b>Enter</b> 进入第二关</li>
+                <li>试印完成后，在《风的刻度》标题页按 <b>Enter</b> 进入第二关</li>
               </ul>
             </div>
           </div>
         </div>
-      </section>
+      </dialog>
     </main>
 
     <script type="module" src="/src/demos/opening-chapter1/main.ts"></script>
