@@ -33,6 +33,7 @@ export class DeskScene {
   readonly desk: DeskWorld
   readonly progress: WindProgress
   onCleanStroke?: () => void
+  onProjectionStart?: () => void
   onItemPickup?: (id: 'watch' | 'eraser' | 'magnet_b' | 'magnet_c' | 'blueprint') => void
   private shownEraserCard = false
   readonly sfx: SoundKit
@@ -253,7 +254,8 @@ export class DeskScene {
         this.onItemPickup?.('blueprint')
       }
     } else if (action === 'project') {
-      // Handled by whitetide-stage.ts -> launches Dark Sylvia Boss Ambush Finale!
+      // Both the keyboard and the HUD pass here before the skippable ambush.
+      this.onProjectionStart?.()
     } else {
       this.notice(deskGuide(this.desk).tip)
     }

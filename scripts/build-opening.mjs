@@ -3,10 +3,13 @@
 import { glob, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { build } from 'vite'
-import { gzipSync } from 'node:zlib'
+import { gzipSync, gunzipSync } from 'node:zlib'
+import { score } from '../src/shared/audio/story-music.ts'
 
 const root = resolve(import.meta.dirname, '..')
+const musicPaths = [...new Set(Object.values(score).map(track => 'audio/bgm/' + track.file))]
 const assetPaths = [
+  ...musicPaths,
   'room/palettes.json',
   'room/surfaces.json',
   'room/surfaces.bin.gz',
@@ -76,7 +79,7 @@ if (!windPage.includes('window.__windAsset=parent.__openingAsset') || windPage.i
   throw new Error('Unexpected level2.html entry point.')
 }
 
-async function provideFiles(files) {
+async function provideFiles(files, pages) {
   const urls = new Map()
   function decode(text) {
     let bytes
@@ -88,11 +91,16 @@ async function provideFiles(files) {
     }
     return bytes
   }
+  function inflate(text) {
+    const stream = new Blob([decode(text)]).stream().pipeThrough(new DecompressionStream('gzip'))
+    return new Response(stream)
+  }
+  // Keep the large nested WebGL pages compressed until the handoff.
+  window.__storyPage = async key => inflate(pages[key]).text()
   // Model files are losslessly compressed for the offline download. Both
   // chapters use the same object URLs, which live as long as the parent page.
   await Promise.all(Object.keys(files).filter(key => key.endsWith('.glb')).map(async key => {
-    const stream = new Blob([decode(files[key])]).stream().pipeThrough(new DecompressionStream('gzip'))
-    const model = await new Response(stream, { headers: { 'Content-Type': 'model/gltf-binary' } }).blob()
+    const model = new Blob([await inflate(files[key]).arrayBuffer()], { type: 'model/gltf-binary' })
     urls.set(key, URL.createObjectURL(model))
     delete files[key]
   }))
@@ -104,6 +112,7 @@ async function provideFiles(files) {
     const bytes = decode(text)
     const type = key.endsWith('.json')
       ? 'application/json'
+      : key.endsWith('.mp3') ? 'audio/mpeg'
       : key.endsWith('.png') ? 'image/png' : 'application/octet-stream'
     const blob = URL.createObjectURL(new Blob([bytes], { type }))
     urls.set(key, blob)
@@ -115,13 +124,16 @@ async function provideFiles(files) {
 const license = await readFile(resolve(root, 'node_modules/three/LICENSE'), 'utf8')
 const boss = await readFile(resolve(root, 'experiments/boss2d-demo/boss2d-offline.html'), 'utf8')
 const ending = await readFile(resolve(root, 'public/demos/ending.html'), 'utf8')
-if (!boss.includes('storyLink') || !ending.includes('storyLink')) {
+if (!boss.includes('storyLink?.music') || !ending.includes('music') || !ending.includes('storyLink')) {
   throw new Error('Rebuild the boss and ending pages before packaging the story.')
 }
-// Escape HTML tokens at this outer boundary, including the scripts inside
-// the boss's own srcdoc. Each page is parsed only when its chapter begins.
-const embedded = JSON.stringify({ boss, ending }).replaceAll('<', '\\u003c')
-const script = `await (${provideFiles.toString()})(${JSON.stringify(assets)});\nwindow.__windPage=${JSON.stringify(windPage)};\nwindow.__storyPages=${embedded};\n${opening.js}`
+function embedPage(page) {
+  const compressed = gzipSync(page, { level: 9 })
+  if (gunzipSync(compressed).toString() !== page) throw new Error('Chapter roundtrip failed')
+  return compressed.toString('base64')
+}
+const pages = { boss: embedPage(boss), ending: embedPage(ending) }
+const script = `await (${provideFiles.toString()})(${JSON.stringify(assets)},${JSON.stringify(pages)});\nwindow.__windPage=${JSON.stringify(windPage)};\n${opening.js}`
 const template = await readFile(resolve(root, 'index.html'), 'utf8')
 
 const ids = Array.from(template.matchAll(/\bid="([^"]+)"/g), (m) => m[1])
@@ -142,14 +154,17 @@ if (html.includes('<script type="module" src=') || !html.includes('window.__open
 
 const forbidden =
   /passage-opening\.mp3|music-for-all|Redistribution_Prohibited|quanstella|\.vrm\b|\.lnk\b|file:\/\/|D:\\\\DeepSeek|(?:src|href)="(?:https?:)?\/\//i
-const badMatch = html.match(forbidden)
-if (badMatch) {
-  throw new Error(`License/offline hygiene gate rejected opening-chapter1.html: matched "${badMatch[0]}"`)
+// User-activated attribution links are not network dependencies.
+const creditLinks = /<a href="https:\/\/(?:www\.scottbuckley\.com\.au|peritune\.com|creativecommons\.org)\/[^"]*" target="_blank" rel="noopener noreferrer">/g
+for (const page of [template.replace(creditLinks, '<a>'), opening.js, windPage, boss, ending]) {
+  const badMatch = page.match(forbidden)
+  if (badMatch) throw new Error(`License/offline hygiene gate rejected a page: matched "${badMatch[0]}"`)
 }
 
 // Compare the actual bytes, including the clips in the nested boss page.
 // This catches both a stale chapter build and extra tracks in this edition.
-const recordings = Array.from(html.matchAll(/data:audio\/[^;,]+;base64,([\w+/=]+)/g), m => m[1])
+const recordings = [opening.js, windPage, boss, ending].flatMap(page =>
+  Array.from(page.matchAll(/data:audio\/[^;,]+;base64,([\w+/=]+)/g), m => m[1]))
 const unmatched = new Set(recordings)
 const voiceDirs = ['src/demos/opening-chapter1', 'src/levels/windclock', 'experiments/boss2d-demo']
 for (const dir of voiceDirs) {
@@ -161,6 +176,13 @@ for (const dir of voiceDirs) {
 if (unmatched.size || recordings.length !== 118) {
   throw new Error(`Expected only the 118 narration clips, found ${recordings.length} clips (${unmatched.size} unknown).`)
 }
+if (musicPaths.length !== 5) throw new Error('Expected five background tracks')
+for (const file of musicPaths) {
+  if (!Buffer.from(assets[file], 'base64').equals(await readFile(resolve(root, 'public/assets', file)))) {
+    throw new Error('Incorrect music asset: ' + file)
+  }
+}
+if (Buffer.byteLength(html) >= 100 * 1024 ** 2) throw new Error('Offline page exceeds 100 MiB')
 
 const outDir = resolve(root, 'out')
 const demosDir = resolve(root, 'public/demos')
@@ -168,11 +190,11 @@ await mkdir(outDir, { recursive: true })
 await mkdir(demosDir, { recursive: true })
 
 await writeFile(resolve(outDir, 'opening-chapter1.html'), html)
-await writeFile(resolve(outDir, '试印版人生-无背景音乐版.html'), html)
+await writeFile(resolve(outDir, '试印版人生-最终版.html'), html)
 
 // Keep the standalone artefact byte-identical to the one checked into public/demos/.
 await writeFile(resolve(demosDir, 'opening-chapter1.html'), html)
 
 console.log(
-  `out/opening-chapter1.html & public/demos/opening-chapter1.html  ${(Buffer.byteLength(html) / 1024 ** 2).toFixed(2)} MiB  ·  ${assetPaths.length} embedded assets`,
+  `out/试印版人生-最终版.html  ${(Buffer.byteLength(html) / 1024 ** 2).toFixed(2)} MiB  ·  ${recordings.length} voice clips + ${musicPaths.length} music tracks`,
 )

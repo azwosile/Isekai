@@ -1,5 +1,5 @@
 let prevStamp=0;
-const END_TIME=18.34;
+const RESULT_TIME=14.25,END_TIME=18.34;
 const cardStart=()=>{if(!polaroid.userData.before){polaroid.userData.before=polaroid.material.map;clockFace.userData.before=clockFace.material.map}};
 function resetProps(){
  cardStart();
@@ -49,7 +49,9 @@ function display(){
  const walk=part===1,done=part===4,open=part===-1,can=walk&&t>=WALK_TIME;
  const end=part===3?t:done?END_TIME:0;
  $('open').hidden=!open;
- $('corner').hidden=open||done||paused||end>14.29;
+ $('corner').hidden=open||paused;
+ $('stop').hidden=done;
+ $('credits').hidden=!done||!storyLink?.music?.credits;
  $('pause').hidden=!paused;
  const near=walk&&t>=WALK_TIME-2.15;
  const guide=$('guide'),print=$('print');
@@ -62,8 +64,11 @@ function display(){
  if($('printLabel').textContent!==action){
   $('printLabel').textContent=action;print.setAttribute('aria-label','按 E '+action)
  }
- $('result').hidden=end<14.25;
- $('result').style.opacity=S(14.25,15.44,end);
+ // Fire on the first frame of the result card, not on the earlier clock close-up.
+ const result=$('result');
+ if(result.hidden&&end>=RESULT_TIME)storyLink?.music?.cue('result');
+ result.hidden=end<RESULT_TIME;
+ result.style.opacity=S(RESULT_TIME,15.44,end);
  $('return').style.opacity=S(15.64,16.58,end);
  $('stage').hidden=!(walk||part===2&&t<15.21);
  const a=$('stage').children;
@@ -83,11 +88,14 @@ function display(){
  $('sub').textContent=caption?caption[2]:'';
  $('sub').style.opacity=caption?S(caption[0],caption[0]+.15,t)*(1-S(caption[1]-.18,caption[1],t)):0;
  $('replay').hidden=!done;
+ $('rating').hidden=!done;
  $('follow').textContent=auto?'到舱后按 E':'全程自动';
  $('audio').textContent=mute?'声音 关':'声音 开'
 }
 function wake(){
- if(mute||paused||!window.AudioContext)return;
+ if(mute||paused)return;
+ storyLink?.music?.unlock();
+ if(!window.AudioContext)return;
  try{
   if(!sound){sound=new AudioContext();volume=sound.createGain();volume.gain.value=.36;volume.connect(sound.destination)}
   if(sound.state==='suspended')sound.resume().catch(()=>{})
@@ -95,6 +103,7 @@ function wake(){
 }
 function toggleMute(){
  mute=!mute;
+ storyLink?.music?.setMuted(mute);
  if(volume)volume.gain.value=mute?0:.36;
  if(!mute)wake();
  display()
@@ -137,13 +146,17 @@ function change(id){
 }
 function launch(follow){
  if(!ready)return;
+ if(part!==-1)storyLink?.music?.cue('finale');
+ if(paused)storyLink?.music?.setPaused(false);
  if(paused&&sound){sound.close().catch(()=>{});sound=volume=undefined}
+ rate(0);
  auto=follow;change(0);wake()
 }
 function pressE(){if(part===1&&!paused&&t>=WALK_TIME)change(2)}
 function pause(){
  if(part===-1||part===4)return;
  paused=!paused;
+ storyLink?.music?.setPaused(paused);
  if(paused)sound?.suspend().catch(()=>{});
  else wake();
  display()
@@ -159,15 +172,29 @@ function run(dt){
  if(part===3&&t>=END_TIME)change(4);
  playEffects()
 }
+// The stars belong to this run only. No storage or network request is needed.
+function rate(value){
+ const stars=$('stars').children;
+ for(let i=0;i<stars.length;i++){
+  stars[i].classList.toggle('lit',i<value);
+  stars[i].setAttribute('aria-pressed',String(i+1===value))
+ }
+ $('ratingReply').textContent=value?'谢谢你的 '+value+' 星评价！':''
+}
 function start(){
  $('begin').onclick=()=>launch(false);$('auto').onclick=()=>launch(true);
  $('print').onclick=pressE;$('stop').onclick=$('resume').onclick=pause;
  $('restart').onclick=()=>launch(auto);$('follow').onclick=()=>{auto=!auto;pause()};
  if(storyLink)$('replay').textContent='返回标题　↵';
  $('replay').onclick=()=>{
+  rate(0);
   if(storyLink){storyLink.replay(mute);return}
   resetProps();change(-1);elapsed=progress=0
  };
+ for(const [i,star] of Array.from($('stars').children).entries()){
+  star.onclick=()=>rate(i+1)
+ }
+ $('credits').onclick=()=>storyLink?.music?.credits();
  $('audio').onclick=toggleMute;
  addEventListener('keydown',e=>{
  if(e.ctrlKey||e.altKey||e.metaKey)return;

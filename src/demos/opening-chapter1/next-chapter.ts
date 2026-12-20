@@ -1,5 +1,6 @@
 import type { SeasonRenderer2D } from '../../../experiments/season-ac-demo/renderer2d.ts'
 import type { Chapter1HandoffPayload } from '../../shared/chapter-handoff.ts'
+import type { MusicHook } from '../../shared/audio/story-music.ts'
 
 export interface PlayerPreferences {
   muted: boolean
@@ -10,6 +11,7 @@ export interface PlayerPreferences {
 // Only the first level owns the title. Keep each chapter's styles, controls,
 // Web Audio and render loops separate and pass actual run data in memory.
 export interface ChapterLink {
+  music?: MusicHook
   payload: Chapter1HandoffPayload
   art: SeasonRenderer2D['art']
   preview: boolean
@@ -23,6 +25,7 @@ export interface ChapterLink {
 export interface ChapterFrame extends HTMLIFrameElement {
   chapterLink?: ChapterLink
   storyLink?: {
+    music?: MusicHook
     muted: boolean
     photo: string | undefined
     ready: () => void
@@ -36,7 +39,7 @@ type StoryPage = 'boss' | 'ending'
 declare global {
   interface Window {
     __windPage?: string
-    __storyPages?: Record<StoryPage, string>
+    __storyPage?: (page: StoryPage) => Promise<string>
   }
 }
 
@@ -44,6 +47,7 @@ export function createNextChapter(
   preferences: () => PlayerPreferences,
   onStart: () => void,
   onExit: (preferences: PlayerPreferences) => void,
+  music: MusicHook,
 ) {
   const button = document.querySelector<HTMLButtonElement>('#continueBtn')!
   const app = document.getElementById('app')!
@@ -69,6 +73,12 @@ export function createNextChapter(
     retry.onclick = null
   }
 
+  function enterMusic(settings: PlayerPreferences) {
+    music.setMuted(settings.muted)
+    music.setSpeaking(false)
+    music.setPaused(false)
+  }
+
   function clear() {
     releaseFrame()
     active = waiting = false
@@ -82,6 +92,7 @@ export function createNextChapter(
   // until the finale hands control back, even during a load or a retry.
   function showPage(page: StoryPage, settings: PlayerPreferences, photo?: string) {
     releaseFrame()
+    enterMusic(settings)
     const next: ChapterFrame = document.createElement('iframe')
     frame = next
     next.id = page
@@ -104,10 +115,11 @@ export function createNextChapter(
     }
 
     next.storyLink = {
-      muted: settings.muted, photo, failed,
+      muted: settings.muted, photo, failed, music,
       ready() {
         if (frame !== next || !next.inert) return
         window.clearTimeout(timer)
+        music.cue(page === 'boss' ? 'boss' : 'finale')
         next.inert = false
         next.classList.add('playing')
         curtain.hidden = true
@@ -124,10 +136,16 @@ export function createNextChapter(
       },
     }
     timer = window.setTimeout(() => failed(new Error('加载超时')), 60000)
-    const embedded = window.__storyPages?.[page]
-    if (embedded) next.srcdoc = embedded
-    else next.src = page === 'boss' ? './demos/boss2d-offline.html' : './demos/ending.html'
-    document.body.append(next)
+    if (window.__storyPage) {
+      void window.__storyPage(page).then(html => {
+        if (frame !== next) return
+        next.srcdoc = html
+        document.body.append(next)
+      }).catch(failed)
+    } else {
+      next.src = page === 'boss' ? './demos/boss2d-offline.html' : './demos/ending.html'
+      document.body.append(next)
+    }
   }
 
   function enter() {
@@ -140,6 +158,8 @@ export function createNextChapter(
     }
     active = true
     onStart()
+    enterMusic(preferences())
+    music.cue('windclock')
     frame.inert = false
     frame.classList.add('playing')
     app.inert = true
@@ -161,7 +181,7 @@ export function createNextChapter(
       button.textContent = '重试进入第二关　↵'
     }
     next.chapterLink = {
-      payload, preview, art, preferences, failed,
+      payload, preview, art, preferences, failed, music,
       qa: new URLSearchParams(location.search).has('qa'),
       advance(settings) {
         if (frame === next && active) showPage('boss', settings)

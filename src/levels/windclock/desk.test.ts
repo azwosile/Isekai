@@ -405,6 +405,32 @@ test('tower • early return after relay II keeps the wall open and the blueprin
   assert.equal(deskGuide(desk).key, 'drop-lift')
 })
 
+test('desk • projection starts the ambush cue before the player can skip it', async () => {
+  const p = setup()
+  const scene = new DeskScene(p, new SoundKit())
+  const desk = scene.desk
+  let projections = 0
+  scene.onProjectionStart = () => { projections++ }
+  p.mount()
+  await p.store.switchTo('world_2d', 'wall-photo', () => true)
+  p.activate(1)
+  p.activate(2)
+  await p.store.switchTo('reality_3d', 'mini-printer', () => true)
+  p.finishReturn('terminal')
+  assert.ok(p.takeBlueprint())
+  desk.place('desk')
+  Object.assign(desk.pos, ARCHIVE.projectSpot)
+  assert.equal(desk.nearby(), 'project')
+  assert.equal(projections, 0)
+  assert.equal(scene.interact(), 'project')
+  assert.equal(projections, 1)
+  assert.equal(p.projected, false)
+  // The director commits projection on both skip and normal completion.
+  assert.ok(p.projectBlueprint())
+  assert.notEqual(scene.interact(), 'project')
+  assert.equal(projections, 1)
+})
+
 test('desk • real pickup actions notify once, and completed drafts stay out of the Tab cycle', async () => {
   const p = new WindProgress(createMainStore())
   p.begin()

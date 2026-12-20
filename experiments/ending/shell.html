@@ -24,13 +24,38 @@ h1{font:5.15cqw/1.4 "STKaiti","KaiTi",serif;letter-spacing:.08em;text-shadow:0 0
 #result .line{width:30cqw;margin:2.2cqw 0 2.6cqw;height:1px;background:linear-gradient(90deg,#ffd998,transparent)}
 #result .line:before{content:'✦';position:absolute;transform:translate(-40%,-50%);font-size:1.2cqw;color:#ffe0aa}
 #return{font:3.3cqw "STKaiti","KaiTi",serif;color:#ffe2a9;letter-spacing:.04em;text-shadow:0 0 2cqw #d0887877;margin-left:-1cqw}
+#rating{position:absolute;left:6.8cqw;bottom:4.1cqw;z-index:5;color:#fff1d9;letter-spacing:.065em;font-size:1.38cqw;line-height:1.45;text-shadow:0 1px 6px #11091b}
+#rating .response,#stars{display:flex;align-items:center}
+#rating .response{gap:1.2cqw;margin:.34cqw 0 0 -.39cqw}
+#stars button{width:3.12cqw;height:3.12cqw;padding:0;color:#f1d4ac;font:2.27cqw/1 "Segoe UI Symbol",sans-serif;border-radius:50%}
+#stars button:before{content:"☆"}
+#stars button.lit:before,#stars button:hover:before,#stars button:has(~ button:hover):before{content:"★";color:#ffd690;text-shadow:0 0 1cqw #ffa56675}
+#stars button:hover~button.lit:before{content:"☆";color:#f1d4ac;text-shadow:none}
+#ratingReply{font-size:.9em;color:#ffe1a8;letter-spacing:.04em}
+#stars button:focus-visible,#corner button:focus-visible,#replay:focus-visible{outline:2px solid #fff2d5;outline-offset:1px}
+@media(prefers-reduced-motion:no-preference){#rating{animation:ratingIn .5s ease-out}@keyframes ratingIn{from{opacity:0;transform:translateY(.45cqw)}}}
+@container (max-width:780px){#rating{font-size:1.95cqw;bottom:3.5cqw}#stars button{width:4.6cqw;height:4.6cqw;font-size:3.45cqw}#corner button{font-size:1.8cqw}#game #replay{font-size:2cqw}}
+@container (max-width:520px){
+ #rating{font-size:max(10px,1.95cqw);bottom:2.65cqw;line-height:1.2}
+ #stars button{width:24px;height:24px;font-size:max(15px,3.45cqw)}
+ #game #replay,#corner button{min-height:24px;font-size:10px}
+}
 #sub{font-size:1.92cqw;color:#fff9ec;font-family:"STKaiti","KaiTi",serif}
 #sub:not(:empty){width:max-content;max-width:88%;left:50%;transform:translateX(-50%);box-sizing:border-box;font-size:1.86cqw;line-height:1.6;letter-spacing:.07em;border-radius:2cqw;padding:.32cqw 1.7cqw;background:linear-gradient(100deg,#111129ca,#0d152be6,#111129b8);color:#fff9ec}
 #pause{z-index:6;font-size:1.5cqw}#pause button{margin:2cqw .6cqw 0;padding:.7cqw 1.2cqw;border:1px solid #ffe2ba70}#replay{position:absolute;bottom:6.8%;right:5%;z-index:6;font-size:1.3cqw;color:#fff2d9;background:#1008209c;padding:.65cqw 1.26cqw;border:1px solid #f7d0a872;border-radius:4cqw}#rotate{display:none}[hidden]{display:none!important}@media(orientation:portrait){#rotate{display:block;position:fixed;bottom:12%;color:#d8c6ac;font-size:15px}#guide button{font-size:2.4cqw}}
 </style><div id="game"><canvas id="screen"></canvas><div id="shade"></div><div id="stage" hidden><b></b><span></span></div><div id="sub"></div><div id="guide" aria-live="polite" hidden><span id="nextPrint" class="hint" hidden>抵达后按 <kbd>E</kbd> 正式打印</span><span id="autoPrint" class="hint" hidden>即将自动打印</span><button type="button" id="print" aria-keyshortcuts="E" aria-label="按 E 正式打印" hidden>按 <kbd>E</kbd> <span id="printLabel">正式打印</span></button></div>
 <div id="open"><small>试印版人生　·　终章</small><h1>相纸上的名字</h1><p>桌上多了一张照片。<br>白边上，写着她自己的名字。</p><button id="begin" disabled>正在显影…</button><button id="auto" hidden>自动演出</button></div>
-<div id="corner" hidden><button id="audio" aria-keyshortcuts="M" title="切换音效 · M">声音 开</button><button id="stop" aria-keyshortcuts="Escape P" title="暂停 · Esc / P">暂停</button></div>
+<div id="corner" hidden><button id="credits" hidden>音乐署名</button><button id="audio" aria-keyshortcuts="M" title="切换声音 · M">声音 开</button><button id="stop" aria-keyshortcuts="Escape P" title="暂停 · Esc / P">暂停</button></div>
 <section id="result" hidden aria-live="polite"><small>游戏结束　·　02:18</small><h2>回到现实</h2><p>通关成功　·　立体蓝图已补全<br>希尔薇娅恢复了原来的身体。</p><div class="line"></div><div id="return">「我回来了。」</div></section>
+<section id="rating" hidden aria-labelledby="ratingPrompt">
+ <div id="ratingPrompt">打印完成，请为本次服务评分。</div>
+ <div class="response">
+  <div id="stars" role="group" aria-label="服务评分">
+   <button aria-label="1 星"></button><button aria-label="2 星"></button><button aria-label="3 星"></button><button aria-label="4 星"></button><button aria-label="5 星"></button>
+  </div>
+  <span id="ratingReply" role="status"></span>
+ </div>
+</section>
 <div id="pause" hidden><h2>放映暂停</h2><button id="resume">继续</button><button id="restart">从头开始</button><button id="follow">自动演出</button></div>
 <button id="replay" hidden>↺　重播</button></div><aside id="rotate">横屏观看效果更好</aside>
 <script>__CODE__</script></html>

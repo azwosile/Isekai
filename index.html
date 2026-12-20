@@ -223,9 +223,17 @@
               <button id="titleAudioBtn" class="setting-switch" type="button" role="switch" aria-labelledby="audioLabel" aria-checked="true"></button>
             </div>
             <div class="setting-row">
+              <label for="musicVolume">背景音乐</label>
+              <div class="music-level">
+                <input id="musicVolume" type="range" min="0" max="100" step="1" value="60"/>
+                <output id="musicVolumeLabel" for="musicVolume">60%</output>
+              </div>
+            </div>
+            <div class="setting-row">
               <span id="statsLabel">显示帧率</span>
               <button id="statsBtn" class="setting-switch" type="button" role="switch" aria-labelledby="statsLabel" aria-checked="false"></button>
             </div>
+            <button id="musicCreditsBtn" type="button" aria-haspopup="dialog">音乐署名与许可</button>
           </div>
           <div id="controls" class="help-grid" hidden>
             <div class="help-block">
@@ -270,6 +278,24 @@
       </dialog>
     </main>
 
+    <dialog id="musicCredits" aria-labelledby="creditsHeading">
+      <form method="dialog">
+        <header>
+          <h2 id="creditsHeading">音乐署名 <small>Music</small></h2>
+          <button aria-label="关闭音乐署名" autofocus>关闭</button>
+        </header>
+        <h3>Scott Buckley</h3>
+        <p>'<a href="https://www.scottbuckley.com.au/library/sleep/" target="_blank" rel="noopener noreferrer">Sleep</a>' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au</p>
+        <p>'<a href="https://www.scottbuckley.com.au/library/omega/" target="_blank" rel="noopener noreferrer">Omega</a>' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au</p>
+        <h3>PeriTune <small>むつき醒 / Sei Mutsuki</small></h3>
+        <p>'<a href="https://peritune.com/blog/2017/03/02/breeze/" target="_blank" rel="noopener noreferrer">Breeze</a>',
+           '<a href="https://peritune.com/blog/2024/12/30/petite_walk/" target="_blank" rel="noopener noreferrer">Petite Walk</a>',
+           '<a href="https://peritune.com/blog/2018/11/21/gentle_theme2/" target="_blank" rel="noopener noreferrer">Gentle_Theme2 (MusicBox)</a>'<br/>
+          by <a href="https://peritune.com/" target="_blank" rel="noopener noreferrer">PeriTune</a> / むつき醒 (Sei Mutsuki) — CC BY 4.0</p>
+        <p class="credit-note">第二关至第三关的对峙从《Sleep》第 10 秒起播放，降四个半音。三首 PeriTune 曲目使用原作者的循环版。游戏实时调整音量、循环、淡入淡出与旁白避让。</p>
+        <p class="credit-note">音乐版权归各自权利人所有。<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0 许可协议</a>仅适用于上述音乐。</p>
+      </form>
+    </dialog>
     <section id="storyCurtain" hidden aria-live="polite">
       <h2></h2><p></p>
       <button type="button" hidden>重试</button>

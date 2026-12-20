@@ -58,14 +58,17 @@
 | `src/bridge/runtime.ts` | `createStage` 管理画布、切换、视口和资源释放 |
 | `src/world3d/`、`src/world2d/` | 两套独立适配器，按需加载各自的渲染库与资产 |
 | `src/shared/state/` | 共享状态、事件与无头回归测试（#10） |
-| `src/ui/`、`src/shared/audio/`、`src/levels/` | HUD、前两关旁白与合成音效、关卡数据和交互 |
+| `src/ui/`、`src/shared/audio/`、`src/levels/` | HUD、配乐控制、前两关旁白与合成音效、关卡数据和交互 |
 | `public/assets/` | 希尔薇娅原创等身与 Q 版 `.glb` 模型、2D 绘本精灵与场景贴图 |
+| [public/assets/audio/bgm/](../public/assets/audio/bgm/配乐表与署名.md) | 五首配乐的 MP3、曲目来源与署名 |
 
 ### 网页与离线版
 
 网页依次加载 `level2.html`、`demos/boss2d-offline.html` 和 `demos/ending.html`。[Vite 配置](../vite.config.ts)在开发和构建时原样提供第三关，保留其内嵌的打印与相机对决页面。
 
-按[终章构建说明](../experiments/ending/README.md)安装该目录的依赖后，在仓库根目录执行 `npm run story`。脚本先重建第三关和终章，再由 [build-opening.mjs](../scripts/build-opening.mjs) 将后续章节写入[完整单页](../public/demos/opening-chapter1.html)。离线运行时通过 `srcdoc` 打开各章，章节交接与网页版一致。详见[集成清单](15-无背景音乐版集成清单.md)。
+主页面通过 [story-music.ts](../src/shared/audio/story-music.ts) 管理背景音乐，章节通过 `MusicHook` 同步静音、暂停与旁白状态。这样切换画布或进入相机对决时，同一首曲子可以继续播放。
+
+按[终章构建说明](../experiments/ending/README.md)安装该目录的依赖后，在仓库根目录执行 `npm run story`。脚本先重建第三关和终章，再由 [build-opening.mjs](../scripts/build-opening.mjs) 将各章、旁白和配乐写入 `out/试印版人生-最终版.html`，同时更新[完整离线版](../public/demos/opening-chapter1.html)。离线运行时通过 `srcdoc` 打开各章。详见[最终版配乐与验收](16-最终版配乐与验收.md)。
 
 ### 接入世界与 `.glb` 资产
 

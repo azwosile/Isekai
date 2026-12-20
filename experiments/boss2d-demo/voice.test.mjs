@@ -8,11 +8,11 @@ const window = {}
 runInNewContext(read('voice-lines.js'), { window })
 const make = runInNewContext(read('src/voice.js') + '\nbossNarration', { window })
 
-function setup(onSealed) {
+function setup(onSealed, music) {
   const sim = { player: { hp: 5 }, boss: { hp: 16, maxHp: 16 }, phase: 1, elapsedPlayTime: 0 }
   const label = { dataset: {} }
   const player = { pause() {}, async play() { this.ended = false } }
-  const voice = make(sim, player, label, onSealed)
+  const voice = make(sim, player, label, onSealed, music)
   const step = (dt = 0) => { voice.tick(dt, false); return label.dataset.line }
   const end = () => { player.ended = true; step(); return step(2) }
   return { sim, label, voice, step, end, player }
@@ -170,4 +170,62 @@ test('seal waits for fallback captions if playback is denied, missing or stalled
     for (let i = 0; i < 200; i++) step(.1)
     assert.equal(finishes, 1, failure)
   }
+})
+
+test('music follows active captions, including interruptions, reprints and a blocked final clip', async () => {
+  const events = []
+  const { voice, player, step, end } = setup(() => events.push('finish'), {
+    setSpeaking: value => events.push(value),
+  })
+  voice.event({ type: 'boss_enrage' })
+  assert.deepEqual(events, [])
+  assert.equal(step(), 'c05')
+  voice.event({ type: 'arena_spike_warn' })
+  assert.equal(step(), 'c07')
+  voice.retry()
+  assert.deepEqual(events, [true, false, true, false])
+  events.length = 0
+  voice.camera('proof', '', true)
+  assert.equal(step(), 'c15')
+  end()
+  assert.deepEqual(events, [true, false])
+  events.length = 0
+  player.play = async () => { player.ended = false; throw new Error('autoplay') }
+  voice.camera('end', '', false)
+  assert.equal(step(), 'c17')
+  await Promise.resolve()
+  voice.tick(90, true)
+  assert.equal(step(.5), 'c17')
+  assert.deepEqual(events, [true])
+  step(15)
+  assert.deepEqual(events, [true, false, 'finish'])
+})
+
+test('pause and retry dialogs release the same music and mute reaches the print frame', () => {
+  const events = []
+  const music = {
+    setPaused: value => events.push(['pause', value]),
+    setMuted: value => events.push(['mute', value]),
+  }
+  const dialog = () => ({ open: false, showModal() { this.open = true }, close() { this.open = false } })
+  const guide = dialog(), failure = dialog()
+  const game = read('src/game.js')
+  const controls = game.slice(game.indexOf('function showDialog('), game.indexOf('function startPractice('))
+  const { showDialog, closeDialog, toggleSound } = runInNewContext(
+    controls + '({ showDialog, closeDialog, toggleSound })',
+    {
+      music, guide, failure, speech: {}, sfx: { muted: false, chime() {} },
+      printDemoLayer: { hidden: false },
+      printDemoFrame: { contentWindow: { postMessage: msg => events.push([msg.type, msg.muted]) } },
+      audioBtn: { setAttribute() {}, querySelector() { return this } },
+    }
+  )
+  for (const target of [guide, failure]) {
+    showDialog(target)
+    closeDialog(target)
+    assert.deepEqual(events.splice(0), [['pause', true], ['pause', false]])
+  }
+  toggleSound()
+  toggleSound()
+  assert.deepEqual(events, [['mute', true], ['boss-mute', true], ['mute', false], ['boss-mute', false]])
 })

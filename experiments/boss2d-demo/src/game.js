@@ -1890,6 +1890,7 @@ const loadingEl = document.querySelector('#loading');
 const printDemoLayer = document.querySelector('#printDemoLayer');
 const printDemoFrame = document.querySelector('#printDemoFrame');
 const storyLink = window.frameElement?.storyLink;
+const music = storyLink?.music;
 printDemoFrame.storyMode = !!storyLink;
 let sealedPhoto, finished = false;
 
@@ -1916,6 +1917,7 @@ function closeRepoPrintTransitionDemo() {
 
 const sfx = new SoundKit();
 function unlockAudio() {
+  music?.unlock();
   if (!sfx.ctx) sfx.prime();
   sfx.ensure();
 }
@@ -1936,7 +1938,7 @@ const narrator = bossNarration(sim, speech, narrationLabel, () => {
   if (!storyLink || finished) return;
   finished = true;
   storyLink.finish(sfx.muted, sealedPhoto);
-});
+}, music);
 let lastVoiceTime = performance.now();
 function tickVoice(now) {
   narrator.tick(clamp((now-lastVoiceTime)/1000, 0, .2), document.hidden || guide.open);
@@ -1957,7 +1959,10 @@ window.addEventListener('message', ({source, data}) => {
   } else if (data?.type === 'boss-retry-print') openRepoPrintTransitionDemo();
   else if (data?.type === 'boss-mute-toggle') toggleSound();
   else if (data?.type === 'boss-audio-ready') syncDuelMute();
-  else if (data?.type === 'boss-audio-unlock') narrator.unlock();
+  else if (data?.type === 'boss-audio-unlock') {
+    music?.unlock();
+    narrator.unlock();
+  }
 });
 window.addEventListener('keydown', narrator.unlock);
 window.addEventListener('pointerdown', narrator.unlock);
@@ -2047,13 +2052,23 @@ function clearInput() {
   held.clear();
   jumpPressed = dashPressed = slashPressed = watchPressed = false;
 }
+// The print iframe stops the combat loop while the camera keeps playing.
+// Only the pause guide and the three retry screens suspend the same track.
+function showDialog(dialog) {
+  dialog.showModal();
+  music?.setPaused(true);
+}
+function closeDialog(dialog) {
+  dialog.close();
+  music?.setPaused(guide.open || failure.open);
+}
 function pause() {
   if (sim.failed || !printDemoLayer.hidden || guide.open || loadingEl.isConnected) return;
   clearInput();
-  guide.showModal();
+  showDialog(guide);
 }
 function resume() {
-  guide.close();
+  closeDialog(guide);
   document.querySelector('#pauseBtn').blur();
   lastTime = performance.now();
   accumulator = 0;
@@ -2064,6 +2079,7 @@ function syncDuelMute() {
 }
 function toggleSound() {
   speech.muted = sfx.muted = !sfx.muted;
+  music?.setMuted(sfx.muted);
   syncDuelMute();
   audioBtn.setAttribute('aria-pressed', String(!sfx.muted));
   audioBtn.querySelector('use').setAttribute('href', sfx.muted ? '#mute' : '#sound');
@@ -2203,7 +2219,7 @@ for (const btn of seasonBtns) {
 }
 function resetView() {
   window.arenaMeter?.reset();
-  if (failure.open) failure.close();
+  if (failure.open) closeDialog(failure);
   document.body.append(narrationLabel);
   clearInput();
   renderer.particles.length = renderer.flares.length = renderer.ghosts.length = 0;
@@ -2235,11 +2251,11 @@ window.addEventListener('message', event => {
   photo?.close();
   narrationLabel.classList.remove('camera');
   failure.append(narrationLabel);
-  failure.showModal();
+  showDialog(failure);
 });
 document.querySelector('#reprint').addEventListener('click', () => {
   if (failure.open && !printDemoLayer.hidden) {
-    failure.close();
+    closeDialog(failure);
     document.body.append(narrationLabel);
     narrationLabel.classList.add('camera');
     clearInput();
@@ -2363,7 +2379,7 @@ function syncHud() {
     restartButton.title = desk ? '从第一掌前重新试印 · Enter' : '从第三关开头重新试印 · Enter';
     drawFailedPrint();
     failure.append(narrationLabel);
-    failure.showModal();
+    showDialog(failure);
   }
 }
 

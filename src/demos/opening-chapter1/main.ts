@@ -4,6 +4,7 @@ import { createAdaptiveScaleGovernor } from '../../world3d/gpu-ao.ts'
 import { filmWidths, paperViewport, roomPixelRatio } from '../../shared/demo-resolution.ts'
 import '../../shared/audio/narrator.css'
 import { Narrator } from '../../shared/audio/narrator.ts'
+import { createStoryMusic, openingCue } from '../../shared/audio/story-music.ts'
 import { openingNarration } from './narration.ts'
 import { courseObjective } from './course-guide.ts'
 import { createNextChapter } from './next-chapter.ts'
@@ -83,6 +84,7 @@ interface OpeningDebugHandle {
     paletteIndex: number
     quality: 0 | 1 | 2
     muted: boolean
+    music: ReturnType<ReturnType<typeof createStoryMusic>['status']>
     outlineEnabled: boolean
     player: { x: number; y: number; z: number; yaw: number }
     distanceToSelfie: number
@@ -158,6 +160,22 @@ async function main(): Promise<void> {
   const completeOverlay = byId('completeOverlay')
 
   const helpModal = byId<HTMLDialogElement>('helpModal')
+  const credits = byId<HTMLDialogElement>('musicCredits')
+  const music = createStoryMusic(resolveOpeningAsset, () => credits.showModal())
+  const musicVolume = byId<HTMLInputElement>('musicVolume')
+  const volumeLabel = byId('musicVolumeLabel')
+  musicVolume.addEventListener('input', () => {
+    music.setVolume(musicVolume.valueAsNumber / 100)
+    volumeLabel.textContent = musicVolume.value + '%'
+  })
+  byId('musicCreditsBtn').addEventListener('click', music.credits)
+  credits.addEventListener('click', e => { if (e.target === credits) credits.close() })
+  credits.addEventListener('close', () => {
+    if (!helpModal.open) document.querySelector<HTMLIFrameElement>('#ending')?.contentWindow?.focus()
+  })
+  music.setHidden(document.hidden)
+  window.addEventListener('pointerdown', music.unlock, true)
+  window.addEventListener('keydown', music.unlock, true)
   const settingsTab = byId<HTMLButtonElement>('settingsTab')
   const controlsTab = byId<HTMLButtonElement>('controlsTab')
   const statsBtn = byId<HTMLButtonElement>('statsBtn')
@@ -326,6 +344,7 @@ async function main(): Promise<void> {
 
   function applyMuted(next: boolean): void {
     muted = next
+    music.setMuted(next)
     voice.muted = next
     sfx.muted = next
     if (audio.muted !== next) {
@@ -382,6 +401,8 @@ async function main(): Promise<void> {
     () => ({ muted, palette: paletteIndex, quality }),
     () => { voice.skip(); clearInputs(); statsStart = statsFrames = 0 },
     settings => {
+      music.setPaused(false)
+      music.setSpeaking(false)
       resetAllToTitle()
       applyMuted(settings.muted)
       applyQuality(settings.quality as 0 | 1 | 2)
@@ -389,6 +410,7 @@ async function main(): Promise<void> {
       lastRaf = 0
       requestAnimationFrame(animate)
     },
+    music,
   )
 
   function prepareNextChapter() {
@@ -416,6 +438,7 @@ async function main(): Promise<void> {
 
   function syncPhaseUI(): void {
     const p = state.phase
+    music.cue(openingCue(p))
     if (p !== 'roam' && p !== 'level1') voice.cancelAside()
     app.dataset.phase = p
 
@@ -1072,6 +1095,7 @@ async function main(): Promise<void> {
       }
       stepFrame(dt)
       voice.tick(elapsedSeconds)
+      music.setSpeaking(voice.active !== null)
       if (!renderStats.hidden && !helpModal.open) {
         if (!statsStart) statsStart = now
         else statsFrames++
@@ -1091,7 +1115,7 @@ async function main(): Promise<void> {
 
   // --- Input & UI bindings ---
   window.addEventListener('keydown', (e) => {
-    if (nextChapter.active) return
+    if (nextChapter.active || credits.open) return
     if (e.ctrlKey || e.metaKey || e.altKey || e.code === 'Tab') return
     // Let the dialog handle focus, Escape and the native radio-group keys.
     if (helpModal.open) {
@@ -1207,6 +1231,7 @@ async function main(): Promise<void> {
   })
 
   document.addEventListener('visibilitychange', () => {
+    music.setHidden(document.hidden)
     lastRaf = 0
     statsStart = statsFrames = 0
     voice.pause(helpModal.open || document.hidden)
@@ -1320,6 +1345,7 @@ async function main(): Promise<void> {
     clearInputs()
     showPreferences(settings)
     helpModal.showModal()
+    music.setPaused(true)
     const activeTab = settings ? settingsTab : controlsTab
     activeTab.focus()
   }
@@ -1329,6 +1355,7 @@ async function main(): Promise<void> {
   byId('settingsBtn').addEventListener('click', () => openHelp(true))
   byId('helpBtn').addEventListener('click', () => openHelp())
   byId('closeHelpBtn').addEventListener('click', () => helpModal.close())
+  helpModal.addEventListener('close', () => music.setPaused(false))
   helpModal.addEventListener('click', (e) => {
     if (e.target === helpModal) helpModal.close()
   })
@@ -1370,6 +1397,7 @@ async function main(): Promise<void> {
         paletteIndex,
         quality,
         muted,
+        music: music.status(),
         outlineEnabled: studio.outlineEnabled,
         player,
         distanceToSelfie: distanceToSelfieSpot(player.x, player.z),

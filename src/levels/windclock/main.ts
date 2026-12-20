@@ -24,6 +24,7 @@ declare global {
 }
 
 const chapterLink = (window.frameElement as ChapterFrame | null)?.chapterLink
+const music = chapterLink?.music
 const resolveAsset = (url: string) => window.__windAsset?.(url) ?? url
 const store = createMainStore()
 const progress = new WindProgress(store)
@@ -46,6 +47,7 @@ const lifetime = new AbortController()
 const { signal } = lifetime
 const hud = new HUD(scene, tower, setWind)
 scene.onItemPickup = id => hud.showItemPickup(id)
+scene.onProjectionStart = () => music?.cue('negative')
 const menu = el<HTMLDialogElement>('#menu')
 const mode = () => store.read.getState().activeDimension
 const paper = () => mode() === 'world_2d'
@@ -53,6 +55,13 @@ const full = () => !paper() && store.read.getState().worldFlags['world3d.avatarM
 const voice = new Narrator(import.meta.glob<string>('./voice/*.mp3', {
   eager: true, query: '?inline', import: 'default',
 }), el('#narration'))
+let speaking = false
+function syncSpeaking() {
+  const active = voice.active !== null
+  if (active === speaking) return
+  speaking = active
+  music?.setSpeaking(active)
+}
 const chapter1Handoff = chapterLink?.payload ?? readChapter1Handoff()
 let story = windNarration(voice, scene.desk, paper, chapter1Handoff?.savedLeaves)
 scene.onCleanStroke = () => story.cleanStroke()
@@ -68,7 +77,7 @@ let returnFade = 0
 let lastStats = 0, perfFrames = 0
 let endingShown = false
 let loadingActor = false
-const locked = () => !started || (!!completedAt && !endingShown) || menu.open || loadingActor || !!scene.echo || !!store.read.getState().pending ||
+const locked = () => !started || (progress.projected && !endingShown) || menu.open || loadingActor || !!scene.echo || !!store.read.getState().pending ||
   (!paper() && world.isTransitionBusy())
 
 const stage = createStage<MainWorld, DimensionState<MainWorld>>({
@@ -202,6 +211,7 @@ async function print(exit: 'terminal' | 'return') {
 function mute() {
   sound.muted = !sound.muted
   voice.muted = sound.muted
+  music?.setMuted(sound.muted)
   store.dispatch({ type: 'AUDIO_MUTED', muted: sound.muted })
   document.querySelector('#soundBtn use')!.setAttribute('href', sound.muted ? '#mute' : '#sound')
   el('#toggleSound').textContent = sound.muted ? 'M　已静音' : 'M　音效开'
@@ -238,7 +248,10 @@ function openPage(kind: 'help' | 'pause' | 'ending' | 'restart') {
   el('#original').hidden = (!chapterLink && Boolean(window.__windAsset)) || confirm
   settings()
   voice.pause(true)
-  if (!menu.open) menu.showModal()
+  if (!menu.open) {
+    menu.showModal()
+    music?.setPaused(true)
+  }
   menu.scrollTop = 0
   el('#resume').focus()
 }
@@ -246,6 +259,7 @@ function openPage(kind: 'help' | 'pause' | 'ending' | 'restart') {
 function closePage() {
   menu.close()
   voice.pause(document.hidden)
+  music?.setPaused(false)
   last = 0
   if (!document.hidden) run()
 }
@@ -261,6 +275,8 @@ async function restart() {
   tower.reset()
   world.resetLocal()
   voice.reset()
+  syncSpeaking()
+  music?.cue('windclock')
   story = windNarration(voice, scene.desk, paper, chapter1Handoff?.savedLeaves)
   if (stage.current !== 'reality_3d') await stage.activate('reality_3d')
   tower.photo(0, false)
@@ -305,6 +321,11 @@ function hotkey(e: KeyboardEvent) {
   const code = e.code
   if (e.type === 'keyup') { tower.key(code, false); return }
   if (!started) { e.stopImmediatePropagation(); return }
+  if (code === 'KeyM') {
+    e.stopImmediatePropagation()
+    if (!e.repeat) mute()
+    return
+  }
   if (scene.echo) {
     e.stopImmediatePropagation()
     if (e.repeat) return
@@ -318,7 +339,6 @@ function hotkey(e: KeyboardEvent) {
     e.stopImmediatePropagation()
     if (e.repeat) return
     if (code === 'Escape' || code === 'KeyH') { e.preventDefault(); closePage(); return }
-    if (code === 'KeyM') mute()
     if (code === 'KeyL') { world.cycleQuality(); settings() }
     if (code === 'KeyC') { world.cyclePalette(); settings() }
     return
@@ -331,7 +351,10 @@ function hotkey(e: KeyboardEvent) {
     e.stopImmediatePropagation()
     if (code === 'Space') {
       e.preventDefault()
-      if (!e.repeat && !paper() && world.skipChapterSelfie?.()) voice.skip()
+      if (!e.repeat && !paper() && world.skipChapterSelfie?.()) {
+        voice.skip()
+        syncSpeaking()
+      }
     }
     return
   }
@@ -363,7 +386,6 @@ function hotkey(e: KeyboardEvent) {
     openPage(code === 'Escape' ? 'pause' : 'help')
     return
   }
-  if (code === 'KeyM') mute()
   if (code === 'KeyK' && !paper() && !full()) story.pressK()
   if (code === 'KeyP') { hud.perf = !hud.perf; refreshHUD() }
   if (code === 'KeyT' && !paper()) {
@@ -405,6 +427,12 @@ button('retry', () => {
   else { scene.desk.retry(); scene.cameraReset = true }
 })
 button('gpu', () => { hud.perf = !hud.perf; refreshHUD() })
+// Listen before the hotkey handler consumes M, Escape or a cutscene skip.
+if (music) {
+  const unlock = () => { if (started) music.unlock() }
+  window.addEventListener('pointerdown', unlock, { signal, capture: true, once: true })
+  window.addEventListener('keydown', unlock, { signal, capture: true, once: true })
+}
 window.addEventListener('keydown', hotkey, { signal, capture: true })
 window.addEventListener('keyup', hotkey, { signal, capture: true })
 window.addEventListener('blur', () => tower.clear(), { signal })
@@ -451,8 +479,10 @@ function tick(now: number) {
   const elapsedSeconds = last ? Math.max(0, (now - last) / 1000) : 0
   const dt = Math.min(0.05, elapsedSeconds)
   last = now
-  if (completedAt && !endingShown) {
+  // A skipped ambush can finish before the first timed frame (played === 0).
+  if (progress.projected && !endingShown) {
     voice.tick(elapsedSeconds, true)
+    syncSpeaking()
     if (voice.busy) raf = requestAnimationFrame(tick)
     else if (chapterLink?.advance) {
       endingShown = true
@@ -475,6 +505,7 @@ function tick(now: number) {
   }
   if (scene.echo || world.isTransitionBusy() || store.read.getState().pending) voice.cancelAside()
   voice.tick(elapsedSeconds)
+  syncSpeaking()
   hud.update(now, paper(), full(), world.isTransitionBusy())
   if (returnFade > 0) {
     returnFade = Math.max(0, returnFade - dt)
@@ -509,6 +540,7 @@ function read() {
   const d = scene.desk, t = tower.tower, sim = t.sim
   return {
     state: store.read.getState(), elapsed: played, completedAt, menu: menu.open,
+    voice: voice.active, muted: sound.muted,
     echo: scene.echo ? { ...scene.echo } : null,
     erasing: scene.erasing, eraserZone: scene.eraserZone, eraseRatio: progress.eraseRatio, eraseRatios: [...progress.eraseRatios],
     sketchErased: progress.sketchErased, sketch2Erased: progress.sketch2Erased, projected: progress.projected,
@@ -614,6 +646,7 @@ function dispose() {
   if (signal.aborted) return
   started = false
   voice.reset()
+  syncSpeaking()
   hud.hideItemPickup()
   lifetime.abort()
   cancelAnimationFrame(raf)

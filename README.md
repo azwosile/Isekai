@@ -3,7 +3,7 @@
 <p align="center"><strong>《试印版人生》· 3D 现实房间 ↔ 2D 异世界画片　·　HTML5 跨次元冒险游戏</strong></p>
 
 <p align="center">
-  <a href="public/demos/opening-chapter1.html">序章至终章 · 下载无背景音乐版</a> ·
+  <a href="public/demos/opening-chapter1.html">序章至终章 · 下载最终版</a> ·
   <a href="#主工程一体化实机入口">主工程实机</a> ·
   <a href="experiments/boss2d-demo/README.md">第三关 Boss 战 · v8 配音版</a> ·
   <a href="docs/09-实机演示与阶段成果总览.md">实机演示</a> ·
@@ -19,7 +19,7 @@
   <a href="https://github.com/users/azwosile/projects/2/views/3">开发看板</a>
 </p>
 
-> **无背景音乐连玩版**　从午夜公寓出发，穿过四季回廊、回声钟塔和底片终局台，回家完成 1:1 打印。收录 [118 条条件旁白](docs/三章旁白与触发条件.md)、同步字幕和操作音效。参见[故事定稿](docs/14-试印版人生-故事线设计.md)与[分支集成清单](docs/15-无背景音乐版集成清单.md)。
+> **最终版**　从午夜公寓出发，穿过四季回廊、回声钟塔和底片终局台，回家完成 1:1 打印。收录 [118 条条件旁白](docs/三章旁白与触发条件.md)、同步字幕、操作音效和 [5 首背景音乐](docs/16-最终版配乐与验收.md)。参见[故事定稿](docs/14-试印版人生-故事线设计.md)与[分支集成清单](docs/15-无背景音乐版集成清单.md)。
 > **技术路线** · Three.js + Canvas 2D · Vite + TypeScript · [多引擎评估](docs/05-HTML5技术架构与多引擎评估.md) · [选型讨论 #2](https://github.com/azwosile/Isekai/discussions/2) · [实机成果总览](docs/09-实机演示与阶段成果总览.md) · [离线包下载](https://github.com/azwosile/Isekai/releases)
 
 ## Windows 独显启动
@@ -28,11 +28,11 @@
 
 ## 序章至终章
 
-下载 [opening-chapter1.html](public/demos/opening-chapter1.html) 后用支持 WebGL 2 的桌面浏览器打开，所有素材已内嵌。点击「开始游戏」或按 **Enter**、**空格**，从序章「午夜公寓」开始。点击「设置」可切换画质、游戏声音和帧率显示，或查看操作说明。按 **Esc** 关闭设置。
+下载 [opening-chapter1.html](public/demos/opening-chapter1.html) 后用支持 WebGL 2 的桌面浏览器打开，所有素材已内嵌。点击「开始游戏」或按 **Enter**、**空格**，从序章「午夜公寓」开始。点击「设置」可调节背景音乐音量、切换画质、游戏声音和帧率显示，也可查看操作说明和音乐署名。将背景音乐调至 0% 可单独保留旁白和音效。按 **Esc** 关闭设置。
 
 抵达第一关终台后按 **E** 试印。看到《风的刻度》标题后按 **Enter** 或点击「进入第二关」。遥控器和当前季节会随角色回到相片桌。第二关按 **H** 查看操作，按 **Esc** 暂停或返回标题。进度只在本次试玩期间保留。
 
-把 II 号蓝图带回拍立得前按 **E** 投射。伏击结束后进入第三关。击败镜像、连续避开三掌，再躲过对方的快门，反拍两张相纸。终章将读取你拍的 NO.03。站稳后按 **E** 正式打印，通关后按回车返回标题。
+把 II 号蓝图带回拍立得前按 **E** 投射。伏击结束后进入第三关。击败镜像、连续避开三掌，再躲过对方的快门，反拍两张相纸。终章将读取你拍的 NO.03。站稳后按 **E** 正式打印，通关后可以选星评分或直接返回标题。评分仅在本次结算显示。
 
 ## 主工程一体化实机入口
 
@@ -44,13 +44,13 @@ npm run dev
 # 启动后访问 http://localhost:5173/ 从序章开始完整主线
 # 访问 http://localhost:5173/sandbox.html 自由体验白潮客厅
 # 修改第三关或终章源码后，首次重建前执行 npm install --prefix experiments/ending --package-lock=false
-# npm run story 依次重建第三关、终章及完整离线版 out/opening-chapter1.html
+# npm run story 依次重建第三关、终章及完整离线版 out/试印版人生-最终版.html
 # 访问 http://localhost:5173/level2.html 试玩第二关「风的刻度」
 # 访问 http://localhost:5173/selfie-demo.html 观看独立「自拍入画」镜头样片
 # 访问 http://localhost:5173/boss-preview.html 查看暗黑希尔薇娅 Boss 材质与 2D 小人阶段
 # 运行 npm run demo:level2 生成可双击打开的 out/level2.html
 # 运行 npm run demo:selfie 生成可双击打开的 out/自拍入画-独立镜头样片.html
-# 访问 http://localhost:5173/demos/ 浏览零外链离线演示画廊
+# 访问 http://localhost:5173/demos/ 浏览离线演示画廊
 ```
 
 <table>
@@ -332,7 +332,7 @@ npm run dev
 
 [完整主线与机关设计](docs/01-游戏总策划案-GDD.md) · [开场跨缝分镜](docs/06-相纸之间-拍立得跨维方案.md) · [故事主题定稿 #5](https://github.com/azwosile/Isekai/discussions/5) · [跨维小谜题 #47](https://github.com/azwosile/Isekai/discussions/47) · [主线接入 #34](https://github.com/azwosile/Isekai/issues/34)
 
-**当前进度**　[联调分支的整合范围及实机规则](docs/15-无背景音乐版集成清单.md) · [完整操作与验收](docs/09-实机演示与阶段成果总览.md)
+**当前进度**　[最终版配乐与验收](docs/16-最终版配乐与验收.md) · [联调分支的整合范围及实机规则](docs/15-无背景音乐版集成清单.md) · [完整操作与验收](docs/09-实机演示与阶段成果总览.md)
 
 ## 核心跨次元循环
 

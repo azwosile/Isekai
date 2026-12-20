@@ -192,6 +192,29 @@
 #controls { padding-block: 1em; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17em), 1fr)) }
 #controls h4, #controls ul { font-size: .92em }
 
+.music-level { display: flex; align-items: center; gap: .6em }
+.music-level input { width: min(14em, 38vw); accent-color: #f6db9f; cursor: pointer }
+.music-level output { width: 3em; text-align: right; font-variant-numeric: tabular-nums }
+#helpModal #musicCreditsBtn, #musicCredits button {
+  color: #ffe0a2; padding: .48em .9em; font-size: .9em;
+  border: 1px solid #eac88b70; border-radius: .35em; background: #11223c; cursor: pointer;
+}
+#musicCreditsBtn { display: block; margin: .6em auto 0 }
+#musicCredits {
+  width: min(92vw, 37em); max-height: 88vh; margin: auto; padding: 1.35em 1.65em;
+  background: linear-gradient(140deg,#172e49,#08172b 90%); border: 1px solid #eac88b8a;
+  color: #e4edf8; font: 400 clamp(14px,1.15vw,21px)/1.55 var(--font-sans);
+  overflow-wrap: anywhere; user-select: text; overscroll-behavior: contain;
+}
+#musicCredits::backdrop { background: #030a19c9 }
+#musicCredits header { display: flex; align-items: center; justify-content: space-between; padding-bottom: .6em; border-bottom: 1px solid #d8e7fc35 }
+#musicCredits h2, #musicCredits h3 { margin: 0; color: #ffe1ae; font-family: var(--font-serif) }
+#musicCredits h3 { margin-top: 1em }
+#musicCredits small { margin-left: .5em; font-size: .78em; font-weight: normal }
+#musicCredits p { margin: .55em 0 }
+#musicCredits a { color: #9bebfa; text-underline-offset: .2em }
+#musicCredits .credit-note { margin-top: 1.1em; font-size: .9em; color: #c3d2e1 }
+
 @media (max-aspect-ratio: 6/5) {
   .title-panel { width: 51vw; --title-size: 7vw }
 }
