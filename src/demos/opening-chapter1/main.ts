@@ -271,7 +271,6 @@ async function main(): Promise<void> {
   let autoDemo = false
   let clock = 0
   let cutsceneClock = 0
-  let levelClock = 0
   let levelToastTimer = 0
   let titleFadeTimer = 0
   let wakeupSwappedToStanding = false
@@ -381,7 +380,7 @@ async function main(): Promise<void> {
 
   const nextChapter = createNextChapter(
     () => ({ muted, palette: paletteIndex, quality }),
-    () => { voice.skip(); audio.stop(); clearInputs(); statsStart = statsFrames = 0 },
+    () => { voice.skip(); clearInputs(); statsStart = statsFrames = 0 },
     settings => {
       resetAllToTitle()
       applyMuted(settings.muted)
@@ -538,7 +537,6 @@ async function main(): Promise<void> {
     debugSleepCamOverride = null
     wakeupPose.restore()
     blackoutCurtain.style.opacity = '0'
-    audio.stop()
     filmCtx.clearRect(0, 0, filmCanvas.width, filmCanvas.height)
     bridge.enterIdleRoomState(clock)
     ep6Actor.root.visible = true
@@ -557,10 +555,7 @@ async function main(): Promise<void> {
     cutsceneClock = startAt
     state = { ...state, phase: 'cutscene', cutsceneTime: startAt, phaseTime: startAt }
     syncPhaseUI()
-    if (!muted) {
-      audio.enable()
-      audio.intro(startAt, true, 1)
-    }
+    if (!muted) audio.enable()
     bridge.renderCutsceneFrame(startAt)
   }
 
@@ -575,7 +570,6 @@ async function main(): Promise<void> {
     voice.say('a04', () => state.phase === 'seam')
     cutsceneStageTag.textContent = '跨缝入画 · 走向第一关'
     syncPhaseUI()
-    audio.stop()
     bridge.renderCutsceneFrame(PASSAGE_ARRIVAL_TIME)
   }
 
@@ -596,8 +590,6 @@ async function main(): Promise<void> {
     blackoutCurtain.style.opacity = '0'
     wakeupPose.restore()
     ep6Actor.root.visible = false
-    audio.stop()
-    levelClock = 0
     levelToast.hidden = true
     levelToastTimer = 0
     autoCrossSeam = false
@@ -664,7 +656,6 @@ async function main(): Promise<void> {
     wakeupSwappedToStanding = false
     wakeupBlackSfxPlayed = false
     blackoutCurtain.style.opacity = '0'
-    audio.stop()
     clearInputs()
     autoDemo = false
     autoCrossSeam = false
@@ -688,7 +679,6 @@ async function main(): Promise<void> {
     resetStory()
     debugSleepCamOverride = null
     clearInputs()
-    audio.stop()
     titleFadeTimer = 0
     autoCrossSeam = false
     blackoutCurtain.style.opacity = '0'
@@ -969,7 +959,6 @@ async function main(): Promise<void> {
         if (state.phase === 'seam') {
           enterSeamPhase()
         } else {
-          if (dt > 0 && !muted) audio.intro(cutsceneClock, true, 1)
           if (cutsceneClock >= 6.42) voice.say('a03', () => state.phase === 'cutscene')
           const label =
             cutsceneClock < 2.15
@@ -996,10 +985,7 @@ async function main(): Promise<void> {
         if (crossed) {
           state = beginSeamTravel(state)
           syncPhaseUI()
-          if (!muted) {
-            audio.stop()
-            audio.passage()
-          }
+          if (!muted) audio.passage()
         }
         break
       }
@@ -1014,13 +1000,11 @@ async function main(): Promise<void> {
         break
       }
       case 'level1': {
-        levelClock += dt
         if (levelToastTimer > 0) {
           levelToastTimer -= dt
           if (levelToastTimer <= 0) levelToast.hidden = true
         }
         if (riftTime < 0) {
-          if (dt > 0 && !muted) audio.music(levelClock)
           bridge.stepLevel1(dt, sampleLevel1Input, autoDemo || preview, handleLevel1Event)
           const sim = stage.game.sim
           if (!autoDemo && !preview) story.course(sim, dt, hasKey('KeyA', 'ArrowLeft'))

@@ -1,7 +1,6 @@
-// Build a standalone double-click-playable offline opening-chapter1.html from
-// opening.html, src/demos/opening-chapter1/main.ts, and shared public/assets/*.
+// Bundle the entire story for file:// play, including the nested camera duel.
 // Emits out/opening-chapter1.html and copies to public/demos/opening-chapter1.html.
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { glob, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { build } from 'vite'
 import { gzipSync } from 'node:zlib'
@@ -17,7 +16,6 @@ const assetPaths = [
   'models/sylvia-q-ep4-web.glb',
   'models/sylvia-full-low.glb',
   'enemies/prism-petal-spirit-atlas.png',
-  'audio/passage-opening.mp3',
 ]
 
 const assets = Object.fromEntries(
@@ -106,9 +104,7 @@ async function provideFiles(files) {
     const bytes = decode(text)
     const type = key.endsWith('.json')
       ? 'application/json'
-      : key.endsWith('.mp3')
-        ? 'audio/mpeg'
-        : key.endsWith('.png') ? 'image/png' : 'application/octet-stream'
+      : key.endsWith('.png') ? 'image/png' : 'application/octet-stream'
     const blob = URL.createObjectURL(new Blob([bytes], { type }))
     urls.set(key, blob)
     delete files[key]
@@ -117,12 +113,20 @@ async function provideFiles(files) {
 }
 
 const license = await readFile(resolve(root, 'node_modules/three/LICENSE'), 'utf8')
-const script = `await (${provideFiles.toString()})(${JSON.stringify(assets)});\nwindow.__windPage=${JSON.stringify(windPage)};\n${opening.js}`
-const template = await readFile(resolve(root, 'opening.html'), 'utf8')
+const boss = await readFile(resolve(root, 'experiments/boss2d-demo/boss2d-offline.html'), 'utf8')
+const ending = await readFile(resolve(root, 'public/demos/ending.html'), 'utf8')
+if (!boss.includes('storyLink') || !ending.includes('storyLink')) {
+  throw new Error('Rebuild the boss and ending pages before packaging the story.')
+}
+// Escape HTML tokens at this outer boundary, including the scripts inside
+// the boss's own srcdoc. Each page is parsed only when its chapter begins.
+const embedded = JSON.stringify({ boss, ending }).replaceAll('<', '\\u003c')
+const script = `await (${provideFiles.toString()})(${JSON.stringify(assets)});\nwindow.__windPage=${JSON.stringify(windPage)};\nwindow.__storyPages=${embedded};\n${opening.js}`
+const template = await readFile(resolve(root, 'index.html'), 'utf8')
 
 const ids = Array.from(template.matchAll(/\bid="([^"]+)"/g), (m) => m[1])
 if (new Set(ids).size !== ids.length) {
-  throw new Error('Duplicate HTML id in opening.html')
+  throw new Error('Duplicate HTML id in index.html')
 }
 
 const html = template
@@ -133,14 +137,29 @@ const html = template
   )
 
 if (html.includes('<script type="module" src=') || !html.includes('window.__openingAsset')) {
-  throw new Error('opening.html template substitution failed.')
+  throw new Error('index.html template substitution failed.')
 }
 
 const forbidden =
-  /Redistribution_Prohibited|quanstella|\.vrm\b|\.lnk\b|file:\/\/|D:\\\\DeepSeek|(?:src|href)="(?:https?:)?\/\//i
+  /passage-opening\.mp3|music-for-all|Redistribution_Prohibited|quanstella|\.vrm\b|\.lnk\b|file:\/\/|D:\\\\DeepSeek|(?:src|href)="(?:https?:)?\/\//i
 const badMatch = html.match(forbidden)
 if (badMatch) {
   throw new Error(`License/offline hygiene gate rejected opening-chapter1.html: matched "${badMatch[0]}"`)
+}
+
+// Compare the actual bytes, including the clips in the nested boss page.
+// This catches both a stale chapter build and extra tracks in this edition.
+const recordings = Array.from(html.matchAll(/data:audio\/[^;,]+;base64,([\w+/=]+)/g), m => m[1])
+const unmatched = new Set(recordings)
+const voiceDirs = ['src/demos/opening-chapter1', 'src/levels/windclock', 'experiments/boss2d-demo']
+for (const dir of voiceDirs) {
+  for await (const file of glob(`${dir}/voice/*.mp3`, { cwd: root })) {
+    const bytes = await readFile(resolve(root, file), 'base64')
+    if (!unmatched.delete(bytes)) throw new Error('Missing voice recording: ' + file)
+  }
+}
+if (unmatched.size || recordings.length !== 118) {
+  throw new Error(`Expected only the 118 narration clips, found ${recordings.length} clips (${unmatched.size} unknown).`)
 }
 
 const outDir = resolve(root, 'out')
@@ -149,6 +168,7 @@ await mkdir(outDir, { recursive: true })
 await mkdir(demosDir, { recursive: true })
 
 await writeFile(resolve(outDir, 'opening-chapter1.html'), html)
+await writeFile(resolve(outDir, '试印版人生-无背景音乐版.html'), html)
 
 // Keep the standalone artefact byte-identical to the one checked into public/demos/.
 await writeFile(resolve(demosDir, 'opening-chapter1.html'), html)

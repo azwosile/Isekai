@@ -2,6 +2,12 @@
 
 **M0 主线与故事主题定型稿（《试印版人生》｜2D 具体场景主题与日用品终选 TBD）** · [开场跨缝分镜](06-相纸之间-拍立得跨维方案.md) · [策划任务 #11](https://github.com/azwosile/Isekai/issues/11) · [故事主题定稿 #5](https://github.com/azwosile/Isekai/discussions/5) · [跨维小谜题 #47](https://github.com/azwosile/Isekai/discussions/47) · [日用品清单 #36](https://github.com/azwosile/Isekai/discussions/36)
 
+## 当前可玩主线
+
+从开发服 `/` 或[完整离线版](../public/demos/opening-chapter1.html)进入午夜公寓。希尔薇娅自拍入画，在《四季回廊》完成第一次试印，再以 18.1 cm 的身体闯过《风的刻度》，带回轮廓蓝图。她在《底片终局台》反拍负片，从 NO.03 取回立体层，最后走进房角的打印舱。玩家按 `E` 确认 1:1 正式打印。
+
+终章按[故事定稿](14-试印版人生-故事线设计.md)收在 02:18 的「我回来了。」下文保留 M0 设计，早期的评分提示未用于本版。实机规则和版本差异见[无背景音乐版集成清单](15-无背景音乐版集成清单.md)。
+
 ## 1. 故事主题与核心流程：《试印版人生》
 
 - **关键词**：打印 · 样品 · 造物 · 故障

@@ -87,9 +87,17 @@ function display(){
  $('audio').textContent=mute?'声音 关':'声音 开'
 }
 function wake(){
- if(!window.AudioContext)return;
- if(!sound){sound=new AudioContext();volume=sound.createGain();volume.gain.value=.36;volume.connect(sound.destination)}
- sound.resume().catch(()=>{})
+ if(mute||paused||!window.AudioContext)return;
+ try{
+  if(!sound){sound=new AudioContext();volume=sound.createGain();volume.gain.value=.36;volume.connect(sound.destination)}
+  if(sound.state==='suspended')sound.resume().catch(()=>{})
+ }catch{ /* The story can finish without Web Audio. */ }
+}
+function toggleMute(){
+ mute=!mute;
+ if(volume)volume.gain.value=mute?0:.36;
+ if(!mute)wake();
+ display()
 }
 function bell(f,d=.8,a=.14,delay=0,final=f,wave='sine'){
  if(!sound||mute||paused||sound.state!=='running')return;
@@ -99,26 +107,14 @@ function bell(f,d=.8,a=.14,delay=0,final=f,wave='sine'){
  o.connect(g);g.connect(volume);o.start(at);o.stop(at+d+.01)
 }
 function cue(id,time,fn){if(t>=time&&!events[id]){events[id]=true;fn()}}
-function track(){
- if(!sound||mute||part===4)return;
- let i=floor(elapsed/.74);
- if(i!==noteIndex&&part<4&&(part!==3||t<10.8)){
- noteIndex=i;
- let notes=[294,440,587,659,554,440,370,0,247,370,554,494,440,370,329.6,0,196,294,370,494,587,740,659,0,220,330,440,493,554,440,370,0];
- let f=notes[i%notes.length];
- if(f>0){bell(f,2.7,.072);bell(f*2,1.26,.019,.015)}
- if(i%4===0)bell([146.8,138.6,123.5,110,98,123.5,110,138.6][floor(i/4)%8],4,.095)
- }
+function playEffects(){
+ // Consume cues even while muted so enabling sound never replays old effects.
  if(part===0){
  cue('settle',.16,()=>bell(441,.68,.08,0,395));
- cue('read',2.61,()=>[659,740,878,987].forEach((n,j)=>bell(n,.87,.082,j*.32)));
+ for(let j=0;j<4;j++)cue('read'+j,2.61+j*.32,()=>bell(840,.1,.082,0,1130));
+ cue('send',5.56,()=>bell(360,.48,.08,0,1100));
  cue('relay',8.48,()=>bell(162,.14,.21,0,68,'triangle'));
- cue('send',5.56,()=>{
-  [523.25,659.25,783.99,987.77,1174.66].forEach((n,j)=>{
-   bell(n,2.08,.041,j*.888);bell(n*2,1.21,.01,j*.888+.068)
-  })
- });
- cue('ready',12.23,()=>{bell(523,1.63,.124);bell(784,1.74,.093,.16)});
+ cue('ready',12.23,()=>{bell(523,.22,.124);bell(784,.32,.093,.16)});
  cue('rest',15.02,()=>bell(166,.11,.09,0,72,'triangle'));
  }else if(part===1){
  let j=floor(progress*9.2);if(stepSound!==j)bell(j%2?160:130,.09,.09,0,68,'triangle');stepSound=j;
@@ -126,29 +122,30 @@ function track(){
  }else if(part===2){
  cue('scan',1.62,()=>{bell(293,2.62,.16,0,1300);bell(392,2.88,.12,.2,1850)});
  cue('motor',4.38,()=>bell(90,11.2,.09,0,232,'triangle'));
- cue('print',15.16,()=>[587,740,880,1174].forEach((n,i)=>bell(n,1.7,.095,i*.12)));
+ cue('print',15.16,()=>{bell(880,.19,.095);bell(1174,.33,.095,.12)});
  }else if(part===3){
  cue('tick',10.9,()=>bell(1020,.065,.17,0,602,'triangle'));
- cue('realize',11.71,()=>{bell(493.88,2.4,.082);bell(740,2.25,.039,.25)});
- cue('return',15.57,()=>[293.66,440,587.33,739.99,880].forEach((n,i)=>bell(n,3.5,.088,i*.14)));
  }
 }
 function change(id){
  part=id;t=0;events={};
- if(id===0){elapsed=0;progress=0;noteIndex=-1;resetProps();prevStamp=performance.now();paused=false}
+ if(id===0){elapsed=0;progress=0;resetProps();prevStamp=performance.now();paused=false}
  if(id===1){progress=0;stepSound=0}
  if(id===2)progress=TRAVEL;
  if(id===4){after(END_TIME);ren.render(world,cam)}
  display()
 }
 function launch(follow){
- if(!ready)return;auto=follow;wake();change(0)
+ if(!ready)return;
+ if(paused&&sound){sound.close().catch(()=>{});sound=volume=undefined}
+ auto=follow;change(0);wake()
 }
 function pressE(){if(part===1&&!paused&&t>=WALK_TIME)change(2)}
 function pause(){
  if(part===-1||part===4)return;
  paused=!paused;
- if(sound){if(paused)sound.suspend();else sound.resume()}
+ if(paused)sound?.suspend().catch(()=>{});
+ else wake();
  display()
 }
 function run(dt){
@@ -160,21 +157,28 @@ function run(dt){
  }
  if(part===2&&t>19.2)change(3);
  if(part===3&&t>=END_TIME)change(4);
- track()
+ playEffects()
 }
 function start(){
  $('begin').onclick=()=>launch(false);$('auto').onclick=()=>launch(true);
  $('print').onclick=pressE;$('stop').onclick=$('resume').onclick=pause;
  $('restart').onclick=()=>launch(auto);$('follow').onclick=()=>{auto=!auto;pause()};
- $('replay').onclick=()=>{resetProps();change(-1);elapsed=progress=0};
- $('audio').onclick=()=>{mute=!mute;if(volume)volume.gain.value=mute?0:.36;display()};
+ if(storyLink)$('replay').textContent='返回标题　↵';
+ $('replay').onclick=()=>{
+  if(storyLink){storyLink.replay(mute);return}
+  resetProps();change(-1);elapsed=progress=0
+ };
+ $('audio').onclick=toggleMute;
  addEventListener('keydown',e=>{
  if(e.ctrlKey||e.altKey||e.metaKey)return;
+ if((e.code==='Space'||e.code==='Enter')&&e.target instanceof HTMLButtonElement)return;
  if(e.code==='Space'||e.code==='Enter')e.preventDefault();
  if(e.repeat)return;
+ if(e.code==='KeyM'){toggleMute();return}
  if(e.code==='Escape'||e.code==='KeyP'){pause();return}
  if(e.code==='Enter'||e.code==='Space'||e.code==='KeyE'){
- if(part===-1||part===4)launch(false);else if(paused)pause();else pressE();return}
+ if(part===4&&storyLink)$('replay').click();
+ else if(part===-1||part===4)launch(false);else if(paused)pause();else pressE();return}
 
  });
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&part>=0&&part<4)pause()});
@@ -189,5 +193,10 @@ function start(){
  }
  requestAnimationFrame(loop)
 }
-setup().catch(e=>{window.failure=String(e.stack||e);console.error(window.failure);$('begin').textContent='加载失败，请开启 WebGL 2 后重试'})
+setup().catch(e=>{
+ window.failure=String(e?.stack||e);
+ if(storyLink){storyLink.failed(e);return}
+ console.error(window.failure);
+ $('begin').textContent='加载失败，请开启 WebGL 2 后重试'
+})
 

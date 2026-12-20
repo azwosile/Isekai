@@ -22,6 +22,23 @@ function setup() {
   return { v, end, player, label }
 }
 
+test('a stalled final line keeps its subtitle but eventually releases the chapter', () => {
+  const { v, label, player } = setup()
+  v.say('b11')
+  v.tick(0)
+  v.pause(true)
+  v.tick(40, true)
+  v.pause(false)
+  v.tick(3, true)
+  assert.equal(player.paused, false)
+  v.tick(1, true)
+  assert.equal(player.paused, true)
+  assert.equal(label.textContent, lines.b11)
+  v.tick(10, true)
+  assert.equal(v.busy, false)
+  assert.ok(v.finished('b11'))
+})
+
 test('every approved line has a local recording', () => {
   assert.equal(Object.keys(lines).length, 85)
   assert.ok(!('ax07' in lines))

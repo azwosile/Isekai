@@ -80,12 +80,12 @@ export function evaluateBossAmbushFrame(rawTime: number): BossAmbushFrame {
     t < TL.glitchAt
       ? '蓝图投射 · 同步轮廓数据中…（空格跳过）'
       : t < TL.bossArrive
-        ? '脚步逼近 · 黑影正从客厅深处走向相片桌…（空格跳过）'
+        ? '立体层缺失 · 主闸被暗房负片占用'
         : t < TL.shutterAt
-          ? '警告 · 暗黑希尔薇娅举起了造物相机！（空格跳过）'
+          ? '「正式成品只能有一份。」'
           : t < TL.diveStart
             ? '快门劫持 · 正在被拍入未知暗黑相纸！（空格跳过）'
-            : '第三关 · 暗黑覆写（开发中）'
+            : '第三关 · 底片终局台'
 
   return {
     t,

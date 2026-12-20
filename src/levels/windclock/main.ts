@@ -227,10 +227,10 @@ function openPage(kind: 'help' | 'pause' | 'ending' | 'restart') {
   el('#help').hidden = kind !== 'help'
   el('#settings').hidden = end || confirm
   el('#commands').textContent = 'WASD 移动　空格跳跃　Shift 跑步 / 空冲　E 交互　J 挥斩　K / 右键回溯　0 停风　1–4 切季　B 归位　F 回正镜头　P 性能　Esc 暂停'
-  el('#menu h1').textContent = end ? '第三关 · 暗黑覆写（开发中）' : confirm ? '从头开始？' : kind === 'help' ? '操作手册' : '相纸之间'
+  el('#menu h1').textContent = end ? '第二关 · 风的刻度' : confirm ? '从头开始？' : kind === 'help' ? '操作手册' : '相纸之间'
   const mins = Math.floor(completedAt / 60), secs = Math.floor(completedAt % 60)
   el('#menuText').textContent = end
-    ? `「蓝图投射被骤然打断——等身暗黑希尔薇娅现身桌畔，举起造物相机将你拍入未知的暗黑相纸。第三关 2D 暗黑领域正在开发中。」\n磁吸 2 / 2　·　回溯 ${scene.desk.rewinds + tower.tower.rewinds} 次　·　花灵击破 ${tower.tower.spiritShatters}/4　·　${mins} 分 ${String(secs).padStart(2, '0')} 秒`
+    ? `暗黑希尔薇娅截断了蓝图投射，举起造物相机，将你拍入了暗黑相纸。\n磁吸 2 / 2　·　回溯 ${scene.desk.rewinds + tower.tower.rewinds} 次　·　花灵击破 ${tower.tower.spiritShatters}/4　·　${mins} 分 ${String(secs).padStart(2, '0')} 秒`
     : confirm ? '当前进度会清空，确定要重新试玩第二关吗？'
     : kind === 'help' ? '第二关 · 风的刻度' : '已暂停　 /　风的刻度'
   el('#resume').textContent = end ? '等身漫游' : confirm ? '取消' : '继续'
@@ -452,9 +452,13 @@ function tick(now: number) {
   const dt = Math.min(0.05, elapsedSeconds)
   last = now
   if (completedAt && !endingShown) {
-    voice.tick(elapsedSeconds)
-    if (!voice.busy) openPage('ending')
-    else raf = requestAnimationFrame(tick)
+    voice.tick(elapsedSeconds, true)
+    if (voice.busy) raf = requestAnimationFrame(tick)
+    else if (chapterLink?.advance) {
+      endingShown = true
+      const info = world.getRuntimeInfo()
+      chapterLink.advance({ muted: sound.muted, quality: info.gpu.quality, palette: info.paletteIdx })
+    } else openPage('ending')
     return
   }
   played += dt

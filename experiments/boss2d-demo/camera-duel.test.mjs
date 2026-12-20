@@ -10,6 +10,23 @@ const to = js.indexOf('  const keys =', from)
 assert.ok(from >= 0 && to > from)
 const DuelProgress = runInNewContext(js.slice(from, to) + 'DuelProgress')
 
+test('the finale gets the whole NO.03 print at 520 × 640 or can use its own fallback', () => {
+  const source = { width: 1040, height: 1280 }
+  let copied
+  const paper = {
+    getContext: () => ({ drawImage(...args) { copied = args } }),
+    toDataURL: mime => 'data:' + mime + ';base64,cGhvdG8=',
+  }
+  const document = { createElement: () => paper }
+  const exportPhoto = runInNewContext(js.slice(from, to) + 'exportPhoto', { document })
+  assert.equal(exportPhoto(source), 'data:image/png;base64,cGhvdG8=')
+  assert.deepEqual(copied, [source, 0, 0, 520, 640])
+  assert.deepEqual([paper.width, paper.height], [520, 640])
+  assert.equal(exportPhoto(null), undefined)
+  paper.toDataURL = () => { throw new Error('readback unavailable') }
+  assert.equal(exportPhoto(source), undefined)
+})
+
 function tune(s) {
   for (let i = 0; i < 3; i++) {
     assert.equal(s.expose(), null)

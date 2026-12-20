@@ -1889,6 +1889,9 @@ const seasonBtns = [...document.querySelectorAll('[data-season]')];
 const loadingEl = document.querySelector('#loading');
 const printDemoLayer = document.querySelector('#printDemoLayer');
 const printDemoFrame = document.querySelector('#printDemoFrame');
+const storyLink = window.frameElement?.storyLink;
+printDemoFrame.storyMode = !!storyLink;
+let sealedPhoto, finished = false;
 
 function openRepoPrintTransitionDemo() {
   window.arenaMeter?.reset();
@@ -1929,16 +1932,29 @@ const guide = document.querySelector('#guide');
 const failure = document.querySelector('#failure');
 const narrationLabel = document.querySelector('#boss-voice');
 const speech = new Audio();
-const narrator = bossNarration(sim, speech, narrationLabel);
+const narrator = bossNarration(sim, speech, narrationLabel, () => {
+  if (!storyLink || finished) return;
+  finished = true;
+  storyLink.finish(sfx.muted, sealedPhoto);
+});
 let lastVoiceTime = performance.now();
 function tickVoice(now) {
   narrator.tick(clamp((now-lastVoiceTime)/1000, 0, .2), document.hidden || guide.open);
   lastVoiceTime = now;
-  requestAnimationFrame(tickVoice);
+  if (!finished) requestAnimationFrame(tickVoice);
 }
 window.addEventListener('message', ({source, data}) => {
-  if (source !== printDemoFrame.contentWindow || printDemoLayer.hidden) return;
-  if (data?.type === 'boss-focus') narrator.camera(data.state, data.step, data.final);
+  if (finished || source !== printDemoFrame.contentWindow || printDemoLayer.hidden) return;
+  if (data?.type === 'boss-focus') {
+    // The proof is only the first shot. Wait for the second card to land,
+    // then let the narrator finish c17 before releasing this frame.
+    if (storyLink && data.state === 'end') {
+      document.querySelector('#closePrintDemoBtn').hidden = true;
+      sealedPhoto = typeof data.photo === 'string' && data.photo.startsWith('data:image/png;base64,')
+        ? data.photo : undefined;
+    }
+    narrator.camera(data.state, data.step, data.final);
+  } else if (data?.type === 'boss-retry-print') openRepoPrintTransitionDemo();
   else if (data?.type === 'boss-mute-toggle') toggleSound();
   else if (data?.type === 'boss-audio-ready') syncDuelMute();
   else if (data?.type === 'boss-audio-unlock') narrator.unlock();
@@ -2057,6 +2073,10 @@ function startPractice(phase) {
   resume();
   resetFight();
   if (phase > 1) jumpToPhase(sim, phase);
+}
+if (storyLink) {
+  if (storyLink.muted) toggleSound();
+  for (const button of document.querySelectorAll('#rage, #btnP3, #practiceDuel')) button.hidden = true;
 }
 document.querySelector('#pauseBtn').addEventListener('click', pause);
 document.querySelector('#resume').addEventListener('click', resume);
@@ -2391,17 +2411,25 @@ function loop(now) {
 
 // The self-contained print frame can share this context and the mute switch.
 window.getArenaAudio = () => sfx;
-renderer.load().catch((err) => console.warn(err)).finally(() => {
+async function startArena() {
+  try {
+    await renderer.load();
+  } catch (err) {
+    if (storyLink) return storyLink.failed(err);
+    console.warn(err);
+  }
   loadingEl.remove();
+  storyLink?.ready();
   requestAnimationFrame(tickVoice);
   const query = new URLSearchParams(location.search);
   if (query.get('duel') === '1') return openRepoPrintTransitionDemo();
   else if (query.get('palm') === '1') jumpToPhase(sim, 3);
   lastTime = performance.now();
   pendingFrame = requestAnimationFrame(loop);
-});
+}
 
 sfx.prime();
+startArena();
 
 // Lightweight hook for automated checks (no effect on normal play).
 window.__B2D_DEBUG__ = {

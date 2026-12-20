@@ -7,7 +7,7 @@ export interface PlayerPreferences {
   palette: number
 }
 
-// Only the first level owns the title. Keep the two games' styles, controls,
+// Only the first level owns the title. Keep each chapter's styles, controls,
 // Web Audio and render loops separate and pass actual run data in memory.
 export interface ChapterLink {
   payload: Chapter1HandoffPayload
@@ -18,13 +18,26 @@ export interface ChapterLink {
   ready: (activate: () => void, dispose: () => void) => void
   failed: (err: unknown) => void
   exit: (preferences: PlayerPreferences) => void
+  advance?: (preferences: PlayerPreferences) => void
 }
 export interface ChapterFrame extends HTMLIFrameElement {
   chapterLink?: ChapterLink
+  storyLink?: {
+    muted: boolean
+    photo: string | undefined
+    ready: () => void
+    failed: (error: unknown) => void
+    finish: (muted: boolean, photo?: string) => void
+    replay: (muted: boolean) => void
+  }
 }
 
+type StoryPage = 'boss' | 'ending'
 declare global {
-  interface Window { __windPage?: string }
+  interface Window {
+    __windPage?: string
+    __storyPages?: Record<StoryPage, string>
+  }
 }
 
 export function createNextChapter(
@@ -41,18 +54,80 @@ export function createNextChapter(
   let active = false
   let timer = 0
 
-  function clear() {
+  const curtain = document.getElementById('storyCurtain')!
+  const status = curtain.querySelector('p')!
+  const retry = curtain.querySelector('button')!
+
+  function releaseFrame() {
     window.clearTimeout(timer)
     const old = frame
     frame = undefined
-    active = waiting = false
     activate = undefined
     dispose?.()
     dispose = undefined
     old?.remove()
+    retry.onclick = null
+  }
+
+  function clear() {
+    releaseFrame()
+    active = waiting = false
+    curtain.hidden = true
     app.inert = false
     button.textContent = '进入第二关　↵'
     button.disabled = false
+  }
+
+  // Only one later chapter is alive at a time. Keep the title's RAF stopped
+  // until the finale hands control back, even during a load or a retry.
+  function showPage(page: StoryPage, settings: PlayerPreferences, photo?: string) {
+    releaseFrame()
+    const next: ChapterFrame = document.createElement('iframe')
+    frame = next
+    next.id = page
+    next.title = page === 'boss' ? '第三关 · 底片终局台' : '终章 · 相纸上的名字'
+    next.className = 'story-page'
+    next.inert = true
+    curtain.hidden = false
+    curtain.querySelector('h2')!.textContent = next.title
+    status.textContent = page === 'boss' ? '正在展开暗黑相纸…' : '正在读取 NO.03 的立体层…'
+    retry.hidden = true
+
+    function failed(error: unknown) {
+      if (frame !== next || !next.inert) return
+      console.error(next.title, error)
+      releaseFrame()
+      status.textContent = '相纸未能显影，请检查网络和浏览器的图形加速设置。'
+      retry.hidden = false
+      retry.onclick = () => showPage(page, settings, photo)
+      retry.focus()
+    }
+
+    next.storyLink = {
+      muted: settings.muted, photo, failed,
+      ready() {
+        if (frame !== next || !next.inert) return
+        window.clearTimeout(timer)
+        next.inert = false
+        next.classList.add('playing')
+        curtain.hidden = true
+        next.contentWindow?.focus()
+      },
+      finish(muted, portrait) {
+        if (frame !== next || next.inert || page !== 'boss') return
+        showPage('ending', { ...settings, muted }, portrait)
+      },
+      replay(muted) {
+        if (frame !== next || next.inert || page !== 'ending') return
+        clear()
+        onExit({ ...settings, muted })
+      },
+    }
+    timer = window.setTimeout(() => failed(new Error('加载超时')), 60000)
+    const embedded = window.__storyPages?.[page]
+    if (embedded) next.srcdoc = embedded
+    else next.src = page === 'boss' ? './demos/boss2d-offline.html' : './demos/ending.html'
+    document.body.append(next)
   }
 
   function enter() {
@@ -88,6 +163,9 @@ export function createNextChapter(
     next.chapterLink = {
       payload, preview, art, preferences, failed,
       qa: new URLSearchParams(location.search).has('qa'),
+      advance(settings) {
+        if (frame === next && active) showPage('boss', settings)
+      },
       ready(start, release) {
         if (frame !== next) { release(); return }
         window.clearTimeout(timer)

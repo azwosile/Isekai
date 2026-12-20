@@ -17,7 +17,7 @@ import {
   type Seam,
   type Stage,
 } from '../passage-ep6/stage.ts'
-import { AudioDirector } from '../passage-ep6/sound.ts'
+import { PassageEffects } from '../passage-ep6/sound.ts'
 import {
   arrival,
   clamp,
@@ -29,7 +29,7 @@ import { resolveOpeningAsset } from './assets.ts'
 
 export interface CutsceneBridge {
   readonly stage: Stage
-  readonly audio: AudioDirector
+  readonly audio: PassageEffects
   readonly seam: Seam
   readonly cutsceneStartEye: T.Vector3
   readonly cutsceneStartTarget: T.Vector3
@@ -157,7 +157,7 @@ export async function createCutsceneBridge(
   const { apt, light } = stage.studio
   // In the bedroom the living-room surfaces are mostly hidden by this wall.
   light.primeDepth(cam => cam.position.z < 4.03, apt.shell, apt.inside)
-  const audio = new AudioDirector(resolveOpeningAsset)
+  const audio = new PassageEffects()
   const seam = createBaseSeam()
 
   // Exact world coordinates of the first frame of `stage.intro(0, seam)` so `approach`
@@ -226,7 +226,6 @@ export async function createCutsceneBridge(
   }
 
   function prepareLevel1Run(fresh = false): void {
-    audio.stop()
     if (fresh) {
       stage.reset()
     }
@@ -297,7 +296,6 @@ export async function createCutsceneBridge(
   }
 
   function preparePrintReturn(): void {
-    audio.stop()
     tabletop.group.visible = false
     stage.game.view.render(stage.game.sim, false, { hideActor: true, hideTerminalBadge: true, hideHints: true })
   }

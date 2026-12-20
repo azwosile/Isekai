@@ -100,18 +100,34 @@ function beat(){
  else shot(tween([3.74,1.649,.31],[3.554,1.64,.063],S(15.5,18.5,e)),[X,1.604,Z],31)
  }else if(post)after(e);
 }
+async function loadPortrait(loader){
+ // Chapter 3 already drew the white frame, signature and four colour markers.
+ const photo=storyLink?.photo;
+ if(typeof photo==='string'&&photo.startsWith('data:image/png;base64,')){
+  try{return await loader.loadAsync(photo)}
+  catch{ /* A failed snapshot must not block the ending. */ }
+ }
+ return loader.loadAsync(no03Url)
+}
 async function setup(){
  ren=new T.WebGLRenderer({canvas:$('screen'),antialias:true,alpha:false,powerPreference:'high-performance'});let width=matchMedia('(pointer:coarse)').matches?1024:1440;ren.setSize(width,width*9/16,false);
  world=new T.Scene();cam=new T.PerspectiveCamera(37,16/9,.009,35);
- let [f,q,pic,bg,card]=await Promise.all([loadSylviaFull(girlUrl),new GLTFLoader().loadAsync(miniUrl),...[artUrl,ginkgoUrl,no03Url].map(url=>new T.TextureLoader().loadAsync(url))]);
+ const loader=new T.TextureLoader();
+ let [f,q,pic,bg,card]=await Promise.all([loadSylviaFull(girlUrl),new GLTFLoader().loadAsync(miniUrl),loader.loadAsync(artUrl),loader.loadAsync(ginkgoUrl),loadPortrait(loader)]);
  deskMap=pic;corridorMap=bg;portraitMap=card;
  for(const map of [pic,bg,card]){map.colorSpace=T.SRGBColorSpace;map.anisotropy=4}
- room();printShop();machine();initCast(f,q);cardStart();beat();ren.render(world,cam);ready=true;
+ room();printShop();machine();initCast(f,q);cardStart();ready=true;
+ if(storyLink||location.hash==='#after-boss'){
+  launch(false);
+  addEventListener('pointerdown',wake,{once:true});
+  addEventListener('keydown',wake,{once:true})
+ }
+ beat();ren.render(world,cam);
  $('begin').disabled=false;$('begin').innerText='进入终章';$('auto').hidden=false;
  if(__QA__)window.who=()=>[mini.visible,full.root.visible,photo03.visible,photo03.children[2].material.map===portraitMap,cloud.visible||flight.group.visible,energy.color.getHexString()];
  if(__QA__)window.testEnd=(k,i=0,j=0)=>{part=k;t=i;elapsed=i;progress=j;$('open').hidden=k!==-1;beat();display();ren.render(world,cam);return [k,i,ren.info.render.calls]};
  start();
- if(location.hash==='#after-boss'){launch(false);addEventListener('pointerdown',wake,{once:true});addEventListener('keydown',wake,{once:true})}
+ storyLink?.ready();
  if(__QA__)window.routeSample=(seconds)=>{
   const d=travelAt(seconds),[eye,target,fov]=tracking(d);
   return [d,walkPath(d).toArray(),eye,target,fov]

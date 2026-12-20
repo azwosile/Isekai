@@ -1,4 +1,4 @@
-// The model, its WhiteTide shader and Three.js are bundled together for file:// use.
+// The model, its WhiteTide shader and Three.js are bundled together for offline use.
 (() => {
   'use strict';
   const deskY = 0.74, paperY = deskY + 0.002, photoW = 0.385, photoH = photoW * 9 / 16;

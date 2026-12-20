@@ -52,12 +52,20 @@
 
 | 目录或入口 | 分工 |
 | :--- | :--- |
-| `src/main.ts` | 注册 `reality_3d` 与 `world_2d` 异步工厂（及开发期框架预览入口），统一处理 RAF、键盘、窗口与可见性 |
+| [index.html](../index.html) → [开场主程序](../src/demos/opening-chapter1/main.ts) | 开发服 `/` 进入主线。旧地址 `/opening.html` 保留查询参数和锚点，跳转至同一入口。 |
+| [章节控制器](../src/demos/opening-chapter1/next-chapter.ts) | 暂停开场主循环，依次载入第二关、第三关和终章。切换时移除上一关的 iframe，下一关就绪后再移交输入焦点。 |
+| [sandbox.html](../sandbox.html) → [src/main.ts](../src/main.ts) | 自由联调。注册 `reality_3d` 与 `world_2d` 异步工厂，统一处理 RAF、键盘、窗口与可见性。 |
 | `src/bridge/runtime.ts` | `createStage` 管理画布、切换、视口和资源释放 |
 | `src/world3d/`、`src/world2d/` | 两套独立适配器，按需加载各自的渲染库与资产 |
 | `src/shared/state/` | 共享状态、事件与无头回归测试（#10） |
-| `src/ui/`、`src/audio/`、`src/levels/` | 共享 HUD、音频空壳挂点和单线关卡数据 |
+| `src/ui/`、`src/shared/audio/`、`src/levels/` | HUD、前两关旁白与合成音效、关卡数据和交互 |
 | `public/assets/` | 希尔薇娅原创等身与 Q 版 `.glb` 模型、2D 绘本精灵与场景贴图 |
+
+### 网页与离线版
+
+网页依次加载 `level2.html`、`demos/boss2d-offline.html` 和 `demos/ending.html`。[Vite 配置](../vite.config.ts)在开发和构建时原样提供第三关，保留其内嵌的打印与相机对决页面。
+
+按[终章构建说明](../experiments/ending/README.md)安装该目录的依赖后，在仓库根目录执行 `npm run story`。脚本先重建第三关和终章，再由 [build-opening.mjs](../scripts/build-opening.mjs) 将后续章节写入[完整单页](../public/demos/opening-chapter1.html)。离线运行时通过 `srcdoc` 打开各章，章节交接与网页版一致。详见[集成清单](15-无背景音乐版集成清单.md)。
 
 ### 接入世界与 `.glb` 资产
 
@@ -75,4 +83,4 @@
    - 2D 侧走到小型 3D 打印终端按 `E`，提交 2D 安全点快照并发起 `switchTo('reality_3d', 'mini-printer', ...)`，切回 3D 客厅巨型相片桌由第三人称 15–20 cm Q 版手办接管操控；桌上的 2D 相片同样通过离屏 Canvas 2D 纹理反映最新通路与光照状态。
    - 3D 侧 Q 版手办走到巨型相片桌的相片边缘按 `E`，提交 3D 安全点快照并发起 `switchTo('world_2d', 'photo-enter', ...)`，回到 2D 上次安全点继续探险。
 
-[#15](https://github.com/azwosile/Isekai/issues/15) 负责开场自拍连拍与探手演出，[#16](https://github.com/azwosile/Isekai/issues/16) 负责开场跨缝与日常定点穿梭控制器，[#34](https://github.com/azwosile/Isekai/issues/34) 在 `src/main.ts` 串行组装。当前 `src/main.ts` 的空格切维仅用于框架预览，正式玩法接收跳跃时须解除该快捷键绑定，避免双重触发。
+[#15](https://github.com/azwosile/Isekai/issues/15) 负责开场自拍连拍与探手演出，[#16](https://github.com/azwosile/Isekai/issues/16) 负责开场跨缝与日常定点穿梭控制器，[#34](https://github.com/azwosile/Isekai/issues/34) 在 `src/main.ts` 中联调两种画布。当前自由联调页用 `F9` 快捷切维，2D 玩法中空格用于跳跃。

@@ -17,6 +17,8 @@ export class Narrator {
   private next = 0
   private speakingAside = false
   private fallback = 0
+  private lastPosition = 0
+  private stalled = 0
   private paused = false
   private generation = 0
 
@@ -24,7 +26,7 @@ export class Narrator {
     this.clips = clips
     this.label = label
     this.player = player
-    // S3 Pro clips average about -13 dBFS. Leave headroom for music and effects.
+    // S3 Pro clips average about -13 dBFS. Leave headroom for effects.
     this.player.volume = 0.4
   }
 
@@ -78,11 +80,24 @@ export class Narrator {
     } else if (!this.player.ended && !this.fallback) this.play()
   }
 
-  tick(dt: number) {
+  tick(dt: number, finishingChapter = false) {
     if (this.paused) return
     this.clock += dt
     if (this.pending.length) this.pending = this.pending.filter(c => c.valid())
     if (this.current) {
+      // A pending play() can leave the final line blocking the next chapter.
+      // Count only active time, and keep the subtitle when decoding stalls.
+      if (finishingChapter && !this.fallback && !this.player.ended) {
+        const position = this.player.currentTime || 0
+        this.stalled = position > this.lastPosition ? 0 : this.stalled + dt
+        this.lastPosition = position
+        if (this.player.error || this.stalled >= 4) {
+          this.generation++
+          this.player.pause()
+          this.fallback = Math.max(2, lines[this.current].length / 5)
+          return
+        }
+      }
       if (this.fallback > 0) {
         this.fallback -= dt
         if (this.fallback > 0) return
@@ -110,6 +125,7 @@ export class Narrator {
   private clearCurrent() {
     this.generation++
     this.player.pause()
+    this.lastPosition = this.stalled = 0
     this.current = null
     this.speakingAside = false
     this.fallback = 0

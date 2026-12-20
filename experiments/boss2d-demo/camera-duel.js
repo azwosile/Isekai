@@ -59,9 +59,26 @@
     }
   }
 
+  // Reuse the developed print, including its paper border, caption and
+  // registration marks. The finale has its own texture if readback fails.
+  function exportPhoto(source) {
+    if (!source) return;
+    try {
+      const paper = document.createElement('canvas');
+      paper.width = 520;
+      paper.height = 640;
+      const context = paper.getContext('2d');
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(source, 0, 0, paper.width, paper.height);
+      const png = paper.toDataURL('image/png');
+      if (png.startsWith('data:image/png;base64,')) return png;
+    } catch { /* Readback can be blocked by the browser. */ }
+  }
+
   const keys = new Set();
+  const storyMode = window.frameElement?.storyMode === true;
   let input = null;
-  // With file:// a separate page can have an opaque origin. Forward only
+  // A separate local page can have an opaque origin. Forward only
   // control signals, keeping all narration in the arena's single player.
   if (parent !== window) {
     const unlock = () => parent.postMessage({type:'boss-audio-unlock'}, '*');
@@ -69,7 +86,7 @@
     window.addEventListener('pointerdown', unlock, {once:true,capture:true});
   }
   window.addEventListener('keydown', e => {
-    if (e.metaKey || e.ctrlKey || e.altKey || e.code==='Tab') return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.code==='Tab' || e.target?.id==='retryPrint') return;
     e.stopImmediatePropagation();
     e.preventDefault();
     if (e.code === 'KeyM' && parent !== window) {
@@ -643,7 +660,9 @@
     }
     function reportFocus() {
       if (parent !== window) parent.postMessage({type:'boss-focus',state,
-        step:state==='focus'?step:'',final:duel.final}, '*');
+        step:state==='focus'?step:'',final:duel.final,
+        photo:storyMode && state==='end' ? exportPhoto(print.material.map?.image) : undefined},
+        location.protocol.startsWith('http') ? location.origin : '*');
     }
     function setFocusStep(next){
       step=next; reportFocus(); age=0; aligned=0; pause=0; touchX=null; wantsShot=false;
@@ -803,7 +822,7 @@
       startLook.copy(retry?baseLook:landing);
       enter('intro');window.focus();
     }
-    // Reuse the chapter's torn-photo dialog. The file:// version lives in
+    // Reuse the chapter's torn-photo dialog. The offline version lives in
     // a separate origin, so pass a single crop instead of accessing its DOM.
     function failedPrint(){
       hud.hidden=true;
@@ -845,9 +864,10 @@
         return;
       }
       if(code==='Space'||code==='KeyK'||code==='Enter')pressShutter();
-      if(code==='KeyR'&&state==='end')restart();
+      if(!storyMode && code==='KeyR'&&state==='end')restart();
     }};
-    hud.querySelector('.again').onclick=restart;
+    if(storyMode) hud.querySelector('.again').remove();
+    else hud.querySelector('.again').onclick=restart;
     button.addEventListener('pointerdown',e=>{
       if(e.button===0){e.preventDefault();pressShutter()}
     });

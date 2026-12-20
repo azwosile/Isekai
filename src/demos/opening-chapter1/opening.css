@@ -768,11 +768,19 @@ body {
 @media(max-width:680px),(min-aspect-ratio:2/1) { .wind-title nav {left:50%;bottom:3%} .wind-title button {font-size:11px} }
 
 /* The compass remains unobstructed while the desk warms up behind it. */
-#chapterTwo {
+#chapterTwo, .story-page {
   position:fixed; inset:0; z-index:55; width:100%; height:100%; border:0;
   pointer-events:none; opacity:0; transition:opacity .58s ease;
 }
-#chapterTwo.playing {pointer-events:auto;opacity:1}
+#chapterTwo.playing, .story-page.playing {pointer-events:auto;opacity:1}
+#storyCurtain:not([hidden]) {
+  position:fixed; inset:0; z-index:54; display:grid; place-content:center;
+  text-align:center; color:#fff3da;
+  background:radial-gradient(ellipse at 50% 85%, #30455c, #14162c 68%);
+}
+#storyCurtain h2 {font:normal clamp(22px,3vw,42px) "STKaiti","KaiTi",serif;letter-spacing:.15em}
+#storyCurtain p {font-size:clamp(14px,1.25vw,20px);color:#c8e9f2;letter-spacing:.08em}
+#storyCurtain button {justify-self:center;padding:.7em 2em;border:1px solid #efd8b5;border-radius:2em;color:inherit;background:#1d2942;cursor:pointer}
 .wind-title nav {
   display:grid; grid-template-columns:repeat(3,auto); align-items:center;
   justify-items:center; bottom:4.2%; row-gap:min(1.8vh,15px);

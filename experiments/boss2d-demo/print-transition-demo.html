@@ -258,6 +258,7 @@
   <div id="loading">
     <div class="loader-ring"></div>
     <div id="loadingText">正在加载 WhiteTide 客厅与 Q 版希尔薇娅模型...</div>
+    <button id="retryPrint" type="button" hidden>重新加载打印场景</button>
   </div>
 
   <div id="hud">
@@ -10040,6 +10041,9 @@ ge.scale.setScalar(o1),L.decor.add(ge),L.decor.add(me.group);let Ue=new Ol(ge),a
     (ce==="printing"||ce==="scrubbing"||ce==="2d"||ce==="3d")&&Y()}
   // Take over this same scene and renderer after the last printable frame.
   // The standalone print viewer keeps its original controls.
+  if (window.frameElement?.storyMode && !window.prepareCameraDuel) {
+    throw new Error('相机对决未能加载');
+  }
   const duel = window.prepareCameraDuel ? await window.prepareCameraDuel({
     primitives:{BufferGeometry:Pn,BufferAttribute:Jt,Mesh:Xt,PlaneGeometry:ni,BoxGeometry:Nr,MeshBasicMaterial:ws,
       CanvasTexture:ho,Texture:Rn,ShaderMaterial:jt,CylinderGeometry:uo,RoundedBoxGeometry:Vu},
@@ -10099,7 +10103,23 @@ ge.scale.setScalar(o1),L.decor.add(ge),L.decor.add(me.group);let Ue=new Ol(ge),a
     window.focus();
     ze();
   }
-  requestAnimationFrame(Dn),window.__printDemo={getReadyMs:()=>Nn,getMetrics:()=>({state:ce,paceMode:oe,hasPrintedOnce:Ye,activeDuration:it,progress:Number(ve.toFixed(4)),cutY:Number(Dt.toFixed(4)),phaseLabel:Da,skyMode:v.skyMode,paletteIdx:xe,meshCount:ee,boneCount:re,springBones:ot.length,heightCm:Number((me.worldHeight*100).toFixed(1)),sylviaVisible:ge.visible,fxVisible:me.group.visible,anchorPos:[Number(Qt.x.toFixed(3)),Number(Qt.y.toFixed(3)),Number(Qt.z.toFixed(3))],pos3d:[Number(ft.x.toFixed(3)),Number(ft.y.toFixed(3)),Number(ft.z.toFixed(3))],camPos:[Number(R.position.x.toFixed(3)),Number(R.position.y.toFixed(3)),Number(R.position.z.toFixed(3))],stageSize:[oi,li],canvas2dOpacity:Number(t.style.opacity||"1"),springAngleSum:Number(ot.reduce((J,fe,Je)=>J+fe.quaternion.angleTo(k[Je]),0).toFixed(4)),hudHidden:Wn}),setProgress:J=>{we(J),Tt(.016)},setInspectOffset:(J,fe,Je)=>{ks=J,ys=fe,yi=Je,Tt(.016)},setOrbit:(J,fe,Je)=>{Fi=J,zs=fe,es=Je},playTransition:J=>ze(J),reset2D:()=>Pe(),diveBack2D:()=>Ve(),setSky:J=>{pt(J),Tt(.016)},setPalette:J=>{Xe(J),Tt(.016)},setPaceMode:J=>{oe=J,Y()},pressE:()=>xt()}}IE().catch(r=>{console.error(r);let e=document.getElementById("loadingText");e&&(e.textContent=`\u52A0\u8F7D\u5931\u8D25\uFF1A${String(r)}`)});})();
+  requestAnimationFrame(Dn),window.__printDemo={getReadyMs:()=>Nn,getMetrics:()=>({state:ce,paceMode:oe,hasPrintedOnce:Ye,activeDuration:it,progress:Number(ve.toFixed(4)),cutY:Number(Dt.toFixed(4)),phaseLabel:Da,skyMode:v.skyMode,paletteIdx:xe,meshCount:ee,boneCount:re,springBones:ot.length,heightCm:Number((me.worldHeight*100).toFixed(1)),sylviaVisible:ge.visible,fxVisible:me.group.visible,anchorPos:[Number(Qt.x.toFixed(3)),Number(Qt.y.toFixed(3)),Number(Qt.z.toFixed(3))],pos3d:[Number(ft.x.toFixed(3)),Number(ft.y.toFixed(3)),Number(ft.z.toFixed(3))],camPos:[Number(R.position.x.toFixed(3)),Number(R.position.y.toFixed(3)),Number(R.position.z.toFixed(3))],stageSize:[oi,li],canvas2dOpacity:Number(t.style.opacity||"1"),springAngleSum:Number(ot.reduce((J,fe,Je)=>J+fe.quaternion.angleTo(k[Je]),0).toFixed(4)),hudHidden:Wn}),setProgress:J=>{we(J),Tt(.016)},setInspectOffset:(J,fe,Je)=>{ks=J,ys=fe,yi=Je,Tt(.016)},setOrbit:(J,fe,Je)=>{Fi=J,zs=fe,es=Je},playTransition:J=>ze(J),reset2D:()=>Pe(),diveBack2D:()=>Ve(),setSky:J=>{pt(J),Tt(.016)},setPalette:J=>{Xe(J),Tt(.016)},setPaceMode:J=>{oe=J,Y()},pressE:()=>xt()}}
+IE().catch(err => {
+  console.error(err);
+  const loading = document.getElementById('loading');
+  loading.hidden = false;
+  loading.classList.remove('done');
+  loading.querySelector('.loader-ring').hidden = true;
+  document.getElementById('loadingText').textContent = '打印场景加载失败，请检查 WebGL 2 和图形加速。';
+  const retry = document.getElementById('retryPrint');
+  retry.hidden = false;
+  retry.onclick = () => {
+    if (window.parent === window) location.reload();
+    else window.parent.postMessage({type:'boss-retry-print'}, '*');
+  };
+  retry.focus();
+});
+})();
 /*! Bundled license information:
 
 three/build/three.core.js:

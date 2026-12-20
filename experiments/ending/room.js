@@ -11,11 +11,13 @@ import ginkgoUrl from './ginkgo.png';
 import no03Url from './no03.png';
 let corridorMap,portraitMap,photo03,readBar,markers=[],lensGlow,tinyAO;
 const $=id=>document.getElementById(id);
+const storyLink=window.frameElement?.storyLink;
+if(storyLink)$('open').hidden=true;
 const {PI,sin,cos,min,max,abs,floor,pow}=Math,tau=PI*2,clamp=(v,a=0,b=1)=>max(a,min(b,v)),mix=(a,b,t)=>a+(b-a)*t,S=(a,b,t)=>{let x=clamp((t-a)/(b-a));return x*x*(3-2*x)},v=(...a)=>new T.Vector3(...a),vec=a=>v(...a),color=x=>new T.Color(x);
 let seed=1702;const rnd=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 const X=3.55,Z=-.58,H=.126,desk=.84,anchor=v(X,H,Z);
 let ren,world,cam,home,rig,items,pr,loft,mini,full,face,glowMat,clockFace,printed,scanner,buttons=[],beam,cloud,frame,shutter,glass,polaroid,energy,fx,deskMap,cup,downGlow,windowGlow,screenTex,frameMat;
-let part=-1,t=0,elapsed=0,progress=0,auto=false,paused=false,mute=false,sound,volume,noteIndex=0,events={},ready=false,prevPose,stepSound=0;
+let part=-1,t=0,elapsed=0,progress=0,auto=false,paused=false,mute=!!storyLink?.muted,sound,volume,events={},ready=false,prevPose,stepSound=0;
 const materials=new Map();
 function material(m){
  if(m.isMaterial)return m;

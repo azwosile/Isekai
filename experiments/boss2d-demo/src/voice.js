@@ -1,11 +1,12 @@
 // The camera challenge runs in a child frame. Keep one player, clock and
 // transcript in the arena so transitions never start a second voice.
-function bossNarration(sim, player, label) {
+function bossNarration(sim, player, label, onSealed) {
   const heard = new Map(), cleared = new Set();
   let queue = [], active = '', clock = 0, next = 0, fallback = 0, paused = false;
   let deaths = 0, palmFails = 0, earlyHits = 0, early = false;
   let contacts = 0, used = false, spikes = false, hurt = false, clean = true, chimes = 0;
   let duel = '', focus = '', since = 0, caught = 0, final = false;
+  let lastPosition = 0, stalled = 0;
   const fight = () => !sim.failed && (sim.phase === 1 || sim.phase === 2) && !duel;
   const untouched = () => fight() && sim.phase === 1 && sim.boss.hp === sim.boss.maxHp;
   const ready = () => duel === 'focus' && focus === 'ready' && final;
@@ -15,7 +16,7 @@ function bossNarration(sim, player, label) {
     player.pause();
     active = label.textContent = '';
     delete label.dataset.line;
-    fallback = 0;
+    fallback = lastPosition = stalled = 0;
   }
   function flush() {
     stop();
@@ -28,9 +29,10 @@ function bossNarration(sim, player, label) {
     player.src = window.bossClips?.[id] || './voice/' + id + '.mp3';
     resume(id);
   }
+  const readingTime = () => Math.max(2, label.textContent.length / 5);
   function resume(id) {
     player.play().catch(() => {
-      if (active === id && !paused) fallback = Math.max(2, label.textContent.length / 5);
+      if (active === id && !paused && !fallback) fallback = readingTime();
     });
   }
   function request(id, valid = fight, priority = false) {
@@ -144,12 +146,23 @@ function bossNarration(sim, player, label) {
     if (paused) return;
     clock += dt;
     if (active) {
+      // A browser may leave play() pending indefinitely. Keep the last
+      // subtitle readable even when the media never starts or stops loading.
+      if (active === 'c17' && !player.ended) {
+        const position = player.currentTime || 0;
+        if (position > lastPosition) stalled = fallback = 0;
+        else stalled += dt;
+        lastPosition = position;
+        if (!fallback && (player.error || stalled >= 3)) fallback = readingTime();
+      }
       if (fallback) fallback = Math.max(0, fallback - dt);
       else if (!player.ended && !player.error) return;
       if (fallback) return;
+      const sealed = active === 'c17' && duel === 'end';
       heard.set(active, clock);
       stop();
       next = clock + 2;
+      if (sealed) onSealed?.();
     }
     if (clock < next) return;
     if (fight()) {
@@ -172,7 +185,7 @@ function bossNarration(sim, player, label) {
     }
   }
   function unlock() {
-    if (paused || !active || !fallback) return;
+    if (paused || !active || !fallback || player.error || stalled >= 3) return;
     fallback = 0;
     resume(active);
   }

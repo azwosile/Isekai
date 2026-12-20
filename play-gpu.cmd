@@ -10,7 +10,7 @@ if not defined browser (
 set "demo=%~dp0public\demos\opening-chapter1.html"
 if /i "%~1"=="boss" goto boss
 if /i "%~1"=="opening" goto play
-choice /c 123 /n /t 8 /d 1 /m "Isekai GPU   [1] Chapters 1 + 2   [2] Chapter 2   [3] Boss   "
+choice /c 123 /n /t 8 /d 1 /m "Isekai GPU   [1] Full story   [2] Chapter 2   [3] Boss   "
 if errorlevel 3 goto boss
 if errorlevel 2 set "demo=%~dp0out\level2.html"
 goto play

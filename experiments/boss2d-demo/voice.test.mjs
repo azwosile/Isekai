@@ -8,14 +8,14 @@ const window = {}
 runInNewContext(read('voice-lines.js'), { window })
 const make = runInNewContext(read('src/voice.js') + '\nbossNarration', { window })
 
-function setup() {
+function setup(onSealed) {
   const sim = { player: { hp: 5 }, boss: { hp: 16, maxHp: 16 }, phase: 1, elapsedPlayTime: 0 }
   const label = { dataset: {} }
   const player = { pause() {}, async play() { this.ended = false } }
-  const voice = make(sim, player, label)
+  const voice = make(sim, player, label, onSealed)
   const step = (dt = 0) => { voice.tick(dt, false); return label.dataset.line }
   const end = () => { player.ended = true; step(); return step(2) }
-  return { sim, label, voice, step, end }
+  return { sim, label, voice, step, end, player }
 }
 
 test('33 boss lines are bundled in both builds, with no post-ending heckle', () => {
@@ -128,4 +128,46 @@ test('v7 focus loss drops queued aiming hints and explains the retry once', () =
   end()
   voice.camera('lost', '', false)
   assert.equal(step(), undefined)
+})
+
+test('only the landed second print and a completed c17 can advance the story once', () => {
+  let finishes = 0
+  const { voice, step, player } = setup(() => ++finishes)
+  voice.camera('proof', '', true)
+  assert.equal(step(), 'c15')
+  player.ended = true
+  step()
+  // The shutter counter advances to 2 on sealing, so duel.final is false.
+  for (const state of ['develop', 'fall', 'end']) voice.camera(state, '', false)
+  assert.equal(step(1), undefined)
+  assert.equal(step(1), 'c17')
+  voice.tick(60, true)
+  assert.equal(step(), 'c17')
+  for (let i = 1; i <= 20; ++i) {
+    player.currentTime = i
+    assert.equal(step(1), 'c17')
+  }
+  assert.equal(finishes, 0)
+  player.ended = true
+  step()
+  voice.camera('end', '', false)
+  step(10)
+  assert.equal(finishes, 1)
+})
+
+test('seal waits for fallback captions if playback is denied, missing or stalled', async () => {
+  for (const failure of ['denied', 'missing', 'stalled']) {
+    let finishes = 0
+    const { voice, step, player } = setup(() => ++finishes)
+    if (failure === 'denied') player.play = async () => { throw new Error('autoplay') }
+    if (failure === 'missing') player.error = new Error('missing')
+    voice.camera('end', '', false)
+    assert.equal(step(), 'c17')
+    await Promise.resolve()
+    voice.tick(60, true)
+    assert.equal(step(1), 'c17')
+    assert.equal(finishes, 0)
+    for (let i = 0; i < 200; i++) step(.1)
+    assert.equal(finishes, 1, failure)
+  }
 })

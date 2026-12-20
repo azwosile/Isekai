@@ -27,7 +27,7 @@ export function deskGuide(d: DeskWorld): Guide {
 
   if (p.projected) {
     return {
-      key: 'ambush-done', part: 6, title: '第三关 · 暗黑覆写（开发中）',
+      key: 'ambush-done', part: 6, title: '第三关 · 底片终局台',
       tip: '暗黑希尔薇娅截断了蓝图投射并将你拍入暗黑相纸。',
     }
   }

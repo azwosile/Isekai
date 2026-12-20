@@ -57,22 +57,16 @@
   gap: .88em;
   color: #d4e7f3;
   font: 500 clamp(13px, calc(var(--title-size) * .227), 30px)/1.5 var(--font-serif);
-  letter-spacing: .26em;
+  letter-spacing: .09em;
+  white-space: nowrap;
 }
 .title-panel .subtitle::before, .title-panel .subtitle::after {
   content: '';
-  width: 3.2em;
+  width: min(2.1em, 3vw);
   height: 1px;
   background: linear-gradient(90deg, transparent, #f7d798ad);
 }
 .title-panel .subtitle::after { transform: scaleX(-1) }
-.title-panel .subtitle i {
-  width: .35em;
-  height: .35em;
-  background: var(--gold);
-  transform: rotate(45deg);
-  margin-left: -.25em;
-}
 .title-panel button, #helpModal button {
   appearance: none;
   border: 0;

@@ -1,18 +1,10 @@
-import { PASSAGE_ASSET_URLS, resolvePassageAsset, type PassageAssetResolver } from './assets.ts'
+import { resolvePassageAsset, type PassageAssetResolver } from './assets.ts'
 import { SEASON_ORDER, type SimEvent } from '../../world2d/season-course.ts'
 
-export class AudioDirector {
-  private track: HTMLAudioElement
+export class PassageEffects {
   private ctx?: AudioContext
   private bus?: GainNode
-  private beat = -1
   muted = false
-
-  constructor(resolveAsset: PassageAssetResolver = resolvePassageAsset) {
-    this.track = new Audio(resolveAsset(PASSAGE_ASSET_URLS.openingAudio))
-    this.track.preload = 'auto'
-    this.track.volume = 0.88
-  }
 
   enable() {
     if (this.muted) return
@@ -32,25 +24,8 @@ export class AudioDirector {
   mute() {
     this.muted = !this.muted
     if (!this.muted) this.enable()
-    this.track.muted = this.muted
     if (this.bus) this.bus.gain.value = this.muted ? 0 : 0.91
     return this.muted
-  }
-
-  intro(t: number, running: boolean, rate = 1) {
-    const a = this.track
-    if (!running || t > 15.62 || this.muted) {
-      a.pause()
-      return
-    }
-    if (Math.abs(a.currentTime - t) > 0.15 || a.paused) a.currentTime = t
-    if (a.playbackRate !== rate) a.playbackRate = rate
-    if (a.paused) a.play().catch(() => {})
-  }
-
-  stop() {
-    this.track.pause()
-    this.beat = -1
   }
 
   note(f: number, d = 0.24, g = 0.062, offset = 0, to = 0, type: OscillatorType = 'sine') {
@@ -67,28 +42,6 @@ export class AudioDirector {
     gain.connect(this.bus)
     osc.start(t)
     osc.stop(t + d + 0.018)
-  }
-
-  music(t: number) {
-    const n = Math.floor(t / 0.422)
-    if (n === this.beat || this.muted) return
-    this.beat = n
-    const section = Math.floor(n / 4) % 8
-    const chords = [
-      [50, 57, 64],
-      [47, 54, 62],
-      [43, 50, 57],
-      [45, 52, 59],
-      [50, 57, 64],
-      [52, 59, 66],
-      [47, 54, 62],
-      [45, 52, 61],
-    ] as const
-    const chord = chords[section]!
-    const hz = (m: number) => 440 * Math.pow(2, (m - 69) / 12)
-    if (n % 4 === 0) for (let i = 0; i < 3; i++) this.note(hz(chord[i]!), 2.7, 0.018, i * 0.075)
-    const arpeggioIdx = ([0, 2, 1, 1] as const)[n % 4]!
-    if (n % 4 !== 2) this.note(hz(chord[arpeggioIdx]! + 12), 1.24, 0.025)
   }
 
   event(e: SimEvent) {
@@ -161,5 +114,61 @@ export class AudioDirector {
     this.note(131, 2.72, 0.068, 0.27, 1175)
     this.note(198, 2.65, 0.034, 0.35, 1500, 'triangle')
     for (let i = 0; i < 15; i++) this.note(430 + 50 * i, 0.26, 0.023, 0.73 + i * 0.135)
+  }
+}
+
+// The standalone passage demo is the only entry that uses its original score.
+export class AudioDirector extends PassageEffects {
+  private track: HTMLAudioElement
+  private beat = -1
+
+  constructor(resolveAsset: PassageAssetResolver = resolvePassageAsset) {
+    super()
+    this.track = new Audio(resolveAsset('./assets/audio/passage-opening.mp3'))
+    this.track.preload = 'auto'
+    this.track.volume = 0.88
+  }
+
+  override mute() {
+    this.track.muted = super.mute()
+    return this.muted
+  }
+
+  intro(t: number, running: boolean, rate = 1) {
+    const a = this.track
+    if (!running || t > 15.62 || this.muted) {
+      a.pause()
+      return
+    }
+    if (Math.abs(a.currentTime - t) > 0.15 || a.paused) a.currentTime = t
+    if (a.playbackRate !== rate) a.playbackRate = rate
+    if (a.paused) a.play().catch(() => {})
+  }
+
+  stop() {
+    this.track.pause()
+    this.beat = -1
+  }
+
+  music(t: number) {
+    const n = Math.floor(t / 0.422)
+    if (n === this.beat || this.muted) return
+    this.beat = n
+    const section = Math.floor(n / 4) % 8
+    const chords = [
+      [50, 57, 64],
+      [47, 54, 62],
+      [43, 50, 57],
+      [45, 52, 59],
+      [50, 57, 64],
+      [52, 59, 66],
+      [47, 54, 62],
+      [45, 52, 61],
+    ] as const
+    const chord = chords[section]!
+    const hz = (m: number) => 440 * Math.pow(2, (m - 69) / 12)
+    if (n % 4 === 0) for (let i = 0; i < 3; i++) this.note(hz(chord[i]!), 2.7, 0.018, i * 0.075)
+    const arpeggioIdx = ([0, 2, 1, 1] as const)[n % 4]!
+    if (n % 4 !== 2) this.note(hz(chord[arpeggioIdx]! + 12), 1.24, 0.025)
   }
 }
