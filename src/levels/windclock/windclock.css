@@ -234,3 +234,57 @@ body.touch #promptWrap { bottom:19% }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { transition:none !important; animation:none !important }
 }
+
+/* Keep acquisitions beside the inventory and out of the play area. */
+.item-popup {
+  position:absolute; right:var(--gutter); top:calc(var(--gutter) + 96px);
+  width:min(330px, calc(100vw - 24px)); padding:12px 30px 12px 12px;
+  display:flex; gap:12px; align-items:center; overflow:hidden; z-index:3;
+  background:linear-gradient(115deg,#183a52f7,#0c1b30f5);
+  box-shadow:0 8px 22px #02111f4a; border:1px solid #e4c6928c;
+  border-radius:16px 5px 16px 16px;
+  animation:pickup-in .16s ease-out;
+}
+@keyframes pickup-in { from { transform:translateX(12px); opacity:0 } }
+#itemDismiss {
+  position:absolute; inset:0; width:100%; padding:5px 10px;
+  align-items:flex-start; justify-content:flex-end;
+  color:var(--gold); font:18px/1.2 system-ui; border:0; background:transparent;
+  border-radius:inherit; z-index:1;
+}
+#itemDismiss:hover { background:#ffedcc09 }
+#itemDismiss:focus-visible { outline-offset:-3px }
+.item-popup-art {
+  flex:none; display:grid; place-items:center; width:50px; height:50px;
+  background:#ffdf9912; border:1px solid #ecd39a47; border-radius:12px;
+}
+.item-popup-art svg { width:38px; height:38px; stroke-width:1.4 }
+.item-popup-kicker { color:var(--gold); font-size:10px; letter-spacing:.1em }
+.item-popup-title { display:block; font:bold 17px/1.5 var(--paper) }
+.item-popup-desc { margin:1px 0 0; color:#e3eef6; font-size:12px }
+.item-popup-bar { position:absolute; left:0; bottom:0; width:100%; height:2px }
+.item-popup-bar i { display:block; height:100%; transform-origin:left; background:linear-gradient(90deg,var(--gold),var(--aqua)) }
+#promptWrap { display:flex; justify-content:center; align-items:center; gap:8px }
+#returnAction { background:#102038ef; padding:7px 12px; font-size:13px }
+@media (max-width:1100px),(max-height:545px) {
+  .item-popup { width:min(265px,32vw); gap:7px; padding:8px 22px 8px 10px; top:94px }
+  .item-popup-art { width:32px; height:32px; border-radius:8px }
+  .item-popup-art svg { width:27px; height:27px }
+  .item-popup-kicker { display:none }
+  .item-popup-title { font-size:15px }
+  .item-popup-desc { font-size:11px }
+  #returnAction { font-size:12px; padding:5px 9px }
+}
+@media (max-height:450px) {
+  .item-popup { width:25vw; top:88px }
+  .item-popup-art { display:none }
+  #promptWrap { gap:4px }
+}
+@media (max-width:680px) {
+  .item-popup { top:158px; width:min(270px, 90vw) }
+}
+@media (max-height:450px) and (max-width:680px) {
+  .item-popup { top:auto; bottom:6px; right:50%; transform:translateX(50%); width:45vw; padding-block:5px; animation:none }
+  #wind { top:96px }
+  #play:has(.item-popup:not([hidden])) #promptWrap { bottom:66px }
+}

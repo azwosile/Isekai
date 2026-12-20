@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0e172c" />
+    <title>Isekai · 白潮客厅与四季回廊自由试玩</title>
+  </head>
+  <body>
+    <main id="world" aria-label="Isekai 双世界主画布"></main>
+
+    <header class="hud-top">
+      <div class="hud-group">
+        <span class="glass-pill brand-pill">
+          <svg viewBox="0 0 40 44" aria-hidden="true">
+            <path d="M20 2 37 22 20 42 3 22Z M20 2v40 M3 22l17-9 17 9-17 9Z" />
+          </svg>
+          ISEKAI
+        </span>
+        <span id="dimBadge" class="glass-pill dim-badge">3D 白潮相片桌</span>
+        <span id="goalText" class="glass-pill goal-pill">① 桌面拾取空调遥控器（按 E）</span>
+      </div>
+
+      <div class="hud-group">
+        <div class="season-bar" role="group" aria-label="四季切换">
+          <button class="season-btn" data-season="spring" aria-pressed="false" disabled>1春</button>
+          <button class="season-btn" data-season="summer" aria-pressed="false" disabled>2夏</button>
+          <button class="season-btn" data-season="autumn" aria-pressed="true" disabled>3秋</button>
+          <button class="season-btn" data-season="winter" aria-pressed="false" disabled>4冬</button>
+        </div>
+        <span id="leafBadge" class="glass-pill">金叶 0/6</span>
+        <span id="printBadge" class="glass-pill">打印 ×0</span>
+      </div>
+
+      <div class="hud-group">
+        <button id="avatarToggleBtn" class="hud-btn accent" type="button" title="在 Q 版桌面与 EP6 等身客厅漫游间切换 (T)">
+          T 切EP6等身
+        </button>
+        <button id="quickSwitch" class="hud-btn primary" type="button" disabled>载入中…</button>
+        <button id="resetBtn" class="hud-btn" type="button" title="重置本局跨维进度">重开</button>
+      </div>
+
+      <nav class="hud-group hud-demos-row" aria-label="章节与旁支演示入口">
+        <a class="hud-btn primary" href="./opening.html" title="从序章卧室醒来、自由漫游、引导自拍跨缝到第一关连贯体验">序章→第一关</a>
+        <a class="hud-btn primary" href="./level2.html" title="独立试玩第二关 · 风的刻度">第二关</a>
+        <a class="hud-btn accent" href="./passage-ep6.html" title="EP6 等身举机自拍、相纸拍窗与跨缝入画演示">相纸之间</a>
+        <a class="hud-btn accent" href="./selfie-demo.html" title="白潮客厅 Q 版 2-bone IK 举机自拍与 8 mm 拼缝入画演示">自拍入画</a>
+        <a class="hud-btn accent" href="./prism-combat.html" title="第一关四季机制融合折光花灵三段小怪战">棱瓣花灵战</a>
+        <a class="hud-btn accent" href="./boss-preview.html" title="查看暗黑希尔薇娅 Boss 材质和 2D 小人阶段">Boss 预览</a>
+        <a class="hud-link" href="./demos/index.html" title="查看全部 16 份独立离线演示画廊">16 份演示</a>
+      </nav>
+    </header>
+
+    <div id="hud2dStrip" class="hud-2d-strip" hidden>
+      <span id="sectionBadge" class="glass-pill">01/06 · 冰河与花风</span>
+      <span id="dashPill" class="glass-pill dash-pill" data-state="ready">冲刺 就绪</span>
+      <span id="comboBadge" class="glass-pill combo-pill" data-hot="false">单跳 · 精准切季</span>
+      <button id="quickUnlockBtn" class="hud-btn primary" type="button" hidden>一键体验四季</button>
+    </div>
+
+    <aside id="gpuPerfPanel" class="gpu-perf-panel" hidden aria-label="GPU 硬件加速性能监控">
+      <div class="gpu-perf-head">
+        <span>GPU 硬件加速监控</span>
+        <code id="perfFps">-- FPS · -- ms</code>
+      </div>
+      <div>显卡：<code id="perfGpu">检测中…</code></div>
+      <div>管线：<code id="perfPipeline">AO -- · MSAA -- · DPR --</code></div>
+      <div>负载：<code id="perfLoad">Draw -- · Tris --k · Shadow#--</code></div>
+      <div>角色：<code id="perfAvatar">Q 版桌面 18.1 cm</code></div>
+      <div id="perfHint" class="gpu-perf-hint" hidden></div>
+    </aside>
+
+    <div id="printBanner" class="print-banner" hidden>
+      <div class="print-banner-head">
+        <span id="printPhase">蓝光云图打印中</span>
+        <strong id="printPct">0%</strong>
+      </div>
+      <div class="print-track"><div id="printFill" class="print-fill"></div></div>
+    </div>
+
+    <button id="promptPill" class="prompt-pill" type="button" hidden>
+      <kbd id="promptKey">E</kbd>
+      <span id="promptText">交互</span>
+    </button>
+
+    <footer class="hud-bottom">
+      <div id="keyHints" class="hud-keys">
+        WASD 移动 · Shift 跑步 · Space 轻跳 · E 交互/自拍 · T 切EP6等身 · L 画质 · P GPU面板 · C 光线
+      </div>
+
+      <div id="dock3d" class="hud-dock">
+        <button id="ep6WaveBtn" class="hud-btn" type="button" hidden aria-pressed="false">E 挥手</button>
+        <button id="ep6ExprBtn" class="hud-btn" type="button" hidden>B 表情: 默认</button>
+        <button id="ep6TierBtn" class="hud-btn" type="button" hidden>G 模型: 69k</button>
+        <button id="qualityBtn" class="hud-btn" type="button" title="切换 GPU 画质与 AO 采样档 (L)">L 画质</button>
+        <button id="perfBtn" class="hud-btn" type="button" aria-pressed="false" title="开关实时 GPU 监控面板 (P)">
+          P GPU
+        </button>
+        <button id="paletteBtn" class="hud-btn" type="button" title="切换白潮客厅光线氛围 (C)">C 月蓝</button>
+      </div>
+
+      <div id="dock2d" class="hud-dock" hidden>
+        <button id="feelBtn" class="hud-btn" type="button" title="切换操控手感 (Tab)">Tab 疾行</button>
+        <button id="retryBtn" class="hud-btn" type="button" title="回到本段安全起点 (B)">B 重试本段</button>
+      </div>
+    </footer>
+
+    <div id="viewfinder" hidden data-mode="ac">
+      <div class="vf-frame">
+        <div id="vfTag">AC · 四季温控</div>
+        <div class="vf-cross"></div>
+        <div id="vfStatus">LOCKED · 墙面空调已对焦</div>
+      </div>
+    </div>
+
+    <div id="shutterFlash"></div>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <div id="loading">正在并行解压白潮客厅、Q 版希尔薇娅与手绘四季回廊…</div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

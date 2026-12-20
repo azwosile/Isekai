@@ -2,7 +2,7 @@ import type { Frame, Viewport } from '../../bridge/runtime.ts'
 import type { SoundKit } from '../../shared/audio/sound-kit.ts'
 import { SeasonRenderer2D, type Assets2D } from '../../../experiments/season-ac-demo/renderer2d.ts'
 import { COURSE_STEP, respawnAtCheckpoint, type SeasonId } from '../../world2d/season-course.ts'
-import type { WindProgress } from './progress.ts'
+import type { SketchIndex, WindProgress } from './progress.ts'
 import { BellTower, TERMINAL } from './tower.ts'
 import { drawTower } from './tower-art.ts'
 
@@ -25,15 +25,12 @@ export class TowerStage {
   private down = false
   private disposed = false
   private prevShatters = 0
-  private prevSpiritShatters = 0
-  private prevParries = 0
-  private prevBreaks = 0
   private prevSketchThuds = 0
   private prevShieldClanks = 0
   previews = 0
   frames = 0
 
-  constructor(canvas: HTMLCanvasElement, progress: WindProgress, sound: SoundKit, url: string, prismUrl?: string) {
+  constructor(canvas: HTMLCanvasElement, progress: WindProgress, sound: SoundKit, art: string | SeasonRenderer2D['art'], prismUrl?: string) {
     this.renderer = new SeasonRenderer2D(canvas)
     this.progress = progress
     this.sound = sound
@@ -49,10 +46,10 @@ export class TowerStage {
       : Promise.resolve(null)
 
     this.ready = Promise.all([
-      fetch(url).then(async (res) => {
+      typeof art === 'string' ? fetch(art).then(async (res) => {
         if (!res.ok) throw new Error('四季图集载入失败')
         await this.renderer.init(await res.json() as Assets2D)
-      }),
+      }) : this.renderer.useArt(art),
       loadPrism,
     ]).then(([, img]) => {
       if (this.disposed) return
@@ -80,19 +77,30 @@ export class TowerStage {
     })
   }
 
-  photo(dt: number, printing: boolean, focusSketch = false) {
+  photo(dt: number, printing: boolean, focusSketch: false | SketchIndex = false) {
     if (!this.loaded || this.disposed || this.active) return false
     this.tower.sync(dt)
     this.preview = true
     const r = this.renderer
     r.update(this.tower.sim, dt)
-    if (focusSketch) {
-      // Frame Terrace 1 + Sketch Wall (x=1568) right at the center of the tabletop 2D photo!
-      r.cam = 640
+    if (focusSketch === 0) {
+      // Frame Terrace 1 + Architectural Sketch Draft #1 (x = 1690) right inside the scrub guide
+      r.cam = 760
       r.lift = 200
+    } else if (focusSketch === 1) {
+      // Frame Terrace 5 + Architectural Sketch Draft #2 (x = 6055) right inside the scrub guide
+      r.cam = 5240
+      r.lift = 1320
+    } else if (printing) {
+      r.cam = 5760
+      r.lift = 1320
+    } else if (this.progress.sawUpperIronGap && this.progress.level < 2) {
+      // Show Upper Iron Gap (Fe 3 / Fe 4) live on the tabletop photo when tuning C slot!
+      r.cam = 4720
+      r.lift = 1140
     } else {
-      r.cam = printing ? 3820 : 0
-      r.lift = printing ? 1080 : 0
+      r.cam = 0
+      r.lift = 0
     }
     this.draw(true)
     this.previews++
@@ -119,7 +127,7 @@ export class TowerStage {
   rewind() {
     if (!this.active) return
     if (!this.progress.watch) {
-      this.notice('碎片无法倒流——桌上的 02:17 手表或许有用。')
+      this.notice('碎片无法倒流——桌上的手表或许有用。')
       return
     }
     if (this.tower.rewind()) {
@@ -151,7 +159,7 @@ export class TowerStage {
   reset() {
     this.clear()
     this.tower = new BellTower(this.progress)
-    this.prevShatters = this.prevSpiritShatters = this.prevParries = this.prevBreaks = this.prevSketchThuds = this.prevShieldClanks = 0
+    this.prevShatters = this.prevSketchThuds = this.prevShieldClanks = 0
     this.compact()
     this.renderer.resetEffects()
     this.renderer.flash = this.renderer.shake = 0
@@ -199,36 +207,34 @@ export class TowerStage {
       })
       this.jump = this.slash = this.dash = false
     }
+    const r = this.renderer
+    if (this.tower.combatEffects.length) {
+      for (const fx of this.tower.combatEffects) {
+        r.shake = Math.max(r.shake, fx.shake)
+        r.flash = Math.max(r.flash, fx.flash)
+        if (fx.sfx === 'slash') this.sound.hitImpact(false)
+        else if (fx.sfx === 'shatter') this.sound.hitImpact(true)
+        else if (fx.sfx === 'parry' || fx.sfx === 'break') this.sound.parry()
+        else if (fx.sfx === 'frost') this.sound.frostShatter()
+        else if (fx.sfx === 'clank') this.sound.shieldClank()
+      }
+      this.tower.combatEffects.length = 0
+    }
     if (this.tower.shatteredCount > this.prevShatters) {
       this.prevShatters = this.tower.shatteredCount
       this.sound.shatter()
       if (!this.progress.watch) {
-        this.notice('脆风铃碎裂了——也许桌上停在 02:17 的手表能让它倒流。')
+        this.notice('脆风铃碎裂了——也许桌上的手表能让它倒流。')
       }
-    }
-    if (this.tower.parries > this.prevParries) {
-      this.prevParries = this.tower.parries
-      this.sound.parry()
-    }
-    if (this.tower.breaks > this.prevBreaks) {
-      this.prevBreaks = this.tower.breaks
-      this.sound.parry()
-    }
-    if (this.tower.spiritShatters > this.prevSpiritShatters) {
-      this.prevSpiritShatters = this.tower.spiritShatters
-      this.sound.shatter()
     }
     if (this.tower.sketchThuds > this.prevSketchThuds) {
       this.prevSketchThuds = this.tower.sketchThuds
-      this.sound.tone(145, 0.09, 'triangle', 0.07, 92)
-      this.notice('剑锋划不动铅笔草稿——退到左侧接纸口回相片桌，用橡皮擦擦掉它。')
+      this.notice('剑锋划不动废稿线稿——退到左侧接纸口回相片桌，用橡皮擦擦掉它。')
     }
     if (this.tower.shieldClanks > this.prevShieldClanks) {
       this.prevShieldClanks = this.tower.shieldClanks
-      this.sound.tone(520, 0.08, 'square', 0.04, 280)
       this.notice('折光护盾挡住了攻击——按 4 切冬风冻盾，或在它蓄力/发瓣时用 J 破招弹反。')
     }
-    const r = this.renderer
     if (sim.events.length) {
       for (const e of r.consumeEvents(sim)) {
         if (e.type === 'bellHit') this.sound.chime(e.chain + 1)
@@ -241,7 +247,9 @@ export class TowerStage {
           if (e.reason !== 'manual') {
             this.notice(
               e.reason === 'thorns' ? '按 4 用积雪盖住荆棘。'
+              : e.reason === 'icicle' ? '按 2 用夏风融化垂冰。'
               : !this.progress.aligned && sim.checkpoint.ground.id === 0 ? '两只铁铃隔得太远，回左侧接纸口看看桌面磁铁吧。'
+              : !this.progress.upperAligned && sim.checkpoint.ground.id === 4 ? '高层铁铃没对齐，回接纸口把桌面磁铁拨到别的槽位试试。'
               : '已回到最近的石台。',
             )
           }
@@ -253,7 +261,7 @@ export class TowerStage {
     const target = Math.max(0, 562 - y)
     this.height += (target - this.height) * (1 - Math.exp(-dt * (target > this.height ? 6.3 : 8.4)))
     r.lift = Math.max(0, 248 - y, Math.min(736 - y, this.height))
-    r.cam = Math.min(r.cam, 5430 - r.width)
+    r.cam = Math.min(r.cam, 7380 - r.width)
     this.draw(false)
     this.frames++
   }

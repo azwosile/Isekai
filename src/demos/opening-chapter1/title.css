@@ -1,0 +1,235 @@
+/* Keep the bedroom visible through the title. The photo mark and type share
+   a centre line to the left of the sleeping character. */
+.title-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  align-items: center;
+  transition: opacity .45s ease;
+}
+.title-overlay.fading { opacity: 0; pointer-events: none }
+.title-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 18% 47%, #10274b55 0%, transparent 45%),
+    linear-gradient(90deg, #040d20f7, #07152add 19%, #07183196 35%, #06163220 58%, transparent 71%),
+    linear-gradient(0deg, #030e228c, transparent 35% 80%, #05102542);
+}
+.title-panel {
+  --title-size: clamp(36px, min(5.6vw, 10.5vh), 142px);
+  --gold: #ffdf9f;
+  position: relative;
+  width: 45vw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  isolation: isolate;
+}
+.title-mark {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr auto 1fr;
+  gap: .6em;
+  color: var(--gold);
+  font: 500 clamp(11px, calc(var(--title-size) * .186), 25px)/1 Georgia, serif;
+  letter-spacing: .31em;
+  text-shadow: 0 2px 8px #030f27;
+}
+.title-mark svg { width: 6.5em; overflow: visible }
+.title-mark span:first-child { text-align: right }
+.title-mark span:last-child { text-align: left; letter-spacing: .22em }
+.title-main {
+  margin: .21em 0 0;
+  padding-left: .07em;
+  white-space: nowrap;
+  font: 600 var(--title-size)/1.22 var(--font-serif);
+  color: #fff9e9;
+  letter-spacing: .07em;
+  text-shadow: 0 4px 24px #001328bf, 0 0 34px #9edcff30;
+}
+.title-panel .subtitle {
+  display: flex;
+  align-items: center;
+  margin: 1em 0 0;
+  gap: .88em;
+  color: #d4e7f3;
+  font: 500 clamp(13px, calc(var(--title-size) * .227), 30px)/1.5 var(--font-serif);
+  letter-spacing: .09em;
+  white-space: nowrap;
+}
+.title-panel .subtitle::before, .title-panel .subtitle::after {
+  content: '';
+  width: min(2.1em, 3vw);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #f7d798ad);
+}
+.title-panel .subtitle::after { transform: scaleX(-1) }
+.title-panel button, #helpModal button {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+.title-panel button:focus-visible, #helpModal :focus-visible, .quality-options label:has(:focus-visible) {
+  outline: 2px solid #ffdf9f;
+  outline-offset: 4px;
+}
+#startBtn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.65em;
+  width: 13.4em;
+  height: 2.85em;
+  margin: clamp(24px, 7vh, 100px) 0 0;
+  font-size: clamp(16px, calc(var(--title-size) * .27), 34px);
+  font-weight: 650;
+  color: #132642;
+  background: linear-gradient(115deg, #f0cd91, #fff0c9 47%, #f4d499);
+  outline: 1px solid #f6db9eaa;
+  outline-offset: 4px;
+  box-shadow: inset 0 0 0 1px #fff2cbbe, 0 6px 24px #03142d66;
+  transition: box-shadow .2s, transform .2s;
+}
+#startBtn span { letter-spacing: .28em; padding-left: .28em }
+#startBtn::before, #startBtn::after {
+  content: '';
+  background: #745321;
+  width: .5em;
+  height: .5em;
+  clip-path: polygon(50% 0, 65% 35%, 100% 50%, 65% 65%, 50% 100%, 35% 65%, 0 50%, 35% 35%);
+}
+#startBtn:is(:hover,:focus-visible) {
+  background: #ffedc2;
+  outline: 2px solid #ffe0a1;
+  box-shadow: 0 0 28px #fed58b50;
+  transform: translateY(-2px);
+}
+#startBtn:active { transform: translateY(1px) }
+#settingsBtn {
+  margin-top: clamp(13px, 2.4vh, 40px);
+  display: flex;
+  align-items: center;
+  gap: .6em;
+  min-height: 42px;
+  padding: .5em 1.2em;
+  color: #e2e9f2;
+  font-size: clamp(15px, calc(var(--title-size) * .21), 26px);
+  letter-spacing: .2em;
+  text-shadow: 0 1px 6px #05132c;
+}
+#settingsBtn svg { width: 1.18em }
+#settingsBtn:is(:hover,:focus-visible) { color: var(--gold) }
+
+/* Use native dialog focus and keyboard navigation. No backdrop blur over WebGL. */
+#helpModal {
+  width: min(92vw, 35em);
+  max-width: none;
+  max-height: 90vh;
+  padding: 0;
+  border: 1px solid #eac88b7a;
+  background: linear-gradient(130deg, #172e4a, #0a182c 75%);
+  color: #fdf5e1;
+  font: 500 clamp(15px, 1.25vw, 23px)/1.5 var(--font-sans);
+  box-shadow: 0 24px 70px #010d2299;
+  overscroll-behavior: contain;
+}
+#helpModal:has(#controls:not([hidden])) { width: min(92vw, 46em) }
+#helpModal::backdrop { background: #020b1d9c }
+.help-card { padding: 1.2em 1.8em 1.1em }
+.help-header { display: flex; align-items: center; gap: 1.65em; margin-bottom: .55em; border-bottom: 1px solid #d8e7fc35 }
+#helpModal .help-header button {
+  padding: .62em 0;
+  color: #becfe3;
+  font: 600 1.14em/1.4 var(--font-serif);
+  letter-spacing: .1em;
+  white-space: nowrap;
+}
+#helpModal .help-header button[aria-pressed=true] { color: #ffdf9f; box-shadow: 0 2px #ffdf9f }
+#helpModal .help-header button:hover { color: white }
+#helpModal #closeHelpBtn { margin-left: auto; padding: .4em; display: grid; place-items: center }
+#closeHelpBtn svg { width: 1.25em }
+.setting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .8em;
+  min-height: 4.15em;
+  color: #edf5ff;
+  letter-spacing: .07em;
+}
+.setting-row + .setting-row { border-top: 1px solid #d8e7fc19 }
+.quality-options { display: flex; background: #06102298; padding: 3px; border: 1px solid #99bee443 }
+.quality-options label {
+  position: relative;
+  padding: .48em 1.1em;
+  font-size: .92em;
+  cursor: pointer;
+  color: #d2e2f4;
+}
+.quality-options input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
+.quality-options label:has(:checked) { background: #f6db9f; color: #112039; font-weight: 600 }
+#helpModal .setting-switch {
+  font-size: 1em;
+  width: 3em;
+  height: 1.65em;
+  border-radius: 1em;
+  border: 1px solid #a4bbd0a6;
+  display: flex;
+  align-items: center;
+  padding: .22em;
+  background: #071329;
+}
+.setting-switch::before { content: ''; width: 1.08em; height: 1.08em; border-radius: 50%; background: #b8cada }
+#helpModal .setting-switch[aria-checked=true] { background: #f6db9f; border-color: #ffebc3; justify-content: flex-end }
+.setting-switch[aria-checked=true]::before { background: #142742 }
+#controls { padding-block: 1em; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17em), 1fr)) }
+#controls h4, #controls ul { font-size: .92em }
+
+.music-level { display: flex; align-items: center; gap: .6em }
+.music-level input { width: min(14em, 38vw); accent-color: #f6db9f; cursor: pointer }
+.music-level output { width: 3em; text-align: right; font-variant-numeric: tabular-nums }
+#helpModal #musicCreditsBtn, #musicCredits button {
+  color: #ffe0a2; padding: .48em .9em; font-size: .9em;
+  border: 1px solid #eac88b70; border-radius: .35em; background: #11223c; cursor: pointer;
+}
+#musicCreditsBtn { display: block; margin: .6em auto 0 }
+#musicCredits {
+  width: min(92vw, 37em); max-height: 88vh; margin: auto; padding: 1.35em 1.65em;
+  background: linear-gradient(140deg,#172e49,#08172b 90%); border: 1px solid #eac88b8a;
+  color: #e4edf8; font: 400 clamp(14px,1.15vw,21px)/1.55 var(--font-sans);
+  overflow-wrap: anywhere; user-select: text; overscroll-behavior: contain;
+}
+#musicCredits::backdrop { background: #030a19c9 }
+#musicCredits header { display: flex; align-items: center; justify-content: space-between; padding-bottom: .6em; border-bottom: 1px solid #d8e7fc35 }
+#musicCredits h2, #musicCredits h3 { margin: 0; color: #ffe1ae; font-family: var(--font-serif) }
+#musicCredits h3 { margin-top: 1em }
+#musicCredits small { margin-left: .5em; font-size: .78em; font-weight: normal }
+#musicCredits p { margin: .55em 0 }
+#musicCredits a { color: #9bebfa; text-underline-offset: .2em }
+#musicCredits .credit-note { margin-top: 1.1em; font-size: .9em; color: #c3d2e1 }
+
+@media (max-aspect-ratio: 6/5) {
+  .title-panel { width: 51vw; --title-size: 7vw }
+}
+@media (max-aspect-ratio: 4/5) {
+  .title-overlay { align-items: start }
+  .title-panel { width: 100%; --title-size: min(13.5vw, 8vh); margin-top: 8vh }
+  .title-scrim { background: linear-gradient(#051329d9, #0614299e 35%, transparent 65%, #071326d6) }
+  #startBtn { margin-top: 36vh }
+}
+@media (max-width: 560px) {
+  .help-card { padding: .7em 1em }
+  .help-header { gap: 1em }
+  .quality-options label { padding: .5em .55em }
+}
+@media (max-height: 490px) {
+  #startBtn { margin-top: 5vh; height: 2.55em; width: 11.5em }
+  #settingsBtn { margin-top: 6px }
+}

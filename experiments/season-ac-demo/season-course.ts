@@ -4,6 +4,8 @@
  * crisp melee / down-slash pogo + instant 4-season switching with rich interlocking seasonal mechanics.
  */
 
+import { ROOM_SPECS } from './season-rooms/index.ts'
+
 export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter'
 
 export const SEASON_ORDER: readonly SeasonId[] = ['spring', 'summer', 'autumn', 'winter']
@@ -63,9 +65,31 @@ export const SEASON_META: Record<SeasonId, SeasonMeta> = {
 }
 
 export const COURSE_STEP = 1 / 120
-export const COURSE_WORLD_END = 12240
 export const COURSE_WORLD_HEIGHT = 900
-export const COURSE_TERMINAL = { x: 11920, y: 470 } as const
+export const COURSE_ROOM_WIDTH = 1240
+export const COURSE_ROOM_HEIGHT = 900
+export const COURSE_ROOM_SLOT = 2200
+export const COURSE_ROOM_ORIGIN_X = 500
+export const COURSE_ROOM_COUNT = ROOM_SPECS.length
+/** A portal is both the visible goal and its activation circle (radius in world px). */
+export const COURSE_PORTAL_RADIUS = 64
+/** Distance from feet to the character's body centre used for portal selection. */
+export const COURSE_PORTAL_BODY_OFFSET = 44
+export function courseRoomOriginX(index: number): number {
+  return COURSE_ROOM_ORIGIN_X + index * COURSE_ROOM_SLOT
+}
+export const COURSE_WORLD_END =
+  ROOM_SPECS.length === 0
+    ? COURSE_ROOM_ORIGIN_X + COURSE_ROOM_WIDTH
+    : COURSE_ROOM_ORIGIN_X + (ROOM_SPECS.length - 1) * COURSE_ROOM_SLOT + COURSE_ROOM_WIDTH + 400
+function computeCourseTerminal(): { readonly x: number; readonly y: number } {
+  for (let index = 0; index < ROOM_SPECS.length; index++) {
+    const terminal = ROOM_SPECS[index]!.terminal
+    if (terminal) return { x: courseRoomOriginX(index) + terminal.x, y: terminal.y }
+  }
+  return { x: COURSE_ROOM_ORIGIN_X, y: COURSE_ROOM_HEIGHT - 180 }
+}
+export const COURSE_TERMINAL = computeCourseTerminal()
 export const SWING_DURATION = 0.188
 export const LOTUS_SINK_DURATION = 0.45
 export const LOTUS_REGEN_DURATION = 1.65
@@ -134,7 +158,6 @@ export interface SeasonSlab {
   readonly w: number
   readonly visualType: 0 | 1 | 2
   readonly kind: SlabKind
-  readonly checkpointSection?: number
   readonly label?: string
   // Dynamic runtime state for sinking lotus pads & crumbling leaf ledges
   stateTimer: number
@@ -147,7 +170,8 @@ export interface BlossomBud {
   readonly x: number
   readonly y: number
   readonly bounceVy: number
-  readonly slashBounceVy: number
+  /** Optional legacy field retained for custom courses (e.g. Level 2 windclock, prism-combat); unused by Level 1. */
+  readonly slashBounceVy?: number
   readonly updraftLeft: number
   readonly updraftRight: number
   readonly updraftTopY: number
@@ -196,6 +220,8 @@ export interface SeasonBell {
   readonly speed: number
   readonly targetX: number
   readonly targetY: number
+  /** Optional authored fixed return direction; if set, the bell ignores the swing direction. */
+  readonly forceDir?: -1 | 1
   y: number
   ring: number
   lock: number
@@ -227,6 +253,28 @@ export interface SeasonLeaf {
   readonly x: number
   readonly y: number
   taken: boolean
+}
+
+/** Runtime metadata for one screen-sized room. Coordinates are already offset into world space. */
+export interface CourseRoom {
+  readonly index: number
+  readonly id: string
+  readonly chapter: number
+  readonly slot: number
+  readonly title: string
+  readonly hint?: string | undefined
+  readonly originX: number
+  readonly width: number
+  readonly height: number
+  readonly entrySeason: SeasonId
+  readonly entryX: number
+  readonly entryFacing: -1 | 1
+  readonly entrySlab: SeasonSlab
+  readonly portal?: { readonly x: number; readonly y: number; readonly r: number } | undefined
+  readonly terminal?: { readonly x: number; readonly y: number; readonly slab: SeasonSlab } | undefined
+  readonly requiredSeasons: readonly SeasonId[]
+  readonly requiredBellKeys: readonly string[]
+  readonly requiredBellIds: readonly number[]
 }
 
 export interface SeasonPlayer {
@@ -279,13 +327,15 @@ export type SimEvent =
   | { type: 'jump'; iceBoost: boolean; x: number; y: number }
   | { type: 'dash'; x: number; y: number; dir: number }
   | { type: 'land'; x: number; y: number; speed: number }
-  | { type: 'budBounce'; id: number; boosted: boolean; x: number; y: number }
+  | { type: 'budBounce'; id: number; x: number; y: number }
   | { type: 'bellHit'; id: number; kind: BellKind; x: number; y: number; precise: boolean; chain: number }
   | { type: 'bellBlocked'; id: number; needSeason: SeasonId; x: number; y: number }
   | { type: 'guardShatter'; x: number; y: number }
   | { type: 'guardClank'; x: number; y: number }
   | { type: 'leaf'; id: number; season: SeasonId; x: number; y: number; total: number }
   | { type: 'respawn'; reason: 'fall' | 'water' | 'guard' | 'thorns' | 'icicle' | 'manual'; x: number; y: number }
+  | { type: 'roomEnter'; room: number; id: string }
+  | { type: 'roomClear'; room: number; id: string }
 
 export interface SeasonSimulation {
   style: 0 | 1
@@ -300,6 +350,11 @@ export interface SeasonSimulation {
   bestAerialCombo: number
   player: SeasonPlayer
   slabs: SeasonSlab[]
+  rooms: CourseRoom[]
+  roomIndex: number
+  /** Events completed in the current room attempt; reset by enterRoom/respawnAtCheckpoint. */
+  roomSwitchedSeasons: SeasonId[]
+  roomHitBellIds: number[]
   buds: BlossomBud[]
   barriers: IceBarrier[]
   icicles: HangingIcicle[]
@@ -320,7 +375,6 @@ export interface SeasonSimulation {
   thornResets: number
   icicleResets: number
   budBounces: number
-  budSlashBoosts: number
   iceSlideJumps: number
   lotusTouches: number
   crumbleTouches: number
@@ -334,209 +388,165 @@ export interface SeasonSimulation {
 
 export const SECTION_TITLES: readonly string[] = [
   '01/06 · 冰河与花风',
-  '02/06 · 荷叶破冰与秋风铃',
+  '02/06 · 荷叶与风廊',
   '03/06 · 雪棘与融锥',
-  '04/06 · 落叶脆板与摇铃连打',
-  '05/06 · 留影双阵与冰影破局',
-  '06/06 · 四季协奏终章',
-  '终点 · 小型 3D 打印终端',
+  '04/06 · 落叶钟井',
+  '05/06 · 双影塔',
+  '06/06 · 四时协奏终章',
+  '终点 · 顶部打印终端',
 ]
 
 export const SECTION_HINTS: readonly string[] = [
-  '01/06 冰河与花风：按 4 切「冬」冰滑助跳越过冻溪，到花苞处按 1 切「春」踩或 ↓+J 强弹上高台',
-  '02/06 荷叶破冰：按 2 切「夏」轻点荷叶浮台冲过融冰击热铃，空中切 3「秋」乘顺风连击双铜铃',
-  '03/06 雪棘与融锥：按 4 切「冬」安全滑过雪盖荆棘，空中切 2「夏」融冰锥击热铃，再切 1「春」击藤蔓铃上高台',
-  '04/06 脆板连打：按 3 切「秋」疾跑脆叶台起飞，空中交替 3「秋」顺风铃与 4「冬」霜冻摇铃完成四连击',
-  '05/06 留影双阵：按 4 切「冬」冻住守卫 #1 并 J 斩碎借力，空中切 2「夏」融冰锥击热铃，再切 4 斩守卫 #2',
-  '06/06 四季协奏：零落地终段！1 春花苞起飞 → 2 夏融冰热铃 → 3 秋顺风双铃 → 4 冬冻摇铃与守卫落冰桥！',
-  '已抵达小型 3D 打印终端 · 按 E 实体打印返回 3D 巨型相片桌！',
+  '01 冰河与花风：这一章要读懂「水」和「花」的关系。失败就回本房入口。',
+  '02 荷叶与风廊：夏热铃升空后切秋，顺着延展的秋风去最右；回旋秋铃会把你送回来。',
+  '03 雪棘与融锥：安全与致命，会随季节翻转；三枚铃要一口气连起来。',
+  '04 落叶钟井：只有向上的钟声才是主路。',
+  '05 双影塔：几乎没有喘息的地面，记住每次弹起后该做什么。',
+  '06 四时协奏：四时的顺序，就是最后两间房的骨架。',
+  '已抵达顶部打印终端 · 按 E 实体打印返回 3D 巨型相片桌！',
 ]
 
-function makeSlabs(): SeasonSlab[] {
-  const defs: readonly Omit<SeasonSlab, 'stateTimer' | 'brokenTimer' | 'sinkOffset'>[] = [
-    // Section 01: Start -> Frozen Stream -> Spring Meadow -> Island 1
-    { id: 0, x: -120, y: 660, w: 640, visualType: 0, kind: 'stone', checkpointSection: 0, label: '起点露台' },
-    { id: 1, x: 510, y: 660, w: 495, visualType: 1, kind: 'water', label: '冬霜冻溪' },
-    { id: 2, x: 1135, y: 660, w: 400, visualType: 1, kind: 'stone', label: '花苞石台' },
-    { id: 3, x: 1585, y: 480, w: 320, visualType: 0, kind: 'stone', checkpointSection: 1, label: '晴澜荷台' },
-    // Section 02: Sinking Lotus Pads -> (Summer Melt + Thermal + Autumn Tailwind + 2 Bells) -> Island 2
-    { id: 4, x: 1965, y: 492, w: 205, visualType: 2, kind: 'lotus', label: '荷叶浮台一' },
-    { id: 5, x: 2215, y: 484, w: 200, visualType: 2, kind: 'lotus', label: '荷叶浮台二' },
-    { id: 6, x: 3720, y: 480, w: 440, visualType: 0, kind: 'stone', checkpointSection: 2, label: '双极观景台' },
-    // Section 03: Snow-Capped Thorns Runway -> (Summer Melt Icicle + Thermal + Spring Vine Bell) -> Upper Terrace Island 3
-    { id: 7, x: 4150, y: 480, w: 490, visualType: 1, kind: 'thorns', label: '雪盖荆棘道' },
-    { id: 8, x: 5510, y: 360, w: 430, visualType: 0, kind: 'stone', checkpointSection: 3, label: '高空藤廊台' },
-    // Section 04: Crumbling Leaf Ledges -> (Autumn/Winter 4-Bell Shio Chain + Tailwind) -> Island 4
-    { id: 9, x: 6000, y: 372, w: 175, visualType: 2, kind: 'crumbling', label: '落叶脆板一' },
-    { id: 10, x: 6235, y: 376, w: 175, visualType: 2, kind: 'crumbling', label: '落叶脆板二' },
-    { id: 11, x: 7780, y: 475, w: 380, visualType: 0, kind: 'stone', checkpointSection: 4, label: '留影门廊' },
-    // Section 05: Double Guard Terraces -> Island 5
-    { id: 12, x: 8150, y: 475, w: 345, visualType: 1, kind: 'stone', label: '守卫台一' },
-    { id: 13, x: 8940, y: 465, w: 340, visualType: 1, kind: 'stone', label: '守卫台二' },
-    { id: 14, x: 9345, y: 440, w: 375, visualType: 0, kind: 'stone', checkpointSection: 5, label: '协奏起跳台' },
-    // Section 06: Zero-Ground 4-Season Finale -> Frozen Waterfall Pier -> Printer Sanctuary
-    { id: 15, x: 11170, y: 470, w: 420, visualType: 1, kind: 'water', label: '冻瀑终桥' },
-    { id: 16, x: 11580, y: 470, w: 660, visualType: 0, kind: 'stone', checkpointSection: 6, label: '打印终台' },
-  ]
-  return defs.map((d) => ({ ...d, stateTimer: 0, brokenTimer: 0, sinkOffset: 0 }))
-}
+/**
+ * Turn the local-coordinate room scripts into one mutable simulation world. Rooms are placed
+ * in disjoint world slots only to keep collision arrays simple; gameplay is camera-locked to
+ * the current room and room exits advance by room index, never by walking along a long map.
+ */
+function buildCourseWorld(): {
+  slabs: SeasonSlab[]
+  buds: BlossomBud[]
+  barriers: IceBarrier[]
+  icicles: HangingIcicle[]
+  tailwinds: TailwindTunnel[]
+  bells: SeasonBell[]
+  guards: SnapshotGuard[]
+  leaves: SeasonLeaf[]
+  rooms: CourseRoom[]
+} {
+  const slabs: SeasonSlab[] = []
+  const buds: BlossomBud[] = []
+  const barriers: IceBarrier[] = []
+  const icicles: HangingIcicle[] = []
+  const tailwinds: TailwindTunnel[] = []
+  const bells: SeasonBell[] = []
+  const leaves: SeasonLeaf[] = []
+  const rooms: CourseRoom[] = []
 
-function makeBuds(): BlossomBud[] {
-  return [
-    {
-      id: 0,
-      x: 1445,
-      y: 660,
-      bounceVy: 1280,
-      slashBounceVy: 1380,
-      updraftLeft: 1375,
-      updraftRight: 1560,
-      updraftTopY: 255,
-      cooldown: 0,
-      pulse: 0,
-    },
-    {
-      id: 1,
-      x: 9655,
-      y: 440,
-      bounceVy: 1265,
-      slashBounceVy: 1370,
-      updraftLeft: 9585,
-      updraftRight: 9770,
-      updraftTopY: 130,
-      cooldown: 0,
-      pulse: 0,
-    },
-  ]
-}
+  for (let index = 0; index < ROOM_SPECS.length; index++) {
+    const spec = ROOM_SPECS[index]!
+    const originX = courseRoomOriginX(index)
+    const localSlabs = new Map<string, SeasonSlab>()
+    for (const def of spec.slabs) {
+      const kind = def.kind ?? 'stone'
+      if (localSlabs.has(def.key)) throw new Error(`room ${spec.id}: duplicate slab key ${def.key}`)
+      const slab: SeasonSlab = {
+        id: slabs.length,
+        x: originX + def.x,
+        y: def.y,
+        w: def.w,
+        visualType: def.visualType ?? (kind === 'stone' ? 0 : kind === 'thorns' || kind === 'water' ? 1 : 2),
+        kind,
+        label: def.label ?? def.key,
+        stateTimer: 0,
+        brokenTimer: 0,
+        sinkOffset: 0,
+      }
+      slabs.push(slab)
+      localSlabs.set(def.key, slab)
+    }
 
-function makeBarriers(): IceBarrier[] {
-  return [
-    { id: 0, x: 2430, y: 265, w: 36, h: 230, meltVisual: 0 },
-    { id: 1, x: 9835, y: 120, w: 36, h: 270, meltVisual: 0 },
-  ]
-}
+    const localBells = new Map<string, SeasonBell>()
+    for (const def of spec.bells ?? []) {
+      if (localBells.has(def.key)) throw new Error(`room ${spec.id}: duplicate bell key ${def.key}`)
+      const retractedY = def.kind === 'vine' ? def.baseY - 195 : def.baseY
+      const season: SeasonId =
+        def.kind === 'vine' ? 'spring' : def.kind === 'thermal' ? 'summer' : def.kind === 'autumn' ? 'autumn' : 'winter'
+      const bell: SeasonBell = {
+        id: bells.length,
+        x: originX + def.x,
+        baseY: def.baseY,
+        retractedY,
+        y: def.kind === 'vine' ? retractedY : def.baseY,
+        kind: def.kind,
+        season,
+        sway: def.sway ?? 0,
+        height: def.height ?? 230,
+        speed: def.speed ?? 540,
+        targetX: originX + def.targetX,
+        targetY: def.targetY,
+        ...(def.forceDir === undefined ? {} : { forceDir: def.forceDir }),
+        ring: 0,
+        lock: 0,
+        lit: false,
+        hitDir: 1,
+        kick: 0,
+      }
+      bells.push(bell)
+      localBells.set(def.key, bell)
+    }
 
-function makeIcicles(): HangingIcicle[] {
-  return [
-    { id: 0, x: 4735, y: 215, w: 56, h: 205, meltVisual: 0 },
-    { id: 1, x: 8515, y: 200, w: 56, h: 220, meltVisual: 0 },
-  ]
-}
+    for (const def of spec.buds ?? []) {
+      buds.push({
+        id: buds.length,
+        x: originX + def.x,
+        y: def.y,
+        bounceVy: def.bounceVy ?? 1280,
+        updraftLeft: originX + (def.updraftLeft ?? def.x - 130),
+        updraftRight: originX + (def.updraftRight ?? def.x + 230),
+        updraftTopY: def.updraftTopY ?? def.y - 440,
+        cooldown: 0,
+        pulse: 0,
+      })
+    }
+    for (const def of spec.barriers ?? []) {
+      barriers.push({ id: barriers.length, x: originX + def.x, y: def.y, w: def.w, h: def.h, meltVisual: 0 })
+    }
+    for (const def of spec.icicles ?? []) {
+      icicles.push({ id: icicles.length, x: originX + def.x, y: def.y, w: def.w, h: def.h, meltVisual: 0 })
+    }
+    for (const def of spec.tailwinds ?? []) {
+      tailwinds.push({ id: tailwinds.length, x: originX + def.x, y: def.y, w: def.w, h: def.h, boostVx: def.boostVx ?? 650 })
+    }
+    for (const def of spec.leaves ?? []) {
+      if (leaves.some((leaf) => leaf.id === def.id)) throw new Error(`duplicate leaf id ${def.id}`)
+      leaves.push({ id: def.id, season: def.season, x: originX + def.x, y: def.y, taken: false })
+    }
 
-function makeTailwinds(): TailwindTunnel[] {
-  return [
-    { id: 0, x: 2840, y: 205, w: 560, h: 260, boostVx: 650 },
-    { id: 1, x: 6430, y: 200, w: 1030, h: 265, boostVx: 640 },
-    { id: 2, x: 10180, y: 145, w: 720, h: 290, boostVx: 655 },
-  ]
-}
-
-function makeBells(): SeasonBell[] {
-  const defs: readonly [number, number, BellKind, SeasonId, number, number, number, number, number][] = [
-    // Section 02: Summer Thermal -> Autumn Chime 1 -> Autumn Chime 2 -> Island 2
-    [2610, 455, 'thermal', 'summer', 0, 275, 540, 3020, 395],
-    [3060, 390, 'autumn', 'autumn', 0, 200, 560, 3415, 385],
-    [3445, 380, 'autumn', 'autumn', 0, 205, 560, 3845, 470],
-    // Section 03: Summer Thermal -> Spring Vine-Sprouted Chime -> Upper Terrace Island 3
-    [4870, 430, 'thermal', 'summer', 0, 275, 535, 5205, 345],
-    [5235, 345, 'vine', 'spring', 0, 215, 540, 5605, 355],
-    // Section 04: 4-Bell Alternating Autumn & Swaying Winter Chain -> Island 4
-    [6560, 385, 'autumn', 'autumn', 0, 195, 550, 6860, 385],
-    [6885, 380, 'winter', 'winter', 46, 200, 550, 7190, 380],
-    [7215, 375, 'autumn', 'autumn', 0, 195, 550, 7510, 385],
-    [7535, 380, 'winter', 'winter', 46, 205, 560, 7895, 465],
-    // Section 05: Summer Thermal bridging Guard #1 to Guard #2
-    [8640, 415, 'thermal', 'summer', 0, 285, 540, 9045, 445],
-    // Section 06: Zero-Ground Four-Season Concert Finale
-    [9975, 345, 'thermal', 'summer', 0, 255, 550, 10285, 335],
-    [10310, 335, 'autumn', 'autumn', 0, 195, 555, 10610, 345],
-    [10635, 345, 'autumn', 'autumn', 0, 195, 555, 10940, 365],
-    [10965, 365, 'winter', 'winter', 44, 205, 540, 11260, 450],
-  ]
-  return defs.map(([x, baseY, kind, season, sway, height, speed, targetX, targetY], id) => ({
-    id,
-    x,
-    baseY,
-    retractedY: kind === 'vine' ? baseY - 195 : baseY,
-    y: kind === 'vine' ? baseY - 195 : baseY,
-    kind,
-    season,
-    sway,
-    height,
-    speed,
-    targetX,
-    targetY,
-    ring: 0,
-    lock: 0,
-    lit: false,
-    hitDir: 1,
-    kick: 0,
-  }))
-}
-
-function makeGuards(): SnapshotGuard[] {
-  return [
-    {
-      id: 'guard-twin-1',
-      slabId: 12,
-      homeX: 8360,
-      minX: 8250,
-      maxX: 8445,
-      y: 475,
-      x: 8360,
-      dir: -1,
-      broken: false,
-      flash: 0,
-      phase: 'patrol',
-      timer: 2.0,
-      pulse: 0,
-      frozen: false,
-    },
-    {
-      id: 'guard-twin-2',
-      slabId: 13,
-      homeX: 9130,
-      minX: 9025,
-      maxX: 9225,
-      y: 465,
-      x: 9130,
-      dir: -1,
-      broken: false,
-      flash: 0,
-      phase: 'patrol',
-      timer: 2.3,
-      pulse: 0,
-      frozen: false,
-    },
-    {
-      id: 'guard-finale',
-      slabId: 15,
-      homeX: 11345,
-      minX: 11245,
-      maxX: 11465,
-      y: 470,
-      x: 11345,
-      dir: -1,
-      broken: false,
-      flash: 0,
-      phase: 'patrol',
-      timer: 2.1,
-      pulse: 0,
-      frozen: false,
-    },
-  ]
-}
-
-function makeLeaves(): SeasonLeaf[] {
-  return [
-    { id: 0, season: 'spring', x: 1520, y: 395, taken: false },
-    { id: 1, season: 'summer', x: 2810, y: 150, taken: false },
-    { id: 2, season: 'spring', x: 5400, y: 80, taken: false },
-    { id: 3, season: 'autumn', x: 7375, y: 115, taken: false },
-    { id: 4, season: 'winter', x: 9260, y: 245, taken: false },
-    { id: 5, season: 'winter', x: 11415, y: 195, taken: false },
-  ]
+    const entrySlab = localSlabs.get(spec.entry.slab)
+    if (!entrySlab) throw new Error(`room ${spec.id}: missing entry slab ${spec.entry.slab}`)
+    const portal = spec.portal
+      ? { x: originX + spec.portal.x, y: spec.portal.y, r: spec.portal.r ?? COURSE_PORTAL_RADIUS }
+      : undefined
+    const terminalDef = spec.terminal
+    const terminalSlab = terminalDef ? localSlabs.get(terminalDef.slab) : undefined
+    if (terminalDef && !terminalSlab) throw new Error(`room ${spec.id}: missing terminal slab ${terminalDef.slab}`)
+    const requiredBellIds = spec.requiredBells.map((key) => {
+      const found = localBells.get(key)
+      if (!found) throw new Error(`room ${spec.id}: missing required bell ${key}`)
+      return found.id
+    })
+    rooms.push({
+      index,
+      id: spec.id,
+      chapter: spec.chapter,
+      slot: spec.slot,
+      title: spec.title,
+      hint: spec.hint,
+      originX,
+      width: COURSE_ROOM_WIDTH,
+      height: COURSE_ROOM_HEIGHT,
+      entrySeason: spec.entrySeason,
+      entryX: originX + spec.entry.x,
+      entryFacing: spec.entry.facing ?? 1,
+      entrySlab,
+      portal,
+      terminal: terminalDef && terminalSlab ? { x: originX + terminalDef.x, y: terminalDef.y, slab: terminalSlab } : undefined,
+      requiredSeasons: [...spec.requiredSeasons],
+      requiredBellKeys: [...spec.requiredBells],
+      requiredBellIds,
+    })
+  }
+  leaves.sort((a, b) => a.id - b.id)
+  return { slabs, buds, barriers, icicles, tailwinds, bells, guards: [], leaves, rooms }
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -569,6 +579,32 @@ export function isBellActive(bell: SeasonBell, season: SeasonId): boolean {
   return bell.season === season
 }
 
+export function getActiveRoom(sim: SeasonSimulation): CourseRoom | null {
+  const room = sim.rooms[sim.roomIndex]
+  if (!room) return null
+  // Custom free-scroll courses (e.g. Level 2 windclock) replace sim.slabs after createSeasonSimulation().
+  return sim.slabs.includes(room.entrySlab) ? room : null
+}
+
+/**
+ * The authored exit gate. Required seasons are an ordered subsequence of actual switches,
+ * the current season must be the last required one (pressing a missing season briefly is not
+ * enough), and every required bell must have been rung since room entry/respawn.
+ */
+export function roomRequirementsMet(sim: SeasonSimulation): boolean {
+  const room = getActiveRoom(sim)
+  if (!room) return false
+  let sequence = 0
+  for (const season of sim.roomSwitchedSeasons) {
+    if (sequence < room.requiredSeasons.length && season === room.requiredSeasons[sequence]) sequence++
+  }
+  if (sequence !== room.requiredSeasons.length) return false
+  if (room.requiredSeasons.length > 0 && sim.season !== room.requiredSeasons[room.requiredSeasons.length - 1]) return false
+  return (
+    room.requiredBellIds.every((id) => sim.roomHitBellIds.includes(id))
+  )
+}
+
 export function groundedAt(x: number, slab: SeasonSlab): boolean {
   return x > slab.x - 10 && x < slab.x + slab.w + 10
 }
@@ -587,18 +623,12 @@ export function computeFlightTime(rise: number, startY: number, targetY: number)
   return tFastUp + 2 * tApex + tFastDown
 }
 
-export function checkpointForSection(slabs: readonly SeasonSlab[], sectionId: number): { x: number; ground: SeasonSlab } {
-  const map: Record<number, { slabId: number; x: number }> = {
-    0: { slabId: 0, x: 185 },
-    1: { slabId: 3, x: 1680 },
-    2: { slabId: 6, x: 3845 },
-    3: { slabId: 8, x: 5625 },
-    4: { slabId: 11, x: 7895 },
-    5: { slabId: 14, x: 9455 },
-    6: { slabId: 16, x: 11710 },
-  }
-  const entry = map[sectionId] ?? map[0]!
-  return { x: entry.x, ground: slabs[entry.slabId]! }
+/** First room of a chapter for snapshot/re-entry; section 6 starts at the final room entry. */
+export function roomIndexForSection(sectionId: number): number {
+  if (ROOM_SPECS.length === 0) return 0
+  if (sectionId >= 6) return ROOM_SPECS.length - 1
+  const found = ROOM_SPECS.findIndex((room) => room.chapter === sectionId)
+  return found < 0 ? 0 : found
 }
 
 function makePlayer(x: number, ground: SeasonSlab): SeasonPlayer {
@@ -638,17 +668,23 @@ export function createSeasonSimulation(options?: {
   style?: 0 | 1
   acUnlocked?: boolean
   initialSeason?: SeasonId
+  room?: number
 }): SeasonSimulation {
-  const slabs = makeSlabs()
-  const start = checkpointForSection(slabs, 0)
+  const world = buildCourseWorld()
+  if (world.rooms.length === 0) throw new Error('season course has no rooms')
+  const startRoomIndex = clampRoomIndex(options?.room ?? 0, world.rooms.length)
+  const startRoom = world.rooms[startRoomIndex]!
+  const start = { x: startRoom.entryX, ground: startRoom.entrySlab }
   const acUnlocked = options?.acUnlocked ?? false
-  const initialSeason = acUnlocked ? (options?.initialSeason ?? 'autumn') : 'autumn'
-  const bells = makeBells()
+  const initialSeason = acUnlocked ? (options?.initialSeason ?? startRoom.entrySeason) : 'autumn'
+  const bells = world.bells
   for (const b of bells) {
     if (b.kind === 'vine') b.y = initialSeason === 'spring' ? b.baseY : b.retractedY
   }
-  const guards = makeGuards()
+  const guards = world.guards
   for (const g of guards) g.frozen = initialSeason === 'winter'
+  const player = makePlayer(start.x, start.ground)
+  player.face = startRoom.entryFacing
 
   return {
     style: options?.style ?? 0,
@@ -661,16 +697,20 @@ export function createSeasonSimulation(options?: {
     seasonSwitches: 0,
     aerialCombo: 0,
     bestAerialCombo: 0,
-    player: makePlayer(start.x, start.ground),
-    slabs,
-    buds: makeBuds(),
-    barriers: makeBarriers(),
-    icicles: makeIcicles(),
-    tailwinds: makeTailwinds(),
+    player,
+    slabs: world.slabs,
+    rooms: world.rooms,
+    roomIndex: startRoomIndex,
+    roomSwitchedSeasons: [],
+    roomHitBellIds: [],
+    buds: world.buds,
+    barriers: world.barriers,
+    icicles: world.icicles,
+    tailwinds: world.tailwinds,
     bells,
     guards,
-    leaves: makeLeaves(),
-    section: 0,
+    leaves: world.leaves,
+    section: Math.min(5, startRoom.chapter),
     checkpoint: start,
     runHits: 0,
     bestChain: 0,
@@ -683,7 +723,6 @@ export function createSeasonSimulation(options?: {
     thornResets: 0,
     icicleResets: 0,
     budBounces: 0,
-    budSlashBoosts: 0,
     iceSlideJumps: 0,
     lotusTouches: 0,
     crumbleTouches: 0,
@@ -696,6 +735,10 @@ export function createSeasonSimulation(options?: {
   }
 }
 
+function clampRoomIndex(index: number, count: number): number {
+  return Math.max(0, Math.min(count - 1, Math.trunc(index)))
+}
+
 export function switchSeason(sim: SeasonSimulation, next: SeasonId): boolean {
   if (!sim.acUnlocked) {
     sim.events.push({ type: 'seasonLocked', season: next })
@@ -704,6 +747,7 @@ export function switchSeason(sim: SeasonSimulation, next: SeasonId): boolean {
   if (sim.season === next) return false
   const midAir = !sim.player.on
   sim.season = next
+  if (!sim.roomSwitchedSeasons.includes(next)) sim.roomSwitchedSeasons.push(next)
   sim.seasonRipple = 1
   sim.seasonRippleX = sim.player.x
   sim.seasonRippleY = sim.player.y - 44
@@ -779,18 +823,6 @@ export function findTargetBell(
   return nearest
 }
 
-export function findTargetBud(sim: SeasonSimulation): BlossomBud | null {
-  if (sim.season !== 'spring') return null
-  const p = sim.player
-  for (const bud of sim.buds) {
-    if (bud.cooldown > 0) continue
-    const dx = bud.x - p.x
-    const dy = bud.y - 16 - (p.y - 44)
-    if (Math.abs(dx) <= 125 && dy >= -24 && dy <= 165) return bud
-  }
-  return null
-}
-
 export function findTargetGuard(sim: SeasonSimulation, wide = false): SnapshotGuard | null {
   const p = sim.player
   let nearest: SnapshotGuard | null = null
@@ -811,28 +843,73 @@ export function findTargetGuard(sim: SeasonSimulation, wide = false): SnapshotGu
   return nearest
 }
 
-export function respawnAtCheckpoint(
-  sim: SeasonSimulation,
-  reason: 'fall' | 'water' | 'guard' | 'thorns' | 'icicle' | 'manual',
-): void {
-  sim.player = makePlayer(sim.checkpoint.x, sim.checkpoint.ground)
-  sim.player.invuln = reason === 'guard' ? 0.78 : 0.35
-  sim.freeze = 0
-  sim.aerialCombo = 0
-  sim.bufferedJump = 0
-  sim.bufferedDash = 0
-  sim.bufferedAttack = 0
+/** Reset only the mechanic state owned by a room (player/global scores/leaf pickups stay intact). */
+function resetRoomMechanisms(sim: SeasonSimulation, roomIndex: number): void {
+  const room = sim.rooms[roomIndex]
+  if (!room) return
+  const inRoom = (x: number): boolean => x >= room.originX && x < room.originX + room.width
   for (const s of sim.slabs) {
+    if (!inRoom(s.x)) continue
     s.stateTimer = 0
     s.brokenTimer = 0
     s.sinkOffset = 0
   }
   for (const b of sim.bells) {
+    if (!inRoom(b.x)) continue
     b.lock = 0
     b.ring = 0
     b.kick = 0
+    b.y = b.kind === 'vine' ? (sim.season === 'spring' ? b.baseY : b.retractedY) : b.baseY
   }
-  for (const bud of sim.buds) bud.cooldown = 0
+  for (const bud of sim.buds) {
+    if (!inRoom(bud.x)) continue
+    bud.cooldown = 0
+    bud.pulse = 0
+  }
+  for (const wall of sim.barriers) {
+    if (inRoom(wall.x)) wall.meltVisual = 0
+  }
+  for (const ice of sim.icicles) {
+    if (inRoom(ice.x)) ice.meltVisual = 0
+  }
+}
+
+export function respawnAtCheckpoint(
+  sim: SeasonSimulation,
+  reason: 'fall' | 'water' | 'guard' | 'thorns' | 'icicle' | 'manual',
+): void {
+  const room = getActiveRoom(sim)
+  if (room) {
+    if (sim.acUnlocked) sim.season = room.entrySeason
+    resetRoomMechanisms(sim, sim.roomIndex)
+  } else {
+    for (const s of sim.slabs) {
+      s.stateTimer = 0
+      s.brokenTimer = 0
+      s.sinkOffset = 0
+    }
+    for (const b of sim.bells) {
+      b.lock = 0
+      b.ring = 0
+      b.kick = 0
+      b.y = b.kind === 'vine' ? (sim.season === 'spring' ? b.baseY : b.retractedY) : b.baseY
+    }
+    for (const bud of sim.buds) {
+      bud.cooldown = 0
+      bud.pulse = 0
+    }
+    for (const wall of sim.barriers) wall.meltVisual = 0
+    for (const ice of sim.icicles) ice.meltVisual = 0
+  }
+  sim.player = makePlayer(sim.checkpoint.x, sim.checkpoint.ground)
+  sim.player.invuln = reason === 'guard' ? 0.78 : 0.35
+  sim.roomSwitchedSeasons = []
+  sim.roomHitBellIds = []
+  sim.freeze = 0
+  sim.aerialCombo = 0
+  sim.bufferedJump = 0
+  sim.bufferedDash = 0
+  sim.bufferedAttack = 0
   for (const g of sim.guards) {
     if (g.broken) continue
     g.x = g.homeX
@@ -844,12 +921,36 @@ export function respawnAtCheckpoint(
     g.frozen = sim.season === 'winter'
   }
   sim.nearTerminal = false
+  if (room) sim.section = Math.min(5, room.chapter)
   if (reason === 'guard') sim.guardResets++
   else if (reason === 'water') sim.waterResets++
   else if (reason === 'thorns') sim.thornResets++
   else if (reason === 'icicle') sim.icicleResets++
   else if (reason === 'fall') sim.fallResets++
   sim.events.push({ type: 'respawn', reason, x: sim.player.x, y: sim.player.y })
+}
+
+/** Move to another single-screen room and reset its entry state; chapter progress is clamped to 0..5. */
+export function enterRoom(sim: SeasonSimulation, roomIndex: number): boolean {
+  const room = sim.rooms[roomIndex]
+  if (!room) return false
+  sim.roomIndex = roomIndex
+  sim.section = Math.min(5, room.chapter)
+  sim.checkpoint = { x: room.entryX, ground: room.entrySlab }
+  sim.roomSwitchedSeasons = []
+  sim.roomHitBellIds = []
+  if (sim.acUnlocked) sim.season = room.entrySeason
+  resetRoomMechanisms(sim, roomIndex)
+  sim.player = makePlayer(room.entryX, room.entrySlab)
+  sim.player.face = room.entryFacing
+  sim.aerialCombo = 0
+  sim.freeze = 0
+  sim.nearTerminal = false
+  sim.bufferedJump = 0
+  sim.bufferedDash = 0
+  sim.bufferedAttack = 0
+  sim.events.push({ type: 'roomEnter', room: roomIndex, id: room.id })
+  return true
 }
 
 function computeBellImpulse(bell: SeasonBell, rise: number, playerX: number, playerY: number, dir: number): number {
@@ -1118,10 +1219,6 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
     if (nextSlab) {
       p.on = nextSlab
       p.y = nextSlab.y + nextSlab.sinkOffset
-      if (nextSlab.checkpointSection !== undefined && nextSlab.checkpointSection > sim.section) {
-        sim.section = nextSlab.checkpointSection
-        sim.checkpoint = checkpointForSection(sim.slabs, nextSlab.checkpointSection)
-      }
     } else {
       p.on = null
       if (p.dash) p.airDash = 0
@@ -1158,7 +1255,7 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
         sim.budBounces++
         sim.aerialCombo++
         sim.bestAerialCombo = Math.max(sim.bestAerialCombo, sim.aerialCombo)
-        sim.events.push({ type: 'budBounce', id: bud.id, boosted: false, x: bud.x, y: bud.y })
+        sim.events.push({ type: 'budBounce', id: bud.id, x: bud.x, y: bud.y })
       }
     }
   }
@@ -1202,10 +1299,6 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
       sim.aerialCombo = 0
       p.land = impact > 650 ? 0.09 : 0.045
       if (impact > 240) sim.events.push({ type: 'land', x: p.x, y: p.y, speed: impact })
-      if (landing.checkpointSection !== undefined && landing.checkpointSection > sim.section) {
-        sim.section = landing.checkpointSection
-        sim.checkpoint = checkpointForSection(sim.slabs, landing.checkpointSection)
-      }
     }
   }
 
@@ -1247,12 +1340,13 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
     }
   }
 
-  // Melee / Down-Slash Resolution: 1) Active Bell -> 2) Bloomed Blossom Bud (↓+J 春绽强弹) -> 3) Frozen Guard
+  // Melee resolution: active bell first, then Frozen Guard. A down-slash never boosts off a blossom bud.
   let hitSomething = false
   if (!p.hit && p.strike > 0.008) {
     const activeBell = findTargetBell(sim, dx, input.down, false, false)
     if (activeBell) {
-      const side = dx || Math.sign(p.vx) || p.face
+      const side = activeBell.forceDir ?? (dx || Math.sign(p.vx) || p.face)
+      const launchDir = activeBell.forceDir ?? dx
       const plunge = input.down && !p.on
       const precise = Math.hypot(activeBell.x - p.x, activeBell.y - p.y + 46) < 98
       const maxRise = activeBell.kind === 'thermal' ? 465 : activeBell.kind === 'vine' ? 440 : 390
@@ -1271,8 +1365,8 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
       p.dash = 0
       p.land = 0
       p.vy = -Math.sqrt(2 * 3300 * rise)
-      const impulse = dx ? computeBellImpulse(activeBell, rise, p.x, p.y, dx) : activeBell.speed
-      p.vx = dx ? dx * impulse : plunge ? 0 : side * Math.min(200, Math.abs(p.vx) * 0.45)
+      const impulse = launchDir ? computeBellImpulse(activeBell, rise, p.x, p.y, launchDir) : activeBell.speed
+      p.vx = launchDir ? launchDir * impulse : plunge ? 0 : side * Math.min(200, Math.abs(p.vx) * 0.45)
       p.on = null
       p.grace = 0
       p.bounce = 1.18
@@ -1290,6 +1384,7 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
       sim.bestAerialCombo = Math.max(sim.bestAerialCombo, sim.aerialCombo)
       sim.freeze = precise ? 0.036 : 0.022
       hitSomething = true
+      if (!sim.roomHitBellIds.includes(activeBell.id)) sim.roomHitBellIds.push(activeBell.id)
       sim.events.push({
         type: 'bellHit',
         id: activeBell.id,
@@ -1300,42 +1395,16 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
         chain: p.chain,
       })
     } else {
-      // Check down-slash on Spring Blossom Bud (「春绽强弹」)
-      const bud = input.down ? findTargetBud(sim) : null
-      if (bud) {
+      const inactiveBell = findTargetBell(sim, dx, input.down, false, true)
+      if (inactiveBell && !isBellActive(inactiveBell, sim.season)) {
         p.hit = true
-        p.on = null
-        p.dash = 0
-        p.grace = 0
-        p.vy = -bud.slashBounceVy
-        p.bounce = 0.82
-        p.boost = Math.max(Math.abs(p.vx), 495)
-        p.airDash = 1
-        p.dashCD = 0
-        p.refresh = 0.42
-        p.usedBell = -1
-        bud.cooldown = 0.24
-        bud.pulse = 1
-        sim.budBounces++
-        sim.budSlashBoosts++
-        sim.runHits++
-        sim.aerialCombo++
-        sim.bestAerialCombo = Math.max(sim.bestAerialCombo, sim.aerialCombo)
-        sim.freeze = 0.032
-        hitSomething = true
-        sim.events.push({ type: 'budBounce', id: bud.id, boosted: true, x: bud.x, y: bud.y })
-      } else {
-        const inactiveBell = findTargetBell(sim, dx, input.down, false, true)
-        if (inactiveBell && !isBellActive(inactiveBell, sim.season)) {
-          p.hit = true
-          sim.events.push({
-            type: 'bellBlocked',
-            id: inactiveBell.id,
-            needSeason: inactiveBell.season,
-            x: inactiveBell.x,
-            y: inactiveBell.y,
-          })
-        }
+        sim.events.push({
+          type: 'bellBlocked',
+          id: inactiveBell.id,
+          needSeason: inactiveBell.season,
+          x: inactiveBell.x,
+          y: inactiveBell.y,
+        })
       }
     }
   }
@@ -1450,9 +1519,40 @@ export function stepSeasonSimulation(sim: SeasonSimulation, input: SeasonInput, 
     }
   }
 
-  sim.nearTerminal = Math.abs(p.x - COURSE_TERMINAL.x) < 140 && Math.abs(p.y - COURSE_TERMINAL.y) < 92
+  const room = getActiveRoom(sim)
+  if (room) {
+    if (room.portal && roomRequirementsMet(sim)) {
+      const dx = p.x - room.portal.x
+      const dy = p.y - COURSE_PORTAL_BODY_OFFSET - room.portal.y
+      if (dx * dx + dy * dy <= room.portal.r * room.portal.r) {
+        const next = sim.roomIndex + 1
+        if (next < sim.rooms.length) {
+          sim.events.push({ type: 'roomClear', room: sim.roomIndex, id: room.id })
+          enterRoom(sim, next)
+          return
+        }
+      }
+    }
 
-  if (p.y > COURSE_WORLD_HEIGHT + 45) {
-    respawnAtCheckpoint(sim, 'fall')
+    sim.nearTerminal =
+      Boolean(room.terminal) &&
+      roomRequirementsMet(sim) &&
+      Math.abs(p.x - COURSE_TERMINAL.x) < 140 &&
+      Math.abs(p.y - COURSE_TERMINAL.y) < 92
+    if (sim.nearTerminal) sim.section = 6
+
+    if (
+      p.y > room.height + 45 ||
+      p.y < -70 ||
+      p.x < room.originX - 70 ||
+      p.x > room.originX + room.width + 70
+    ) {
+      respawnAtCheckpoint(sim, 'fall')
+    }
+  } else {
+    sim.nearTerminal = Math.abs(p.x - COURSE_TERMINAL.x) < 140 && Math.abs(p.y - COURSE_TERMINAL.y) < 92
+    if (p.y > COURSE_WORLD_HEIGHT + 45) {
+      respawnAtCheckpoint(sim, 'fall')
+    }
   }
 }

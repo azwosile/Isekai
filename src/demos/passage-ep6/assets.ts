@@ -14,7 +14,6 @@ export const PASSAGE_ASSET_URLS = {
   assets2d: './assets/world2d/assets2d.json',
   sylviaFullHigh: './assets/models/sylvia-full-high.glb',
   sylviaQ: './assets/models/sylvia-q-ep4-web.glb',
-  openingAudio: './assets/audio/passage-opening.mp3',
 } as const
 
 function svgMiniShot(a: string, b: string, c: string): string {

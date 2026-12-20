@@ -2,121 +2,304 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0e172c" />
-    <title>Isekai · 《试印版人生》白潮客厅 3D ↔ 四季回廊 2D 跨次元主工程</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1220" />
+    <title>试印版人生 · Isekai</title>
   </head>
   <body>
-    <main id="world" aria-label="Isekai 双世界主画布"></main>
+    <main id="app" data-phase="title">
+      <output id="renderStats" hidden aria-live="off"></output>
+      <div id="narration" aria-live="polite"></div>
+      <!-- Render Surfaces -->
+      <canvas id="gl" aria-label="白潮公寓 3D 舞台"></canvas>
+      <canvas id="filmFX" aria-hidden="true"></canvas>
+      <canvas id="level" aria-label="四季回廊第一关 2D 舞台" hidden></canvas>
 
-    <header class="hud-top">
-      <div class="hud-group">
-        <span class="glass-pill brand-pill">
-          <svg viewBox="0 0 40 44" aria-hidden="true">
-            <path d="M20 2 37 22 20 42 3 22Z M20 2v40 M3 22l17-9 17 9-17 9Z" />
-          </svg>
-          ISEKAI
-        </span>
-        <span id="dimBadge" class="glass-pill dim-badge">3D 白潮相片桌</span>
-        <span id="goalText" class="glass-pill goal-pill">① 桌面拾取空调遥控器（按 E）</span>
-      </div>
-
-      <div class="hud-group">
-        <div class="season-bar" role="group" aria-label="四季切换">
-          <button class="season-btn" data-season="spring" aria-pressed="false" disabled>1春</button>
-          <button class="season-btn" data-season="summer" aria-pressed="false" disabled>2夏</button>
-          <button class="season-btn" data-season="autumn" aria-pressed="true" disabled>3秋</button>
-          <button class="season-btn" data-season="winter" aria-pressed="false" disabled>4冬</button>
+      <!-- Loading Curtain -->
+      <section id="loading" class="loading-screen" aria-live="polite">
+        <div class="loading-card">
+          <div class="loading-eyebrow">ISEKAI · CHAPTER 01</div>
+          <div id="loadingText" class="loading-title">正在布置午夜卧室…</div>
+          <div class="loading-track">
+            <div id="loadingBar" class="loading-fill" style="width: 8%"></div>
+          </div>
         </div>
-        <span id="leafBadge" class="glass-pill">金叶 0/6</span>
-        <span id="printBadge" class="glass-pill">打印 ×0</span>
-      </div>
+      </section>
 
-      <div class="hud-group">
-        <button id="avatarToggleBtn" class="hud-btn accent" type="button" title="在 Q 版桌面与 EP6 等身客厅漫游间切换 (T)">
-          T 切EP6等身
-        </button>
-        <button id="quickSwitch" class="hud-btn primary" type="button" disabled>载入中…</button>
-        <button id="resetBtn" class="hud-btn" type="button" title="重置本局跨维进度">重开</button>
-      </div>
-
-      <nav class="hud-group hud-demos-row" aria-label="章节与旁支演示入口">
-        <a class="hud-btn primary" href="./opening.html" title="从序章卧室醒来、自由漫游、引导自拍跨缝到第一关连贯体验">序章→第一关</a>
-        <a class="hud-btn primary" href="./level2.html" title="独立试玩第二关 · 风的刻度">第二关</a>
-        <a class="hud-btn accent" href="./passage-ep6.html" title="EP6 等身举机自拍、相纸拍窗与跨缝入画演示">相纸之间</a>
-        <a class="hud-btn accent" href="./selfie-demo.html" title="白潮客厅 Q 版 2-bone IK 举机自拍与 8 mm 拼缝入画演示">自拍入画</a>
-        <a class="hud-btn accent" href="./prism-combat.html" title="第一关四季机制融合折光花灵三段小怪战">棱瓣花灵战</a>
-        <a class="hud-btn accent" href="./boss-preview.html" title="查看暗黑希尔薇娅 Boss 材质和 2D 小人阶段">Boss 预览</a>
-        <a class="hud-link" href="./demos/index.html" title="查看全部 16 份独立离线演示画廊">16 份演示</a>
+      <!-- Global Top-Right Compact Utility Controls -->
+      <nav id="utilityBar" class="utility-bar" aria-label="全局控制">
+        <button id="paletteBtn" class="util-btn" type="button" title="切换白潮光线 [C]" hidden>光线：月蓝</button>
+        <button id="qualityBtn" class="util-btn" type="button" title="L 切换画质 · P 查看帧率">画质：高</button>
+        <button id="audioBtn" class="util-btn" type="button" title="声音开关 [M]">声音：开</button>
+        <button id="helpBtn" class="util-btn" type="button" title="操作说明 [?]">操作</button>
       </nav>
-    </header>
 
-    <div id="hud2dStrip" class="hud-2d-strip" hidden>
-      <span id="sectionBadge" class="glass-pill">01/06 · 冰河与花风</span>
-      <span id="dashPill" class="glass-pill dash-pill" data-state="ready">冲刺 就绪</span>
-      <span id="comboBadge" class="glass-pill combo-pill" data-hot="false">单跳 · 精准切季</span>
-      <button id="quickUnlockBtn" class="hud-btn primary" type="button" hidden>一键体验四季</button>
-    </div>
+      <!-- Phase 1: Live 3D Bedroom Start / Title Screen -->
+      <section id="titleOverlay" class="title-overlay" aria-label="开始界面">
+        <div class="title-scrim" aria-hidden="true"></div>
+        <div class="title-panel">
+          <div class="title-mark" aria-hidden="true">
+            <span>ISEKAI</span>
+            <svg viewBox="0 0 124 86" fill="none" stroke="currentColor" stroke-width="1.4">
+              <circle cx="62" cy="43" r="37" opacity=".48" stroke-dasharray="1 4"/>
+              <path d="M29 43a33 33 0 0 1 52-27M95 43a33 33 0 0 1-52 27" opacity=".7"/>
+              <path d="M39 27C-14 66 36 69 83 47s28-34 9-29" opacity=".8"/>
+              <g transform="rotate(-12 62 43)">
+                <path fill="#102440" d="M43 20h38v46H43z"/>
+                <path d="M48 25h28v30H48zM48 50l9-9 6 6 5-5 8 8M59 60h6"/>
+                <path fill="currentColor" stroke="none" d="M64 29a6 6 0 1 0 7 8 6 6 0 0 1-7-8"/>
+              </g>
+              <path fill="currentColor" stroke="none" d="m88 6 2.3 8.7L99 17l-8.7 2.3L88 28l-2.3-8.7L77 17l8.7-2.3ZM31 52q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8ZM28 22l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z"/>
+              <circle cx="95" cy="52" r="2" fill="currentColor"/>
+            </svg>
+            <span>02:17</span>
+          </div>
+          <h1 class="title-main">试印版人生</h1>
+          <p class="subtitle">她在架上给自己的手办留了一个空位。</p>
+          <button id="startBtn" type="button" aria-keyshortcuts="Enter Space">
+            <span>开始游戏</span>
+          </button>
+          <button id="settingsBtn" type="button" aria-haspopup="dialog" aria-controls="helpModal">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+              <path d="m10 2-.6 2.3-2.1 1.2L5 5 3 8.5l1.7 1.7v3.6L3 15.5 5 19l2.3-.5 2.1 1.2L10 22h4l.6-2.3 2.1-1.2 2.3.5 2-3.5-1.7-1.7v-3.6L21 8.5 19 5l-2.3.5-2.1-1.2L14 2z"/>
+              <circle cx="12" cy="12" r="3.5"/>
+            </svg>
+            设置
+          </button>
+        </div>
+      </section>
 
-    <aside id="gpuPerfPanel" class="gpu-perf-panel" hidden aria-label="GPU 硬件加速性能监控">
-      <div class="gpu-perf-head">
-        <span>GPU 硬件加速监控</span>
-        <code id="perfFps">-- FPS · -- ms</code>
-      </div>
-      <div>显卡：<code id="perfGpu">检测中…</code></div>
-      <div>管线：<code id="perfPipeline">AO -- · MSAA -- · DPR --</code></div>
-      <div>负载：<code id="perfLoad">Draw -- · Tris --k · Shadow#--</code></div>
-      <div>角色：<code id="perfAvatar">Q 版桌面 18.1 cm</code></div>
-      <div id="perfHint" class="gpu-perf-hint" hidden></div>
-    </aside>
+      <!-- Phase 2: 3D Wake-Up Cinema Overlay & Clean Blackout Cut Curtain -->
+      <div id="blackoutCurtain" class="blackout-curtain" aria-hidden="true"></div>
+      <section id="wakeupOverlay" class="wakeup-overlay" hidden>
+        <div class="letterbox-bar top" aria-hidden="true"></div>
+        <div class="letterbox-bar bottom" aria-hidden="true"></div>
+        <div class="wakeup-top-actions">
+          <span class="phase-tag">序章 · 醒来</span>
+          <button id="skipWakeupBtn" class="util-btn subtle" type="button">跳过序章 [Space]</button>
+        </div>
+        <p id="wakeupCaption" class="cinema-caption" aria-live="polite"></p>
+      </section>
 
-    <div id="printBanner" class="print-banner" hidden>
-      <div class="print-banner-head">
-        <span id="printPhase">蓝光云图打印中</span>
-        <strong id="printPct">0%</strong>
-      </div>
-      <div class="print-track"><div id="printFill" class="print-fill"></div></div>
-    </div>
+      <!-- Phase 3: Free Apartment Roam HUD -->
+      <section id="roamHud" class="roam-hud" hidden>
+        <div class="objective-card">
+          <div class="objective-header">
+            <span id="zoneTag" class="zone-pill">卧室</span>
+            <span id="distanceTag" class="dist-pill">8.6 m</span>
+          </div>
+          <div id="objectiveTitle" class="objective-title">先去客厅找拍立得</div>
+          <div id="objectiveDetail" class="objective-detail">用 WASD 沿地面光点走，穿过卧室门。</div>
+        </div>
 
-    <button id="promptPill" class="prompt-pill" type="button" hidden>
-      <kbd id="promptKey">E</kbd>
-      <span id="promptText">交互</span>
-    </button>
+        <div id="flavourToast" class="flavour-toast" hidden></div>
 
-    <footer class="hud-bottom">
-      <div id="keyHints" class="hud-keys">
-        WASD 移动 · Shift 跑步 · Space 轻跳 · E 交互/自拍 · T 切EP6等身 · L 画质 · P GPU面板 · C 光线
-      </div>
+        <div id="offscreenPointer" class="offscreen-pointer" hidden>
+          <span class="pointer-arrow">▸</span>
+          <span id="offscreenLabel">西侧拍立得</span>
+        </div>
 
-      <div id="dock3d" class="hud-dock">
-        <button id="ep6WaveBtn" class="hud-btn" type="button" hidden aria-pressed="false">E 挥手</button>
-        <button id="ep6ExprBtn" class="hud-btn" type="button" hidden>B 表情: 默认</button>
-        <button id="ep6TierBtn" class="hud-btn" type="button" hidden>G 模型: 69k</button>
-        <button id="qualityBtn" class="hud-btn" type="button" title="切换 GPU 画质与 AO 采样档 (L)">L 画质</button>
-        <button id="perfBtn" class="hud-btn" type="button" aria-pressed="false" title="开关实时 GPU 监控面板 (P)">
-          P GPU
+        <button id="interactPrompt" class="interact-prompt" type="button" hidden>
+          <span class="prompt-key">E</span>
+          <span class="prompt-text">举起拍立得自拍</span>
         </button>
-        <button id="paletteBtn" class="hud-btn" type="button" title="切换白潮客厅光线氛围 (C)">C 月蓝</button>
-      </div>
 
-      <div id="dock2d" class="hud-dock" hidden>
-        <button id="feelBtn" class="hud-btn" type="button" title="切换操控手感 (Tab)">Tab 疾行</button>
-        <button id="retryBtn" class="hud-btn" type="button" title="回到本段安全起点 (B)">B 重试本段</button>
-      </div>
-    </footer>
+        <div class="roam-keystrip">
+          <span><b>WASD</b> 移动</span>
+          <span><b>Shift</b> 奔跑</span>
+          <span><b>鼠标拖拽 / Q</b> 视角</span>
+          <span><b>F</b> 挥手</span>
+          <span><b>C</b> 换光</span>
+        </div>
+      </section>
 
-    <div id="viewfinder" hidden data-mode="ac">
-      <div class="vf-frame">
-        <div id="vfTag">AC · 四季温控</div>
-        <div class="vf-cross"></div>
-        <div id="vfStatus">LOCKED · 墙面空调已对焦</div>
-      </div>
-    </div>
+      <!-- Phase 4 & 5: Selfie Cutscene & Seam Crossing HUD -->
+      <section id="cutsceneHud" class="cutscene-hud" hidden>
+        <div class="cutscene-top-left">
+          <span id="cutsceneStageTag" class="phase-tag">自拍过场 · 拍立得显影</span>
+          <button id="skipCutsceneBtn" class="util-btn subtle" type="button">跳到跨缝 [Enter]</button>
+        </div>
 
-    <div id="shutterFlash"></div>
-    <p id="notice" role="status" aria-live="polite"></p>
-    <div id="loading">正在并行解压白潮客厅、Q 版希尔薇娅与手绘四季回廊…</div>
+        <div id="seamPrompt" class="seam-prompt" hidden>
+          <div class="seam-prompt-copy">
+            <strong>接缝已开启</strong>
+            <span>按住 <b>D</b>（或 →）让希尔薇娅跨过金色接缝进入第一关</span>
+          </div>
+          <button id="crossSeamBtn" class="primary-btn compact" type="button">跨入第一关</button>
+        </div>
+      </section>
 
-    <script type="module" src="/src/main.ts"></script>
+      <!-- Phase 6: Playable 2D Level 1 HUD -->
+      <section id="levelHud" class="level-hud" hidden>
+        <div class="level-topbar">
+          <div class="level-progress-card">
+            <div class="level-section-row">
+              <strong id="levelSection">1-1</strong>
+              <span id="levelSeasonTitle">霜溪花阶</span>
+              <span class="level-stat">金叶 <b id="levelLeaves">0 / 6</b></span>
+              <span class="level-stat">风铃 <b id="levelChimes">0</b></span>
+            </div>
+            <div id="levelObjective" class="level-objective" aria-live="polite"></div>
+            <div class="level-progress-track">
+              <div id="levelProgressBar" class="level-progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="season-switcher" role="group" aria-label="四季切换">
+            <button class="season-btn" data-season="spring" type="button"><span>1</span>春</button>
+            <button class="season-btn" data-season="summer" type="button"><span>2</span>夏</button>
+            <button class="season-btn" data-season="autumn" type="button"><span>3</span>秋</button>
+            <button class="season-btn" data-season="winter" type="button"><span>4</span>冬</button>
+          </div>
+
+          <div class="level-actions">
+            <button id="autoDemoBtn" title="从当前房间入口演示，按移动键可接手" class="util-btn" type="button">自动演示：关</button>
+            <button id="restartLevelBtn" class="util-btn" type="button">重开第一关</button>
+            <button id="returnStartBtn" class="util-btn" type="button">返回标题</button>
+          </div>
+        </div>
+
+        <div id="levelGuide" class="level-guide">
+          <b>A / D</b> 移动 · <b>Space</b> 单跳 · <b>Shift</b> 空冲 · <b>J</b> 挥斩 · <b>1–4 / K</b> 四季切换
+        </div>
+
+        <div id="levelToast" class="level-toast" hidden></div>
+
+        <button id="terminalPrompt" class="interact-prompt" type="button" hidden>
+          <span class="prompt-key">E</span>
+          <span class="prompt-text">启动试印</span>
+        </button>
+      </section>
+
+      <section id="printBanner" class="printing" aria-live="polite" hidden>
+        <div id="fault">
+          <span class="fault-code"><b>!</b> ERR_404</span>
+          <div><strong>1:1 立体深度层丢失</strong><span>切换至 Q 版试印模式</span></div>
+        </div>
+        <div id="quip" class="aside"><b>希尔薇娅</b><span>……这下真把自己打印成手办了。</span></div>
+      </section>
+      <section id="completeOverlay" class="wind-title" hidden aria-label="第二章　风的刻度">
+        <div class="wind-copy">
+          <svg class="dial" viewBox="0 0 340 340" aria-hidden="true">
+            <circle cx="170" cy="170" r="160" stroke-dasharray="1 7.38" stroke-width="6"/>
+            <circle cx="170" cy="170" r="152"/><circle cx="170" cy="170" r="167" stroke-dasharray="130 17 16 94"/>
+            <path d="M170 2l4 13-4 14-4-14zM170 338l4-13-4-14-4 14z" fill="currentColor"/>
+          </svg>
+          <p><i></i>CHAPTER 02<i></i></p>
+          <h2>风的刻度</h2>
+          <svg class="wind-sign" viewBox="0 0 230 40" aria-hidden="true">
+            <path d="M1 21Q38 16 69 21C119 30 142 14 127 8C121 5 115 10 119 14M31 26C89 38 146 16 183 20L225 23M57 15C80 14 101 23 111 8M140 29Q154 34 182 28" />
+            <path fill="currentColor" d="M114 23l2 5 5 2-5 2-2 7-2-7-6-2 6-2z"/>
+          </svg>
+        </div>
+        <nav aria-label="章节选择">
+          <button id="continueBtn" type="button">进入第二关　↵</button>
+          <button id="againBtn" type="button">重看衔接</button>
+          <button id="replayLevelBtn" type="button">重玩第一关</button>
+          <button id="replayAllBtn" type="button">返回标题</button>
+        </nav>
+      </section>
+
+      <dialog id="helpModal" aria-label="设置与操作说明">
+        <div class="help-card">
+          <div class="help-header">
+            <button id="settingsTab" type="button" aria-pressed="true" aria-controls="preferences">游戏设置</button>
+            <button id="controlsTab" type="button" aria-pressed="false" aria-controls="controls">操作说明</button>
+            <button id="closeHelpBtn" type="button" aria-label="关闭" title="关闭（Esc）">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg>
+            </button>
+          </div>
+          <div id="preferences">
+            <div class="setting-row">
+              <span id="qualityLabel">画面质量</span>
+              <div class="quality-options" role="radiogroup" aria-labelledby="qualityLabel">
+                <label><input type="radio" name="quality" value="0"/>流畅</label>
+                <label><input type="radio" name="quality" value="1"/>平衡</label>
+                <label><input type="radio" name="quality" value="2"/>极清</label>
+              </div>
+            </div>
+            <div class="setting-row">
+              <span id="audioLabel">游戏声音</span>
+              <button id="titleAudioBtn" class="setting-switch" type="button" role="switch" aria-labelledby="audioLabel" aria-checked="true"></button>
+            </div>
+            <div class="setting-row">
+              <label for="musicVolume">背景音乐</label>
+              <div class="music-level">
+                <input id="musicVolume" type="range" min="0" max="100" step="1" value="60"/>
+                <output id="musicVolumeLabel" for="musicVolume">60%</output>
+              </div>
+            </div>
+            <div class="setting-row">
+              <span id="statsLabel">显示帧率</span>
+              <button id="statsBtn" class="setting-switch" type="button" role="switch" aria-labelledby="statsLabel" aria-checked="false"></button>
+            </div>
+            <button id="musicCreditsBtn" type="button" aria-haspopup="dialog">音乐署名与许可</button>
+          </div>
+          <div id="controls" class="help-grid" hidden>
+            <div class="help-block">
+              <h4>3D 公寓漫游</h4>
+              <ul>
+                <li><b>W A S D / 方向键</b>：自由行走（支持卧室与客厅全屋连通）</li>
+                <li><b>Shift</b>：奔跑；<b>F</b>：挥手；<b>C</b>：切换四套白潮光线</li>
+                <li><b>L</b> 切换画质，<b>P</b> 查看帧率和实际渲染分辨率</li>
+                <li><b>鼠标左键拖拽 / 滚轮 / Q</b>：旋转与缩放视角</li>
+                <li><b>E</b>：走近客厅西侧发光拍立得后举机自拍</li>
+              </ul>
+            </div>
+            <div class="help-block">
+              <h4>跨缝入画与第一关《四季回廊》</h4>
+              <ul>
+                <li><b>跨缝阶段</b>：按住 <b>D</b> 让希尔薇娅跨过金色接缝</li>
+                <li><b>A / D</b> 移动，<b>Space / W</b> 单跳，<b>Shift</b> 空中冲刺</li>
+                <li><b>J</b> 挥斩击铃借力，<b>1–4 / K</b> 切换春夏秋冬</li>
+                <li><b>B</b> 回到本房入口，<b>E</b> 在终台启动试印</li>
+                <li><b>自动演示</b> 从当前房间入口开始，按移动键接手</li>
+                <li>试印完成后，在《风的刻度》标题页按 <b>Enter</b> 进入第二关</li>
+              </ul>
+            </div>
+            <div class="help-block">
+              <h4>第二关《风的刻度》</h4>
+              <ul>
+                <li><b>H</b> 查看钟塔操作，<b>Esc</b> 暂停</li>
+                <li>用磁铁和橡皮改变画里的路。拿到手表后，按 <b>K</b> 回溯物件</li>
+                <li>取回蓝图后，回到相片桌上的拍立得前按 <b>E</b> 投射</li>
+              </ul>
+            </div>
+            <div class="help-block">
+              <h4>第三关《底片终局台》与终章</h4>
+              <ul>
+                <li><b>J</b> 挥杖，<b>K</b> 缓时。掌影锁定后向侧面冲刺</li>
+                <li>躲过镜头，点她的脸取景。指针进入青色区域时按空格调焦，合焦后再按一次快门</li>
+                <li>第二张相纸落桌后，跟随蓝光前往打印舱。站稳后按 <b>E</b> 正式打印</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </dialog>
+    </main>
+
+    <dialog id="musicCredits" aria-labelledby="creditsHeading">
+      <form method="dialog">
+        <header>
+          <h2 id="creditsHeading">音乐署名 <small>Music</small></h2>
+          <button aria-label="关闭音乐署名" autofocus>关闭</button>
+        </header>
+        <h3>Scott Buckley</h3>
+        <p>'<a href="https://www.scottbuckley.com.au/library/sleep/" target="_blank" rel="noopener noreferrer">Sleep</a>' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au</p>
+        <p>'<a href="https://www.scottbuckley.com.au/library/omega/" target="_blank" rel="noopener noreferrer">Omega</a>' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au</p>
+        <h3>PeriTune <small>むつき醒 / Sei Mutsuki</small></h3>
+        <p>'<a href="https://peritune.com/blog/2017/03/02/breeze/" target="_blank" rel="noopener noreferrer">Breeze</a>',
+           '<a href="https://peritune.com/blog/2024/12/30/petite_walk/" target="_blank" rel="noopener noreferrer">Petite Walk</a>',
+           '<a href="https://peritune.com/blog/2018/11/21/gentle_theme2/" target="_blank" rel="noopener noreferrer">Gentle_Theme2 (MusicBox)</a>'<br/>
+          by <a href="https://peritune.com/" target="_blank" rel="noopener noreferrer">PeriTune</a> / むつき醒 (Sei Mutsuki) — CC BY 4.0</p>
+        <p class="credit-note">第二关至第三关的对峙从《Sleep》第 10 秒起播放，降四个半音。三首 PeriTune 曲目使用原作者的循环版。游戏实时调整音量、循环、淡入淡出与旁白避让。</p>
+        <p class="credit-note">音乐版权归各自权利人所有。<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0 许可协议</a>仅适用于上述音乐。</p>
+      </form>
+    </dialog>
+    <section id="storyCurtain" hidden aria-live="polite">
+      <h2></h2><p></p>
+      <button type="button" hidden>重试</button>
+    </section>
+    <script type="module" src="/src/demos/opening-chapter1/main.ts"></script>
   </body>
 </html>

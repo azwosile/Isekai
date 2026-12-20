@@ -10,8 +10,63 @@ export const el = <T extends HTMLElement = HTMLElement>(selector: string): T => 
   return item
 }
 
+// The white veil belongs only to the dive, never the post-ambush avatar.
+export function diveVeilOpacity(dive: number, full: boolean): string {
+  if (full || dive <= 0.79) return '0'
+  return ((dive - 0.79) / 0.21 * 0.8).toFixed(2)
+}
+
 function label(element: HTMLElement, value: string) {
   if (element.textContent !== value) element.textContent = value
+}
+
+
+export type ItemPickupId = 'watch' | 'eraser' | 'magnet_b' | 'magnet_c' | 'blueprint' | 'handoff_remote'
+
+interface ItemCardSpec {
+  readonly kicker: string
+  readonly title: string
+  readonly desc: string
+  readonly svg: string
+}
+
+const ITEM_CARDS: Record<ItemPickupId, ItemCardSpec> = {
+  watch: {
+    kicker: '获得关键道具 · TIMEPIECE',
+    title: '手表',
+    desc: 'K 或右键回溯脆风铃与金边相纸',
+    svg: '<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="26" r="15" fill="rgba(249,216,156,.14)" stroke="#f9d89c"/><circle cx="24" cy="26" r="11.5" stroke="#89ebeb" stroke-dasharray="1.5 3.5"/><path d="M20 7h8M24 7v4M24 26l6-6M24 26l8 3" stroke="#fff8e6"/><path d="M10 15a16 16 0 0 1 8-5" stroke="#89ebeb"/><path d="M10 10v5h5" stroke="#89ebeb"/></svg>',
+  },
+  eraser: {
+    kicker: '获得道具 · STUDIO ERASER',
+    title: '双色绘图橡皮',
+    desc: '左键或 WASD 涂擦，Tab 切换废稿',
+    svg: '<svg viewBox="0 0 48 48" aria-hidden="true"><g transform="rotate(-24 24 24)"><rect x="7" y="16" width="34" height="16" rx="4" fill="#faf5e8" stroke="#f9d89c"/><rect x="7" y="16" width="21" height="16" rx="3" fill="#1d4d8f" stroke="#89ebeb"/><rect x="7" y="21" width="21" height="6" fill="#faf5e8" stroke="none"/><rect x="26" y="16" width="3.5" height="16" fill="#e5bd6c" stroke="none"/><path d="M35 34l3 2M39 32l2 3" stroke="#89ebeb"/></g></svg>',
+  },
+  magnet_b: {
+    kicker: '磁铁就位 · SLOT B',
+    title: '马蹄磁铁 · B 槽就位',
+    desc: '低层铁铃已对齐，可连斩登台',
+    svg: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 10h7v16a5 5 0 0 0 10 0V10h7v16a12 12 0 0 1-24 0Z" fill="rgba(232,110,126,.22)" stroke="#ff9aa8"/><path d="M12 17h7M29 17h7" stroke="#fff8e6"/><path d="M18 6c3-2 9-2 12 0" stroke="#89ebeb"/></svg>',
+  },
+  magnet_c: {
+    kicker: '磁铁就位 · SLOT C',
+    title: '马蹄磁铁 · C 槽就位',
+    desc: '高层铁铃已对齐，可连斩登台',
+    svg: '<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 10h7v16a5 5 0 0 0 10 0V10h7v16a12 12 0 0 1-24 0Z" fill="rgba(137,235,235,.22)" stroke="#89ebeb"/><path d="M12 17h7M29 17h7" stroke="#fff8e6"/><path d="M16 6c4-3 12-3 16 0" stroke="#f9d89c"/></svg>',
+  },
+  blueprint: {
+    kicker: '获得道具 · BLUEPRINT',
+    title: '轮廓蓝图',
+    desc: '回到桌面相机旁，按 E 投射蓝图',
+    svg: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="9" y="10" width="30" height="28" rx="4" fill="rgba(137,235,235,.16)" stroke="#89ebeb"/><path d="M15 31h18M19 31V21l5-5 5 5v10M24 16v-3M14 16h6" stroke="#fff8e6"/><circle cx="33" cy="17" r="2.2" fill="#f9d89c" stroke="none"/></svg>',
+  },
+  handoff_remote: {
+    kicker: '第一章继承 · CONTINUITY',
+    title: '四季空调遥控器已带入',
+    desc: '按 1–4 切换四季风场',
+    svg: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="15" y="7" width="18" height="34" rx="5" fill="rgba(255,248,230,.12)" stroke="#f9d89c"/><circle cx="24" cy="16" r="4" stroke="#89ebeb"/><circle cx="20" cy="26" r="1.8" fill="#ffc0ce" stroke="none"/><circle cx="28" cy="26" r="1.8" fill="#95f6ed" stroke="none"/><circle cx="20" cy="33" r="1.8" fill="#ffcf77" stroke="none"/><circle cx="28" cy="33" r="1.8" fill="#b4dcff" stroke="none"/></svg>',
+  },
 }
 
 const CLUE_DELAY_MS = 12_000
@@ -38,6 +93,7 @@ export class HUD {
   private readonly magnet = el('#packSlot')
   private readonly power = el('#packPower')
   private readonly action = el<HTMLButtonElement>('#action')
+  private readonly returnAction = el<HTMLButtonElement>('#returnAction')
   private readonly actionText = el('#action span')
   private readonly actionKey = el('#action kbd')
   private readonly keys = el('#keys')
@@ -46,6 +102,13 @@ export class HUD {
   private readonly right = el('#rightKeys')
   private readonly dash = el('#dash')
   private readonly toast = el('#toast')
+  private readonly itemPopup = el('#itemPopup')
+  private readonly itemPopupArt = el('#itemPopupArt')
+  private readonly itemPopupKicker = el('#itemPopupKicker')
+  private readonly itemPopupTitle = el('#itemPopupTitle')
+  private readonly itemPopupDesc = el('#itemPopupDesc')
+  private readonly itemPopupBar = el('#itemPopupBar')
+  private itemPopupTimer = 0
   private readonly echoBanner = el('#echoBanner')
   private readonly stats = el('#stats')
   private readonly print = el('#printing')
@@ -59,7 +122,6 @@ export class HUD {
   private lastHud = -1
   private dwellKey = ''
   private dwellSince = 0
-  private externalBanner = ''
   perf = false
   key = ''
   printing = false
@@ -82,12 +144,36 @@ export class HUD {
   }
 
   say(text: string) {
+    this.hideItemPickup()
     this.toast.textContent = text
     this.expiry = performance.now() + 2550
   }
 
+  hideItemPickup() {
+    window.clearTimeout(this.itemPopupTimer)
+    if (this.itemPopup.hidden) return
+    this.itemPopup.hidden = true
+    this.itemPopupBar.getAnimations().forEach(animation => animation.cancel())
+  }
+
+  showItemPickup(id: ItemPickupId, subtitleOverride?: string) {
+    const spec = ITEM_CARDS[id]
+    this.hideItemPickup()
+    this.toast.textContent = ''
+    this.expiry = 0
+    this.itemPopupArt.innerHTML = spec.svg
+    this.itemPopupKicker.textContent = spec.kicker
+    this.itemPopupTitle.textContent = spec.title
+    this.itemPopupDesc.textContent = subtitleOverride ?? spec.desc
+    const durationMs = 1800
+    this.itemPopup.hidden = false
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.itemPopupBar.animate({ transform: ['scaleX(1)', 'scaleX(0)'] }, durationMs)
+    }
+    this.itemPopupTimer = window.setTimeout(() => this.hideItemPickup(), durationMs)
+  }
+
   setEchoBanner(text: string) {
-    this.externalBanner = text
     this.echoBanner.hidden = !text
     if (text) label(this.echoBanner, text)
   }
@@ -103,25 +189,35 @@ export class HUD {
     }
   }
 
-  showPerf(info: WhiteTideRuntimeInfo, paper: boolean) {
+  showPerf(info: WhiteTideRuntimeInfo, paper: boolean, fps?: number) {
     this.stats.hidden = !this.perf || this.printing
     if (this.stats.hidden) return
     const g = info.gpu
+    const canvas = this.stage.renderer.canvas
+    const aa = g.quality === 1 ? '边缘抗锯齿' : g.quality === 2 ? 'MSAA ' + g.msaaSamples + '×' : '直接渲染'
+    const rate = fps ?? (paper ? 0 : g.fps)
+    const timing = rate ? rate + ' FPS　' + (1000 / rate).toFixed(1) + ' ms' : '采样中'
     label(this.stats, paper
-      ? `CANVAS 2D  /  120 Hz 固定步长\n3D 已暂停　·　绘制计数 ${this.scene.rendered}\n回声钟塔　·　画面 ${this.stage.frames}`
-      : `${g.fps} FPS　${g.frameMs} ms　·　${g.rendererShort}\n${g.physicalSize.join(' × ')}　${Math.round(g.resolutionScale * 100)}%　AO ${g.aoTaps}　MSAA ${g.msaaSamples}×\nDraw ${g.drawCalls}　△ ${Math.round(g.triangles / 1000)}k　阴影 ${g.shadowPasses}/${g.actorShadowPasses}\n${info.avatarMode === 'ep6-full' ? 'EP6 · ' + info.ep6Tier : 'Q · ' + info.activeAnim + ' · ' + info.boneCount + ' 骨'}　·　${info.paletteName}`)
+      ? `${timing}　·　回声钟塔\n${canvas.width} × ${canvas.height}　·　120 Hz 物理步长\n3D 已暂停　·　画面 ${this.stage.frames}`
+      : `${timing}　·　${g.rendererShort}\n${g.physicalSize.join(' × ')}　${Math.round(g.resolutionScale * 100)}%　AO ${g.aoTaps}　${aa}\nDraw ${g.drawCalls}　△ ${Math.round(g.triangles / 1000)}k　阴影 ${g.shadowPasses}/${g.actorShadowPasses}\n${info.avatarMode === 'ep6-full' ? 'EP6 · ' + info.ep6Tier : 'Q · ' + info.activeAnim + ' · ' + info.boneCount + ' 骨'}　·　${info.paletteName}`)
   }
 
   private prompt(paper: boolean, full: boolean) {
     const d = this.scene.desk, t = this.stage.tower
     let key = 'E', line = ''
+    this.returnAction.hidden = true
     if (paper) {
-      if (t.nearGate) line = '打印回接纸台'
-      else if (t.nearReturn) line = '打印回相片桌'
-      else if (t.node) line = '接通磁吸 · ' + t.node.label
-      else if (t.nearestGlass()) {
+      const action = t.interaction
+      if (t.canRewindGlass) {
         key = 'K'
-        line = d.progress.watch ? '回溯脆风铃' : '需要 02:17 手表'
+        line = '回溯脆风铃'
+        this.returnAction.hidden = action !== 'return'
+      } else if (action === 'terminal') line = '打印回接纸台'
+      else if (action === 'return') line = '打印回相片桌'
+      else if (action === 'first' || action === 'second') line = '接通磁吸 · ' + t.node!.label
+      else if (action === 'unlit') {
+        key = 'B'
+        line = '回起跳台补击铁铃'
       }
     } else if (!full) {
       if (this.scene.erasing) {
@@ -135,7 +231,7 @@ export class HUD {
           key = '4'
           line = '定格相纸'
         } else if (action === 'watch') {
-          line = '拾取 02:17 手表'
+          line = '拾取手表'
         } else if (action === 'eraser') {
           line = '拿起橡皮擦涂擦'
         } else if (action === 'magnet') {
@@ -143,7 +239,9 @@ export class HUD {
         } else if (action === 'enter') {
           line = d.progress.mounted ? '进入回声钟塔' : '自拍贴旁入画'
         } else if (action === 'collect') {
-          line = '收下轮廓蓝图'
+          line = '取下轮廓蓝图'
+        } else if (action === 'project') {
+          line = '投射轮廓蓝图'
         }
       }
     }
@@ -165,7 +263,8 @@ export class HUD {
     const minY = w <= 680 ? 208 : x < (compact ? 290 : 396) ? (compact ? 131 : 177)
       : Math.abs(x - w / 2) < 200 || x > w - 275 ? (compact ? 109 : 148) : 62
     const tx = Math.min(w - 77, Math.max(77, x))
-    const ty = Math.min(h - 96, Math.max(Math.min(h * 0.42, minY), y))
+    const pinTop = w <= 680 && h <= 450 ? 178 : Math.min(h * 0.42, minY)
+    const ty = Math.min(h - 96, Math.max(pinTop, y))
     const cut = tx !== x || ty !== y
     this.pin.classList.toggle('edge', cut)
     if (cut) this.pin.style.setProperty('--dir', Math.atan2(y - ty, x - tx) + 'rad')
@@ -176,7 +275,7 @@ export class HUD {
   update(now: number, paper: boolean, full: boolean, busy: boolean, force = false) {
     const fade = (!paper && busy) || !!this.scene.echo
     this.play.classList.toggle('dim', fade)
-    const opacity = this.scene.dive > 0.79 ? ((this.scene.dive - 0.79) / 0.21 * 0.8).toFixed(2) : '0'
+    const opacity = diveVeilOpacity(this.scene.dive, full)
     if (this.veil.style.opacity !== opacity) this.veil.style.opacity = opacity
     if (fade) return
     if (!this.pin.hidden) this.movePin()
@@ -189,8 +288,8 @@ export class HUD {
       this.lastMode = mode
       this.keys.innerHTML = (full ? fullKeys : paper ? towerKeys : deskKeys).map(([k, v]) => `<span><kbd>${k}</kbd>${v}</span>`).join('')
       this.keyB.hidden = full
-      // Hide full-size avatar toggle during active puzzle play; only allow post-clear.
-      this.keyT.hidden = paper || (!p.collected && !full)
+      // Hide full-size avatar toggle during active puzzle play; only allow post-ambush clear.
+      this.keyT.hidden = paper || (!p.projected && !full)
       this.keyT.innerHTML = full ? '<kbd>T</kbd>回桌' : '<kbd>T</kbd>等身'
       this.wind.hidden = full
       this.pack.hidden = full
@@ -204,23 +303,18 @@ export class HUD {
     }
     const erasing = !paper && !full && this.scene.erasing
     this.wind.hidden = full || erasing
-    if (!this.externalBanner) {
-      if (erasing) {
-        const pct = Math.round(this.scene.progress.eraseRatio * 100)
-        this.echoBanner.hidden = false
-        label(this.echoBanner, `橡皮擦涂擦 · ${pct}% · 按住鼠标左键或 WASD 在草稿墙上来回擦除（E / Esc 退出）`)
-      } else {
-        this.echoBanner.hidden = true
-      }
-    }
+    const zIdx = this.scene.eraserZone
+    const activeErasePct = Math.round(p.eraseRatios[zIdx] * 100)
     const guide: Guide = full
       ? { key: 'full', part: 6, title: '等身漫游', tip: '按 T 回到相片桌。' }
       : erasing
         ? {
-            key: 'erasing',
+            key: 'erasing-' + zIdx,
             part: 3,
-            title: `橡皮擦涂擦 · ${Math.round(p.eraseRatio * 100)}%`,
-            tip: '按住鼠标左键在画片上的铅笔草稿来回涂擦（或按 WASD 移动橡皮擦）。',
+            title: `橡皮擦涂擦 · ${zIdx === 0 ? '废稿 I' : '废稿 II'} ${activeErasePct}%`,
+            tip: p.sketchErased || p.sketch2Erased
+              ? '按住左键或 WASD 继续涂擦，完成后自动收起。'
+              : '按住左键或 WASD 来回涂擦。Tab 切换废稿，擦净后自动切换。',
           }
         : paper ? towerGuide(this.stage.tower) : this.scene.guide
 
@@ -232,7 +326,7 @@ export class HUD {
     const displayHint = showClue && guide.clue ? guide.clue : guide.tip
 
     const place = full ? '白潮客厅' : paper ? '回声钟塔' : erasing ? '桌面画片 · 涂擦' : d.atCabinet ? '墙边档案柜' : d.crossing ? '浮光纸桥' : '白潮相片桌'
-    const state = [place, guide.title, displayHint, showClue, !!guide.pin, guide.label, p.watch, p.remote, p.slot, p.wind, p.level, p.mounted, p.sketchErased, Math.round(p.eraseRatio * 20), p.collected].join('|')
+    const state = [place, guide.title, displayHint, showClue, !!guide.pin, guide.label, p.watch, p.remote, p.slot, p.wind, p.level, p.mounted, p.sketchErased, p.sketch2Erased, zIdx, Math.round(p.eraseRatios[zIdx] * 20), p.collected, p.projected].join('|')
     if (state !== this.last) {
       this.last = state
       label(this.place, place)
@@ -245,7 +339,7 @@ export class HUD {
       this.watch.hidden = !p.watch
       this.magnet.hidden = p.slot === 'none'
       this.power.hidden = !p.mounted
-      this.keyT.hidden = paper || (!p.collected && !full)
+      this.keyT.hidden = paper || (!p.projected && !full)
       label(el('#packSlot b'), p.slot.slice(-1).toUpperCase() + ' 槽')
       label(el('#packPower b'), '磁吸 ' + p.level + '/2')
       this.modeButtons.forEach((button, i) => {

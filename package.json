@@ -14,10 +14,13 @@
     "demo:passage": "node scripts/build-passage-ep6.mjs",
     "demo:selfie": "node scripts/build-selfie-demo.mjs",
     "demo:opening": "node scripts/build-opening.mjs",
+    "demo:boss": "node experiments/boss2d-demo/pack.mjs --sync && node experiments/boss2d-demo/pack.mjs experiments/boss2d-demo/boss2d-offline.html",
+    "demo:ending": "node experiments/ending/build.cjs",
+    "story": "npm run demo:boss && npm run demo:ending && npm run demo:opening",
     "demos:side": "node scripts/build-prism-combat.mjs && node scripts/build-passage-ep6.mjs && node scripts/build-selfie-demo.mjs && node scripts/build-opening.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"src/**/*.test.ts\"",
+    "test": "node --test \"src/**/*.test.ts\" \"experiments/boss2d-demo/*.test.mjs\"",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {

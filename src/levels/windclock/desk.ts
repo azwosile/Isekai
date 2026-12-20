@@ -17,7 +17,7 @@ const clamp = (n: number, lo: number, hi: number) => max(lo, min(n, hi))
 type Point = { x: number; y: number; z: number }
 type Rect = { x: number; z: number; w: number; d: number }
 type Support = 'desk' | 'cabinet' | 'pad' | 'shelf' | 'stand' | 'frame' | 'ruler' | 'clip' | Paper | null
-export type DeskAction = 'remote' | 'watch' | 'magnet' | 'eraser' | 'enter' | 'collect'
+export type DeskAction = 'remote' | 'watch' | 'magnet' | 'eraser' | 'enter' | 'collect' | 'project'
 const within = (p: Point, r: Rect, margin: number) =>
   abs(p.x - r.x) <= r.w / 2 + margin && abs(p.z - r.z) <= r.d / 2 + margin
 const colliders = [
@@ -33,6 +33,10 @@ export class DeskWorld {
   readonly field = new PaperField()
   readonly pos: Point = { ...ARCHIVE.spawn }
   readonly vel: Point = { x: 0, y: 0, z: 0 }
+  // Distance travelled on foot in the last update. Exclude moving supports,
+  // ledge assistance and the recovery tween. Retain speed between physics ticks.
+  groundDistance = 0
+  groundSpeed = 0
   private remainder = 0
   private grace = COYOTE
   private buffer = 0
@@ -67,13 +71,17 @@ export class DeskWorld {
     if (this.inRecovery) return null
     const { x, y, z } = this.pos
     const p = this.progress
-    if (this.support === 'shelf' && p.level === 2 && !p.collected) return 'collect'
-    if (this.atCabinet && this.onGround && p.canEnter && p.level < 2 &&
+    if (this.support === 'shelf' && p.terminalPrinted && !p.collected) return 'collect'
+    if (p.collected && !p.projected && !this.atCabinet && y < 1.05 &&
+        hypot(x - A.polaroidCamera.x, z - A.polaroidCamera.z) < 0.62) return 'project'
+    if (this.atCabinet && this.onGround && p.canEnter &&
         abs(x - ARCHIVE.wall.x) < 0.50 && y < 1.18 && z < 5.05) return 'enter'
-    if (!p.watch && abs(y - STAND.y) < 0.14 && hypot(x - STAND.x, z - STAND.z) < 0.34) return 'watch'
-    if (!p.sketchErased && y < 1.05 && hypot(x - ARCHIVE.eraser.x, z - ARCHIVE.eraser.z) < 0.42) return 'eraser'
-    if (this.atRail && p.level < 1) return 'magnet'
-    if (!p.sketchErased && p.sawSketchWall && y < 1.05 && abs(x - 0.18) < 0.58 && z > 7.12 && z < 8.04) return 'eraser'
+    // Strictly require standing squarely on top of the book-stack watch pedestal (no mid-air floor-jump snatch!).
+    if (!p.watch && this.support === 'stand' && hypot(x - STAND.x, z - STAND.z) < 0.28) return 'watch'
+    if (!p.allSketchesErased && y < 1.05 && hypot(x - ARCHIVE.eraser.x, z - ARCHIVE.eraser.z) < 0.42) return 'eraser'
+    if (this.atRail && p.level < 2) return 'magnet'
+    if (!p.allSketchesErased && (p.sawSketchWall || p.sawSketchWall2) && y < 1.05 &&
+        abs(x - 0.18) < 0.58 && z > 7.12 && z < 8.04) return 'eraser'
     return null
   }
 
@@ -90,6 +98,7 @@ export class DeskWorld {
     this.pos.y = atWall ? ARCHIVE.pad.y : T.surfaceY
     this.pos.z = atWall ? ARCHIVE.pad.z : side === 'start' ? ARCHIVE.spawn.z : 6.74
     this.vel.x = this.vel.y = this.vel.z = 0
+    this.groundSpeed = this.groundDistance = 0
     this.recovering = this.buffer = this.queued = 0
     this.queuedPaper = null
     this.grace = COYOTE
@@ -252,6 +261,7 @@ export class DeskWorld {
     const dt = DESK_STEP
     this.clock += dt
     this.field.step(dt, this.progress)
+    this.groundSpeed = 0
     if (!active) return
     const p = this.pos, v = this.vel
     if (this.recovering > 0) {
@@ -287,9 +297,14 @@ export class DeskWorld {
     const k = 1 - Math.exp(-dt * (dx || dz ? 19 : 26))
     v.x += (dx * speed - v.x) * k
     v.z += (dz * speed - v.z) * k
+    const oldX = p.x, oldZ = p.z
     p.x += v.x * dt
     p.z += v.z * dt
     this.constrain()
+    if (this.support) {
+      this.groundSpeed = min(hypot(v.x, v.z), hypot(p.x - oldX, p.z - oldZ) / dt)
+      this.groundDistance += this.groundSpeed * dt
+    }
     const oldY = p.y
     const contact = this.floor(oldY + (this.support ? 0.044 : 0.006), LANDING_MARGIN)
     if (this.support && (oldY - contact > 0.045 || !this.found)) this.support = null
@@ -327,6 +342,7 @@ export class DeskWorld {
   }
 
   update(dt: number, dx: number, dz: number, running: boolean, active = true) {
+    this.groundDistance = 0
     this.remainder += min(0.1, dt)
     while (this.remainder + 1e-10 >= DESK_STEP) {
       this.remainder -= DESK_STEP

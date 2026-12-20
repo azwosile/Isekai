@@ -119,9 +119,11 @@ export const ARCHIVE = {
     { x: -0.71, z: 4.61, w: 0.376, d: 0.40, levels: [0.875, 0.875, 1.72] },
   ],
   shelf: { x: -1.105, z: 4.597, y: 1.873, w: 0.411, d: 0.468 },
-  watchStand: { x: 1.60, y: 1.125, z: 7.64, w: 0.44, d: 0.36 },
+  watchStand: { x: 1.60, y: 1.168, z: 7.64, w: 0.44, d: 0.36 },
   eraser: { x: -0.46, y: TABLETOP_BOUNDS.surfaceY, z: 7.70, yaw: 0.34 },
   wallSelfie: { x: 1.047, y: 1.48, z: 4.244, w: 0.24, h: 0.295, seamX: 0.923 },
+  projectSpot: { x: 1.54, y: TABLETOP_BOUNDS.surfaceY, z: 7.12 },
+  bossSpot: { x: 1.70, y: 0.0, z: 5.96 },
   remote: { x: 1.08, y: TABLETOP_BOUNDS.surfaceY, z: 7.30 },
   spawn: { x: 0.902, y: TABLETOP_BOUNDS.surfaceY, z: 7.63 },
   rail: {

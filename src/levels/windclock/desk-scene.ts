@@ -2,7 +2,7 @@ import * as T from 'three'
 import { Builder } from '../../../experiments/modern-room/forms.ts'
 import { ARCHIVE } from '../../world3d/tabletop-anchors.ts'
 import type { SoundKit } from '../../shared/audio/sound-kit.ts'
-import type { Slot, WindProgress } from './progress.ts'
+import type { SketchIndex, Slot, WindProgress } from './progress.ts'
 import { DeskWorld } from './desk.ts'
 import { buildHardware } from './archive-props.ts'
 import { PaperView } from './paper-view.ts'
@@ -11,8 +11,8 @@ import { deskGuide, type Guide } from './guide.ts'
 const opening: Guide = {
   key: 'intro',
   part: 1,
-  title: '找回房角大打印机缺失的蓝图',
-  tip: '大型打印机缺一块轮廓蓝图——它正高高挂在北墙软木板顶上。',
+  title: '取回墙上的轮廓蓝图',
+  tip: '先按 2 切换夏风，让桌上的相纸铺成桥。',
   pin: { x: ARCHIVE.shelf.x, y: 2.16, z: ARCHIVE.shelf.z },
   label: '轮廓蓝图',
 }
@@ -23,13 +23,19 @@ export interface EchoCutaway {
   readonly duration: number
 }
 
-// Scrub bounds projected onto HERO_PHOTO (x: -0.26..0.62, z: 7.18..7.72)
-// where Terrace 1's Sketch Wall (world x = 1568, cam = 640 -> u = 0.58) lands at x ≈ 0.25, z ≈ 7.47.
-const SCRUB_ZONE = { minX: 0.11, maxX: 0.43, minZ: 7.28, maxZ: 7.66 } as const
+// Scrub zones projected onto HERO_PHOTO (x: -0.26..0.62, z: 7.18..7.72)
+const SCRUB_ZONES = [
+  { minX: 0.11, maxX: 0.43, minZ: 7.28, maxZ: 7.66, centerX: 0.27, centerZ: 7.47 },
+  { minX: 0.04, maxX: 0.36, minZ: 7.28, maxZ: 7.66, centerX: 0.19, centerZ: 7.47 },
+] as const
 
 export class DeskScene {
   readonly desk: DeskWorld
   readonly progress: WindProgress
+  onCleanStroke?: () => void
+  onProjectionStart?: () => void
+  onItemPickup?: (id: 'watch' | 'eraser' | 'magnet_b' | 'magnet_c' | 'blueprint') => void
+  private shownEraserCard = false
   readonly sfx: SoundKit
   readonly moving = { watch: new Builder(), magnet: new Builder(), tiles: new Set<number>() }
   private props?: ReturnType<typeof buildHardware>
@@ -44,17 +50,17 @@ export class DeskScene {
   private rail = 0
   private intro = 1
   private introClock = 0
-  private finale = 0
   private eraseExitTimer = 0
   private rubSoundCooldown = 0
-  private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+  private readonly reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
   private readonly viewPoint = new T.Vector3()
   private readonly auxPoint = new T.Vector3()
   private readonly v = new T.Vector3()
   readonly marker = { x: 0, y: 0, behind: false }
   readonly focus = new T.Vector3(0.18, 0.86, 7.46)
-  readonly eraserPos = { x: 0.26, z: 7.47 }
+  readonly eraserPos = { x: 0.27, z: 7.47 }
   erasing = false
+  eraserZone: SketchIndex = 0
   echo: EchoCutaway | null = null
   cameraLocked = false
   cameraReset = false
@@ -118,17 +124,37 @@ export class DeskScene {
     this.echo = null
   }
 
-  startErasing(): boolean {
-    if (this.progress.sketchErased) {
-      this.notice('画中的铅笔草稿墙已经擦净了。')
+  startErasing(preferred?: SketchIndex): boolean {
+    if (this.progress.allSketchesErased) {
+      this.notice('画中的两处废稿线稿都已擦净。')
       return false
     }
+    const zone: SketchIndex =
+      preferred !== undefined
+        ? preferred
+        : this.progress.sketchErased
+          ? 1
+          : this.progress.sawSketchWall2 && !this.progress.sketch2Erased
+            ? 1
+            : 0
+    this.eraserZone = zone
     this.erasing = true
     this.eraseExitTimer = 0
-    this.eraserPos.x = 0.26
-    this.eraserPos.z = 7.47
+    this.eraserPos.x = SCRUB_ZONES[zone].centerX
+    this.eraserPos.z = SCRUB_ZONES[zone].centerZ
     this.sfx.tone(420, 0.11, 'sine', 0.05, 580)
     return true
+  }
+
+  switchEraserZone(): SketchIndex {
+    // The finished draft has no strokes left. Keep the player on the remaining one.
+    if (this.progress.sketchErased || this.progress.sketch2Erased) return this.eraserZone
+    this.eraserZone = this.eraserZone === 0 ? 1 : 0
+    const z = SCRUB_ZONES[this.eraserZone]
+    this.eraserPos.x = z.centerX
+    this.eraserPos.z = z.centerZ
+    this.sfx.tone(this.eraserZone === 0 ? 480 : 620, 0.09, 'sine', 0.045)
+    return this.eraserZone
   }
 
   stopErasing(): void {
@@ -137,33 +163,48 @@ export class DeskScene {
     this.eraseExitTimer = 0
   }
 
-  /**
-   * Moves the 3D rubber eraser across the giant tabletop 2D photo and scrubs away
-   * the cross-hatched Sketch Wall strokes live (`0 -> 1`).
-   */
-  scrubEraserTo(worldX: number, worldZ: number, dt: number): boolean {
+  scrubEraserTo(worldX: number, worldZ: number, _dt: number): boolean {
     if (!this.erasing) return false
     const nx = T.MathUtils.clamp(worldX, -0.24, 0.60)
     const nz = T.MathUtils.clamp(worldZ, 7.20, 7.70)
     const dist = Math.hypot(nx - this.eraserPos.x, nz - this.eraserPos.z)
     this.eraserPos.x = nx
     this.eraserPos.z = nz
-    if (dist < 0.0025 || this.progress.sketchErased) return false
+    const done = this.eraserZone === 0 ? this.progress.sketchErased : this.progress.sketch2Erased
+    if (dist < 0.0025 || done) return false
 
-    const overSketch =
-      nx >= SCRUB_ZONE.minX && nx <= SCRUB_ZONE.maxX &&
-      nz >= SCRUB_ZONE.minZ && nz <= SCRUB_ZONE.maxZ
-    if (!overSketch) return false
+    const zone = SCRUB_ZONES[this.eraserZone]
+    const overSketch = nx >= zone.minX && nx <= zone.maxX && nz >= zone.minZ && nz <= zone.maxZ
+    if (!overSketch) {
+      // Never count a real stroke on the automatically selected next draft.
+      const other = SCRUB_ZONES[this.eraserZone === 0 ? 1 : 0]
+      const cleared = this.eraserZone === 0 ? this.progress.sketch2Erased : this.progress.sketchErased
+      if (cleared && nx >= other.minX && nx <= other.maxX && nz >= other.minZ && nz <= other.maxZ)
+        this.onCleanStroke?.()
+      return false
+    }
 
     if (this.rubSoundCooldown <= 0) {
       this.sfx.rub()
       this.rubSoundCooldown = 0.11
     }
-    const completed = this.progress.scrubErase(dist * 0.96)
+    const completed = this.progress.scrubErase(dist * 0.96, this.eraserZone)
     if (completed) {
       this.sfx.playPrintComplete()
-      this.notice('铅笔草稿墙已擦净 · 画中通往春风花苞的道路已打通！')
-      this.eraseExitTimer = 0.56
+      if (this.progress.allSketchesErased) {
+        this.notice('全部废稿拱门已擦净 · 钟塔通路彻底打通！')
+        this.eraseExitTimer = 0.56
+      } else {
+        const other: SketchIndex = this.eraserZone === 0 ? 1 : 0
+        this.notice(
+          this.eraserZone === 0
+            ? '废稿 I 已擦净，已切至废稿 II，继续涂擦即可。'
+            : '废稿 II 已擦净，已切至废稿 I，继续涂擦即可。',
+        )
+        this.eraserZone = other
+        this.eraserPos.x = SCRUB_ZONES[other].centerX
+        this.eraserPos.z = SCRUB_ZONES[other].centerZ
+      }
       return true
     }
     return false
@@ -175,14 +216,17 @@ export class DeskScene {
     this.scrubEraserTo(this.eraserPos.x + dx * speed * dt, this.eraserPos.z + dz * speed * dt, dt)
   }
 
-  selectMagnetSlot(slot: Slot): boolean {
-    if (this.progress.level >= 1 || slot === 'none') return false
-    const next = this.progress.setSlot(slot)
+  private magnetFeedback(slot: Slot) {
     this.rail = 1.65
-    this.sfx.tone(220, 0.14, 'triangle', 0.06, this.progress.aligned ? 880 : 370)
-    this.notice(next === 'slot_a' ? '磁铁移至 A 槽。'
-      : next === 'slot_c' ? '磁铁移至 C 槽。'
-      : '磁铁移至 B 槽 · 桌上画片的跳点弧线接通了。')
+    const aligned = this.progress.level === 0 ? slot === 'slot_b' : slot === 'slot_c'
+    this.sfx.tone(220, 0.14, 'triangle', 0.06, aligned ? 880 : 370)
+    if (aligned) this.onItemPickup?.(slot === 'slot_b' ? 'magnet_b' : 'magnet_c')
+    else this.notice(`磁铁移至 ${slot.slice(-1).toUpperCase()} 槽，${this.progress.level ? '高层' : '低层'}铁铃尚未对齐。`)
+  }
+
+  selectMagnetSlot(slot: Slot): boolean {
+    if (this.progress.level >= 2 || slot === 'none') return false
+    if (this.progress.slot !== slot) this.magnetFeedback(this.progress.setSlot(slot))
     return true
   }
 
@@ -193,26 +237,25 @@ export class DeskScene {
     }
     const action = this.desk.nearby()
     if (action === 'watch') {
-      this.progress.takeWatch()
-      this.sfx.chime(3)
-      this.notice('已拾取停在 02:17 的手表：按 K 或右键回溯金边物品。')
+      if (this.progress.takeWatch()) {
+        this.sfx.chime(3)
+        this.onItemPickup?.('watch')
+      }
     } else if (action === 'magnet') {
-      const next = this.progress.push()
-      this.rail = 1.65
-      this.sfx.tone(220, 0.14, 'triangle', 0.06, this.progress.aligned ? 880 : 370)
-      this.notice(next === 'slot_a' ? '磁铁移至 A 槽。'
-        : next === 'slot_c' ? '磁铁移至 C 槽。'
-        : '磁铁移至 B 槽 · 桌上画片的跳点弧线接通了。')
+      this.magnetFeedback(this.progress.push())
     } else if (action === 'eraser') {
       this.startErasing()
+      if (!this.shownEraserCard) { this.shownEraserCard = true; this.onItemPickup?.('eraser') }
     } else if (action === 'enter') {
-      // Handled by whitetide-stage.ts (selfie-entry wall sequence on 1st mount,
-      // snappy direct dive on subsequent re-entries).
+      // Handled by whitetide-stage.ts (selfie-entry wall sequence on 1st mount, direct dive on re-entry).
     } else if (action === 'collect') {
       if (this.progress.takeBlueprint()) {
-        this.finale = 0.001
         this.sfx.playPrintComplete()
+        this.onItemPickup?.('blueprint')
       }
+    } else if (action === 'project') {
+      // Both the keyboard and the HUD pass here before the skippable ambush.
+      this.onProjectionStart?.()
     } else {
       this.notice(deskGuide(this.desk).tip)
     }
@@ -222,7 +265,7 @@ export class DeskScene {
   rewind() {
     if (this.erasing) return false
     if (!this.desk.rewind()) {
-      this.notice(!this.progress.watch ? '先登上书堆台取回 02:17 手表。'
+      this.notice(!this.progress.watch ? '先登上书堆台取回手表。'
         : this.progress.wind !== 'autumn' ? '切到秋风，先让高夹上的金边相纸飘落到柜面。'
         : '站到落地的金边相纸上，再按 K 回溯。')
       return false
@@ -237,20 +280,18 @@ export class DeskScene {
       this.introClock += dt
       this.intro = moved || this.reducedMotion ? 0 : 1 - T.MathUtils.smoothstep(this.introClock, 1.9, 3.3)
     }
-    if (this.finale > 0) this.finale = Math.min(2.5, this.finale + dt)
     this.rail = Math.max(0, this.rail - dt)
     this.rubSoundCooldown = Math.max(0, this.rubSoundCooldown - dt)
     if (this.eraseExitTimer > 0) {
       this.eraseExitTimer = Math.max(0, this.eraseExitTimer - dt)
       if (this.eraseExitTimer === 0) this.erasing = false
     }
-    // Keep live 2D canvas on the desktop photo whenever scrubbing or before the wall photo mounts.
     this.focusPhoto(
       !this.erasing &&
       this.progress.mounted &&
       (d.pos.z < (this.atWall ? 6.13 : 5.86) || this.dive > 0 || !!this.echo),
     )
-    this.props?.update(d, dt, this.echo?.level ?? 0, this.erasing, this.eraserPos)
+    this.props?.update(d, dt, this.echo?.level ?? 0, this.erasing, this.eraserPos, this.eraserZone)
     this.pages?.update(d)
     if (this.prevRewinds < d.rewinds) this.sfx.tone(1160, 0.83, 'sine', 0.07, 269)
     if (this.prevRecovery < d.recoveries) this.notice('风把你送回了落脚处。')
@@ -269,14 +310,12 @@ export class DeskScene {
   }
 
   camera(eye: T.Vector3, look: T.Vector3, yaw: number, pitch: number, dist: number) {
-    // Interactive Rubber Eraser drafting-table overhead view focused squarely on the tabletop 2D photo.
     if (this.erasing) {
       eye.set(0.22, 1.56, 7.72)
       look.set(0.22, 0.862, 7.46)
       return
     }
 
-    // 2D -> 3D Reality Echo cutaway: directly frame the rising wall iron ruler or binder clip.
     if (this.echo) {
       const t = T.MathUtils.smoothstep(this.echo.elapsed, 0, this.echo.duration)
       if (this.echo.level === 1) {
@@ -305,24 +344,18 @@ export class DeskScene {
     eye.set(tx + Math.sin(yaw) * horizon, Math.min(2.736, ty + length * Math.sin(view)),
       Math.max(4.31, tz + Math.cos(yaw) * horizon))
 
-    // Overhead view when adjusting the desk magnet so the tabletop 2D preview is crystal clear.
-    if (pull && this.progress.level === 0 && !this.reducedMotion) {
+    // Overhead view when adjusting the desk magnet (works for both lower B slot & upper C slot!)
+    if (pull && this.progress.level < 2 && !this.reducedMotion) {
       const near = (1 - T.MathUtils.smoothstep(Math.abs(p.x - 0.04), 0.56, 0.96)) *
         T.MathUtils.smoothstep(p.z, 6.48, 6.79) * (1 - T.MathUtils.smoothstep(p.z, 7.48, 7.92))
-      const wantRail = this.progress.visitedTower || this.progress.slot !== 'none'
-      const rail = wantRail ? near * (this.progress.aligned ? T.MathUtils.smoothstep(this.rail, 0, 0.64) : 1) : 0
+      const needAdjust = (this.progress.level === 0 && (this.progress.visitedTower || this.progress.slot !== 'none')) ||
+        (this.progress.level === 1 && this.progress.sawUpperIronGap)
+      const satisfied = this.progress.level === 0 ? this.progress.aligned : this.progress.upperAligned
+      const rail = needAdjust ? near * (satisfied ? T.MathUtils.smoothstep(this.rail, 0, 0.64) : 1) : 0
       look.lerp(this.viewPoint.set(0.09, 0.864, 7.22), rail)
       eye.lerp(this.viewPoint.set(0.09, 2.17, 8.045), rail)
     }
 
-    // Finale: smoothly frame the blueprint shelf and the linked northwest giant 3D printer.
-    if (this.finale > 0 && !this.reducedMotion) {
-      const k = T.MathUtils.smoothstep(this.finale, 0, 1.05)
-      look.lerp(this.viewPoint.set(-1.78, 1.72, 4.62), k)
-      eye.lerp(this.auxPoint.set(-0.92, 2.08, 7.48), k)
-    }
-
-    // Opening establish shot: northwest giant 3D printer (missing blueprint) -> high blueprint shelf -> desk.
     if (pull && this.intro > 0) {
       const pan = T.MathUtils.smoothstep(this.introClock, 0.25, 1.65)
       this.viewPoint.set(T.MathUtils.lerp(-2.22, -0.95, pan), T.MathUtils.lerp(1.52, 1.72, pan), 4.65)
@@ -336,16 +369,18 @@ export class DeskScene {
 
   reset() {
     this.desk.reset()
+    this.shownEraserCard = false
     this.cameraLocked = false
     this.cameraReset = false
-    this.dive = this.rail = this.finale = 0
+    this.dive = this.rail = 0
     this.intro = 0
     this.introClock = 0
     this.erasing = false
+    this.eraserZone = 0
     this.eraseExitTimer = 0
     this.rubSoundCooldown = 0
-    this.eraserPos.x = 0.26
-    this.eraserPos.z = 7.47
+    this.eraserPos.x = SCRUB_ZONES[0].centerX
+    this.eraserPos.z = SCRUB_ZONES[0].centerZ
     this.echo = null
     this.captured = false
     this.updateView(0)

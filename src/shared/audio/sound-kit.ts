@@ -83,8 +83,63 @@ export class SoundKit {
   }
 
   parry(): void {
-    this.tone(880, 0.11, 'triangle', 0.09, 1760)
-    window.setTimeout(() => this.tone(1318.5, 0.18, 'sine', 0.075, 1975.5), 35)
+    this.tone(880, 0.11, 'triangle', 0.11, 1760)
+    this.tone(175, 0.09, 'sine', 0.11, 68)
+    window.setTimeout(() => this.tone(1318.5, 0.22, 'sine', 0.085, 2093), 30)
+  }
+
+  hitImpact(heavy = false): void {
+    const c = this.ensure()
+    if (!c) return
+    const now = c.currentTime
+    // Sub punch thump
+    this.tone(heavy ? 185 : 155, heavy ? 0.14 : 0.09, 'sine', heavy ? 0.14 : 0.10, 48)
+    // Crisp crystalline blade snap
+    this.tone(heavy ? 1240 : 960, heavy ? 0.12 : 0.075, 'triangle', heavy ? 0.085 : 0.06, heavy ? 520 : 410)
+    // Short filtered noise crack for tactile bite
+    const dur = heavy ? 0.085 : 0.055
+    const len = Math.max(1, Math.floor(c.sampleRate * dur))
+    const buf = c.createBuffer(1, len, c.sampleRate)
+    const data = buf.getChannelData(0)!
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.8)
+    }
+    const src = c.createBufferSource()
+    src.buffer = buf
+    const hp = c.createBiquadFilter()
+    hp.type = 'highpass'
+    hp.frequency.setValueAtTime(heavy ? 1400 : 1900, now)
+    const g = c.createGain()
+    g.gain.setValueAtTime(heavy ? 0.12 : 0.085, now)
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur)
+    src.connect(hp)
+    hp.connect(g)
+    g.connect(c.destination)
+    src.start(now)
+  }
+
+  frostShatter(): void {
+    this.hitImpact(true)
+    this.tone(1760, 0.22, 'sine', 0.08, 2637)
+    window.setTimeout(() => this.tone(1396.9, 0.24, 'triangle', 0.07, 880), 42)
+    window.setTimeout(() => this.tone(2093, 0.18, 'sine', 0.055, 1174), 85)
+  }
+
+  shieldClank(): void {
+    this.tone(680, 0.09, 'square', 0.045, 420)
+    this.tone(1040, 0.11, 'triangle', 0.055, 860)
+  }
+
+  bossAmbush(): void {
+    this.tone(110, 0.65, 'sawtooth', 0.07, 42)
+    this.tone(233.08, 0.52, 'triangle', 0.06, 98)
+    window.setTimeout(() => this.tone(74, 0.72, 'sine', 0.11, 36), 140)
+  }
+
+  bossShutter(): void {
+    this.hitImpact(true)
+    this.tone(1680, 0.06, 'sawtooth', 0.07, 290)
+    window.setTimeout(() => this.tone(310, 0.48, 'triangle', 0.08, 92), 55)
   }
 
   absorb(): void {

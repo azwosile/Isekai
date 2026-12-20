@@ -1,0 +1,61 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>试印版人生 · 终章｜02:18</title><meta name="description" content="NO.03 定影之后，陪 18.1 厘米的希尔薇娅，走完回到现实的最后一段路。"><style>
+*{box-sizing:border-box;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}body{margin:0;background:#03020b;display:grid;place-items:center;color:#fdf3df;height:100dvh;overflow:hidden;font-family:"Microsoft YaHei","PingFang SC",sans-serif}#game{width:min(100vw,177.778dvh);aspect-ratio:16/9;position:relative;overflow:hidden;container-type:inline-size;background:radial-gradient(ellipse at 66% 53%,#362042,#08091b)}canvas,#shade{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#shade{background:radial-gradient(ellipse at 50% 45%,transparent 48%,#06041863 95%),linear-gradient(0deg,#0a051759,transparent 23%)}button{color:inherit;font:inherit;background:none;border:0;cursor:pointer;pointer-events:auto}button:hover{color:#fff;filter:brightness(1.3)}h1,h2,p{margin:0;font-weight:400}#open{position:absolute;inset:0;background:linear-gradient(90deg,#080516f2,#0c0a20ce 24%,#0a03160d 61%);padding:10cqw 0 0 6.8cqw}#open:before{content:'';position:absolute;inset:2cqw;border:1px solid #ffe4b133;pointer-events:none}
+small{display:block;color:#f9cf92;letter-spacing:.3em;font:500 1.12cqw 'Microsoft YaHei',sans-serif}small:before{content:'✦  ─────  ';}
+h1{font:5.15cqw/1.4 "STKaiti","KaiTi",serif;letter-spacing:.08em;text-shadow:0 0 3cqw #efa0b963;margin:1.2cqw 0 .4cqw}p{line-height:1.95;font-size:1.36cqw;letter-spacing:.1em;color:#e9dfea}#begin{margin-top:3.4cqw;padding:1.08cqw 2.6cqw;font-size:1.4cqw;letter-spacing:.16em;background:linear-gradient(125deg,#fff2d6,#efc18a);color:#391e37;border-radius:.25cqw;box-shadow:0 0 2.8cqw #ffb77942}#auto{margin-left:1.5cqw;padding:1cqw;font-size:1.24cqw;letter-spacing:.06em}
+#corner{position:absolute;right:3cqw;top:2.6cqw;z-index:3;display:flex;gap:.8cqw}#corner button{border:1px solid #ffe4bb47;font:1.08cqw 'Microsoft YaHei';border-radius:4cqw;padding:.55cqw 1.12cqw;background:#1113277a}#guide{position:absolute;bottom:3.15cqw;left:0;right:0;z-index:4;display:flex;align-items:center;justify-content:center;gap:1.1cqw;color:#fff1d7;pointer-events:none}
+#guide .hint,#print{display:inline-flex;align-items:center;justify-content:center;gap:.84cqw;letter-spacing:.085em;white-space:nowrap}
+#guide .hint{font-size:1.63cqw;padding:.58cqw 1.7cqw;border-radius:2cqw;background:linear-gradient(110deg,#0d1532cc,#211832ed);box-shadow:inset 0 0 0 1px #f3c38850}
+#guide kbd{display:inline-grid;place-items:center;width:2.52cqw;height:2.42cqw;border:1px solid #ffedc4bc;border-radius:.43cqw;background:#2b2340;color:#ffe7b5;font:700 1.64cqw/1 Arial,sans-serif;box-shadow:0 .18cqw 0 #21152a;letter-spacing:0}
+#print{position:relative;pointer-events:auto;min-width:21.5cqw;min-height:44px;padding:.81cqw 2.05cqw;border:1px solid #fff0c1;color:#251938;background:linear-gradient(107deg,#ffe3b1,#fff3d1 50%,#ffcf9d);border-radius:.66cqw;font:600 1.82cqw/1.4 "Microsoft YaHei","PingFang SC",sans-serif;outline:1px solid #ffe8bf8c;outline-offset:.28cqw;box-shadow:0 .24cqw 1.5cqw #11092795,0 0 2.4cqw #ffc69088}
+#print::before,#print::after{content:"✦";color:#ab5d3c;font-size:1.28cqw}
+#print kbd{width:2.84cqw;height:2.62cqw;font-size:1.9cqw}
+#print:hover,#print:focus-visible{filter:brightness(1.12);outline:2px solid white}
+#print:active{transform:translateY(2px)}
+@media(prefers-reduced-motion:no-preference){#print{animation:lightUp 1.85s ease-in-out infinite alternate}@keyframes lightUp{to{box-shadow:0 .26cqw 1.9cqw #190b2899,0 0 2.7cqw #ffe0b7d9}}}
+@media(pointer:coarse){#guide .hint,#print{font-size:max(14px,1.9cqw)}#guide kbd{width:1.65em;height:1.6em;font-size:1.05em}}
+#sub{position:absolute;bottom:3cqw;left:10%;width:80%;text-align:center;font-size:1.52cqw;letter-spacing:.12em;text-shadow:0 1px 7px #100a16,0 1px 5px #100a16}
+#stage{position:absolute;top:3cqw;left:3.5cqw;text-shadow:0 0 .6cqw #050318;background:linear-gradient(90deg,#130d29b0,transparent);padding:.25cqw 2cqw .5cqw .7cqw;border-left:2px solid #ffdf92}#stage b{display:block;font:1.74cqw 'KaiTi',serif;letter-spacing:.1em}#stage span{display:block;color:#f8d6a6;margin-top:.4cqw;font-size:1cqw;letter-spacing:.12em}
+#pause{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;padding:2.6cqw 4cqw;background:#171324ed;border:1px solid #f5cfa2a6;outline:1px solid #f4c59b55;outline-offset:.42cqw;box-shadow:0 0 6cqw #05031ab5}
+#result{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 0 1cqw 6.8cqw;background:linear-gradient(90deg,#070518f5,#0b0a20dc 24%,#0e081b99 40%,transparent 65%);pointer-events:none}
+#result:before{content:'';position:absolute;inset:2cqw;border:1px solid #ffe4b13d}
+#result small{font:1.44cqw "Microsoft YaHei",sans-serif;letter-spacing:.19em;color:#ffe2ac}
+#result h2{font:5.3cqw/1.3 "STKaiti","KaiTi",serif;letter-spacing:.1em;margin:1.3cqw 0 .9cqw}
+#result p{font-size:1.62cqw;letter-spacing:.06em;line-height:1.9;color:#fff1de}
+#result .line{width:30cqw;margin:2.2cqw 0 2.6cqw;height:1px;background:linear-gradient(90deg,#ffd998,transparent)}
+#result .line:before{content:'✦';position:absolute;transform:translate(-40%,-50%);font-size:1.2cqw;color:#ffe0aa}
+#return{font:3.3cqw "STKaiti","KaiTi",serif;color:#ffe2a9;letter-spacing:.04em;text-shadow:0 0 2cqw #d0887877;margin-left:-1cqw}
+#rating{position:absolute;left:6.8cqw;bottom:4.1cqw;z-index:5;color:#fff1d9;letter-spacing:.065em;font-size:1.38cqw;line-height:1.45;text-shadow:0 1px 6px #11091b}
+#rating .response,#stars{display:flex;align-items:center}
+#rating .response{gap:1.2cqw;margin:.34cqw 0 0 -.39cqw}
+#stars button{width:3.12cqw;height:3.12cqw;padding:0;color:#f1d4ac;font:2.27cqw/1 "Segoe UI Symbol",sans-serif;border-radius:50%}
+#stars button:before{content:"☆"}
+#stars button.lit:before,#stars button:hover:before,#stars button:has(~ button:hover):before{content:"★";color:#ffd690;text-shadow:0 0 1cqw #ffa56675}
+#stars button:hover~button.lit:before{content:"☆";color:#f1d4ac;text-shadow:none}
+#ratingReply{font-size:.9em;color:#ffe1a8;letter-spacing:.04em}
+#stars button:focus-visible,#corner button:focus-visible,#replay:focus-visible{outline:2px solid #fff2d5;outline-offset:1px}
+@media(prefers-reduced-motion:no-preference){#rating{animation:ratingIn .5s ease-out}@keyframes ratingIn{from{opacity:0;transform:translateY(.45cqw)}}}
+@container (max-width:780px){#rating{font-size:1.95cqw;bottom:3.5cqw}#stars button{width:4.6cqw;height:4.6cqw;font-size:3.45cqw}#corner button{font-size:1.8cqw}#game #replay{font-size:2cqw}}
+@container (max-width:520px){
+ #rating{font-size:max(10px,1.95cqw);bottom:2.65cqw;line-height:1.2}
+ #stars button{width:24px;height:24px;font-size:max(15px,3.45cqw)}
+ #game #replay,#corner button{min-height:24px;font-size:10px}
+}
+#sub{font-size:1.92cqw;color:#fff9ec;font-family:"STKaiti","KaiTi",serif}
+#sub:not(:empty){width:max-content;max-width:88%;left:50%;transform:translateX(-50%);box-sizing:border-box;font-size:1.86cqw;line-height:1.6;letter-spacing:.07em;border-radius:2cqw;padding:.32cqw 1.7cqw;background:linear-gradient(100deg,#111129ca,#0d152be6,#111129b8);color:#fff9ec}
+#pause{z-index:6;font-size:1.5cqw}#pause button{margin:2cqw .6cqw 0;padding:.7cqw 1.2cqw;border:1px solid #ffe2ba70}#replay{position:absolute;bottom:6.8%;right:5%;z-index:6;font-size:1.3cqw;color:#fff2d9;background:#1008209c;padding:.65cqw 1.26cqw;border:1px solid #f7d0a872;border-radius:4cqw}#rotate{display:none}[hidden]{display:none!important}@media(orientation:portrait){#rotate{display:block;position:fixed;bottom:12%;color:#d8c6ac;font-size:15px}#guide button{font-size:2.4cqw}}
+</style><div id="game"><canvas id="screen"></canvas><div id="shade"></div><div id="stage" hidden><b></b><span></span></div><div id="sub"></div><div id="guide" aria-live="polite" hidden><span id="nextPrint" class="hint" hidden>抵达后按 <kbd>E</kbd> 正式打印</span><span id="autoPrint" class="hint" hidden>即将自动打印</span><button type="button" id="print" aria-keyshortcuts="E" aria-label="按 E 正式打印" hidden>按 <kbd>E</kbd> <span id="printLabel">正式打印</span></button></div>
+<div id="open"><small>试印版人生　·　终章</small><h1>相纸上的名字</h1><p>桌上多了一张照片。<br>白边上，写着她自己的名字。</p><button id="begin" disabled>正在显影…</button><button id="auto" hidden>自动演出</button></div>
+<div id="corner" hidden><button id="credits" hidden>音乐署名</button><button id="audio" aria-keyshortcuts="M" title="切换声音 · M">声音 开</button><button id="stop" aria-keyshortcuts="Escape P" title="暂停 · Esc / P">暂停</button></div>
+<section id="result" hidden aria-live="polite"><small>游戏结束　·　02:18</small><h2>回到现实</h2><p>通关成功　·　立体蓝图已补全<br>希尔薇娅恢复了原来的身体。</p><div class="line"></div><div id="return">「我回来了。」</div></section>
+<section id="rating" hidden aria-labelledby="ratingPrompt">
+ <div id="ratingPrompt">打印完成，请为本次服务评分。</div>
+ <div class="response">
+  <div id="stars" role="group" aria-label="服务评分">
+   <button aria-label="1 星"></button><button aria-label="2 星"></button><button aria-label="3 星"></button><button aria-label="4 星"></button><button aria-label="5 星"></button>
+  </div>
+  <span id="ratingReply" role="status"></span>
+ </div>
+</section>
+<div id="pause" hidden><h2>放映暂停</h2><button id="resume">继续</button><button id="restart">从头开始</button><button id="follow">自动演出</button></div>
+<button id="replay" hidden>↺　重播</button></div><aside id="rotate">横屏观看效果更好</aside>
+<script>__CODE__</script></html>

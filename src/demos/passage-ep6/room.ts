@@ -24,6 +24,7 @@ import { sheet, star } from './passage/paper.ts'
 export interface LoadRoomOptions {
   readonly resolveAsset?: PassageAssetResolver
   readonly paletteIndex?: number
+  readonly balancedEdgeAA?: boolean
 }
 
 export function workMat(frame: T.Group) {
@@ -172,7 +173,7 @@ export async function loadRoom(
   const skip: T.Object3D[] = [frame]
   const actorPos = pos(0, 0.022, 0)
   const fallbackCam = new T.PerspectiveCamera(38, 16 / 9, 0.01, 220)
-  const aoPass: GpuAoPass = createGpuAoPass(renderer, fallbackCam)
+  const aoPass: GpuAoPass = createGpuAoPass(renderer, fallbackCam, undefined, options?.balancedEdgeAA)
   aoPass.configure(currentQuality)
   aoPass.setNight(Number(light.paint.uniforms.moon?.value ?? 0))
 

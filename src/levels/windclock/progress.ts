@@ -9,6 +9,7 @@ import {
 export type Wind = 'off' | 'spring' | 'summer' | 'autumn' | 'winter'
 export type Slot = 'none' | 'slot_a' | 'slot_b' | 'slot_c'
 export type Level = 0 | 1 | 2
+export type SketchIndex = 0 | 1
 
 export const WINDS = ['off', 'spring', 'summer', 'autumn', 'winter'] as const
 export const SLOTS = ['none', 'slot_a', 'slot_b', 'slot_c'] as const
@@ -17,9 +18,16 @@ export const WIND_NAMES: Record<Wind, string> = {
 }
 
 export const FLAGS = {
-  wind: 'l2.acWindMode', frozen: 'l2.photoFrozen', mounted: 'l2.wallPhotoMounted',
-  slot: 'l2.deskMagnetSlot', level: 'l2.wallMagnetLevel', collected: 'l2.highPropCollected',
+  wind: 'l2.acWindMode',
+  frozen: 'l2.photoFrozen',
+  mounted: 'l2.wallPhotoMounted',
+  slot: 'l2.deskMagnetSlot',
+  level: 'l2.wallMagnetLevel',
+  collected: 'l2.highPropCollected',
   erased: 'l2.sketchErased',
+  erased2: 'l2.sketchErased2',
+  projected: 'l2.blueprintProjected',
+  terminal: 'l2.towerTerminalPrinted',
 } as const
 
 // Shared cross-dimensional mechanics for Chapter 02.
@@ -29,8 +37,10 @@ export class WindProgress {
   visitedTower = false
   sawBrokenGlass = false
   sawSketchWall = false
+  sawSketchWall2 = false
+  sawUpperIronGap = false
   triedUnalignedIron = false
-  eraseRatio = 0
+  eraseRatios: [number, number] = [0, 0]
 
   constructor(store: MainStore) {
     this.store = store
@@ -47,6 +57,10 @@ export class WindProgress {
   get mounted() { return this.flags[FLAGS.mounted] === true }
   get frozen() { return this.flags[FLAGS.frozen] === true }
   get sketchErased() { return this.flags[FLAGS.erased] === true }
+  get sketch2Erased() { return this.flags[FLAGS.erased2] === true }
+  get allSketchesErased() { return this.sketchErased && this.sketch2Erased }
+  get eraseRatio() { return this.eraseRatios[0] }
+  get projected() { return this.flags[FLAGS.projected] === true }
   get slot(): Slot {
     const s = this.flags[FLAGS.slot]
     return s === 'slot_a' || s === 'slot_b' || s === 'slot_c' ? s : 'none'
@@ -57,9 +71,11 @@ export class WindProgress {
   }
   get collected() { return this.flags[FLAGS.collected] === true }
   get aligned() { return this.slot === 'slot_b' }
+  get upperAligned() { return this.slot === 'slot_c' }
   // Option B: Q-Sylvia can cross the Summer bridge and photograph herself into
   // the empty wall frame immediately, allowing natural two-way discovery.
-  get canEnter() { return true }
+  get terminalPrinted() { return this.flags[FLAGS.terminal] === true }
+  get canEnter() { return !this.terminalPrinted }
 
   private write(key: string, value: Wind | Slot | Level | boolean, source: MainWorld) {
     if (this.flags[key] === value) return
@@ -73,24 +89,32 @@ export class WindProgress {
     this.visitedTower = false
     this.sawBrokenGlass = false
     this.sawSketchWall = false
+    this.sawSketchWall2 = false
+    this.sawUpperIronGap = false
     this.triedUnalignedIron = false
-    this.eraseRatio = 0
+    this.eraseRatios = [0, 0]
     // Inherit the Chapter 1 paired four-season AC remote right from the start.
     recordAcSnapped(this.store)
     this.write(FLAGS.wind, 'off', 'reality_3d')
     this.write(FLAGS.frozen, false, 'reality_3d')
     this.write(FLAGS.mounted, false, 'reality_3d')
     this.write(FLAGS.erased, false, 'reality_3d')
+    this.write(FLAGS.erased2, false, 'reality_3d')
+    this.write(FLAGS.projected, false, 'reality_3d')
     this.write(FLAGS.slot, 'none', 'reality_3d')
     this.write(FLAGS.level, 0, 'world_2d')
+    this.write(FLAGS.terminal, false, 'world_2d')
     this.write(FLAGS.collected, false, 'reality_3d')
     this.syncChapter()
   }
 
   syncChapter() {
-    const step = this.collected ? 'blueprint'
-      : this.level === 2 ? 'ascend'
-      : this.level === 1 ? (!this.sketchErased ? 'erase' : this.watch ? 'relay' : 'watch')
+    const step = this.projected ? 'ambush'
+      : this.collected ? 'project'
+      : this.terminalPrinted ? 'ascend'
+      : this.level === 2 ? 'terminal'
+      : this.level === 1
+        ? (!this.sketchErased ? 'erase' : this.sawUpperIronGap && !this.upperAligned ? 'align-upper' : this.sawSketchWall2 && !this.sketch2Erased ? 'erase-2' : this.watch ? 'relay' : 'watch')
       : this.aligned ? 'climb'
       : this.visitedTower ? 'align'
       : 'bridge'
@@ -98,7 +122,12 @@ export class WindProgress {
     if (previous.level === 'windclock' && previous.step === step) return
     this.store.dispatch({
       type: 'PROGRESS_CHANGED',
-      progress: { level: 'windclock', step, goals: this.collected ? [] : ['取回软木板高处的轮廓蓝图'] },
+      progress: {
+        level: 'windclock',
+        step,
+        goals: this.projected ? [] : step === 'terminal' ? ['击败护盾灵，从塔顶终端打印返回']
+          : [this.collected ? '回到桌面相机投射轮廓蓝图' : '取回软木板高处的轮廓蓝图'],
+      },
     })
   }
 
@@ -113,7 +142,7 @@ export class WindProgress {
     if (this.watch) return false
     this.store.dispatch({
       type: 'ITEM_ACQUIRED',
-      item: { id: 'pocket-watch-0217', name: '停在 02:17 的手表', origin: 'reality_3d', usableIn: ['reality_3d', 'world_2d'] },
+      item: { id: 'pocket-watch-0217', name: '手表', origin: 'reality_3d', usableIn: ['reality_3d', 'world_2d'] },
     })
     this.syncChapter()
     return true
@@ -127,8 +156,6 @@ export class WindProgress {
     return true
   }
 
-  // Option B: called when the handheld camera Polaroid sticks beside the empty
-  // corkboard frame, permanently opening the mounted 2D wall entrance.
   mount() {
     if (this.mounted) return false
     this.write(FLAGS.mounted, true, 'reality_3d')
@@ -137,15 +164,16 @@ export class WindProgress {
   }
 
   /**
-   * Advances physical rubber-eraser scrubbing across the tabletop 2D photo.
-   * Returns true on the exact stroke that finishes erasing the 2D Sketch Wall.
+   * Advances physical rubber-eraser scrubbing across the tabletop 2D photo for Sketch #1 (0) or #2 (1).
+   * Returns true on the exact stroke that finishes erasing that Sketch Draft Archway.
    */
-  scrubErase(delta: number): boolean {
-    if (this.sketchErased || delta <= 0) return false
-    this.eraseRatio = Math.min(1, this.eraseRatio + delta)
-    if (this.eraseRatio >= 0.999) {
-      this.eraseRatio = 1
-      this.write(FLAGS.erased, true, 'reality_3d')
+  scrubErase(delta: number, index: SketchIndex = 0): boolean {
+    const done = index === 0 ? this.sketchErased : this.sketch2Erased
+    if (done || delta <= 0) return false
+    this.eraseRatios[index] = Math.min(1, this.eraseRatios[index] + delta)
+    if (this.eraseRatios[index] >= 0.999) {
+      this.eraseRatios[index] = 1
+      this.write(index === 0 ? FLAGS.erased : FLAGS.erased2, true, 'reality_3d')
       this.syncChapter()
       return true
     }
@@ -158,9 +186,20 @@ export class WindProgress {
     this.syncChapter()
   }
 
-  markSawSketchWall() {
-    if (this.sawSketchWall) return
-    this.sawSketchWall = true
+  markSawSketchWall(index: SketchIndex = 0) {
+    if (index === 0) {
+      if (this.sawSketchWall) return
+      this.sawSketchWall = true
+    } else {
+      if (this.sawSketchWall2) return
+      this.sawSketchWall2 = true
+    }
+    this.syncChapter()
+  }
+
+  markSawUpperIronGap() {
+    if (this.sawUpperIronGap) return
+    this.sawUpperIronGap = true
     this.syncChapter()
   }
 
@@ -191,12 +230,26 @@ export class WindProgress {
     return true
   }
 
+  // Both exits use the mini-printer. Only a successful terminal exit unlocks the shelf.
+  finishReturn(exit: 'return' | 'terminal') {
+    if (this.state.activeDimension !== 'reality_3d') return
+    if (exit === 'terminal' && this.level === 2) this.write(FLAGS.terminal, true, 'world_2d')
+    this.syncChapter()
+  }
+
   takeBlueprint() {
-    if (this.state.activeDimension !== 'reality_3d' || this.collected || this.level !== 2) return false
+    if (this.state.activeDimension !== 'reality_3d' || this.collected || !this.terminalPrinted) return false
     this.write(FLAGS.collected, true, 'reality_3d')
     this.store.dispatch({ type: 'ITEM_ACQUIRED', item: {
       id: 'blueprint-02', name: '轮廓蓝图 · 风的刻度', origin: 'reality_3d',
     } })
+    this.syncChapter()
+    return true
+  }
+
+  projectBlueprint() {
+    if (this.state.activeDimension !== 'reality_3d' || !this.collected || this.projected) return false
+    this.write(FLAGS.projected, true, 'reality_3d')
     this.syncChapter()
     return true
   }

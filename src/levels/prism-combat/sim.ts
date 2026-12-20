@@ -240,12 +240,16 @@ export interface CombatStats {
   hitsTaken: number
 }
 
+export interface CombatBlossomBud extends BlossomBud {
+  readonly slashBounceVy: number
+}
+
 export interface PrismCombatSim {
   style: 0 | 1
   season: SeasonId
   player: CombatPlayer
   slabs: CombatSlab[]
-  buds: BlossomBud[]
+  buds: CombatBlossomBud[]
   barriers: IceBarrier[]
   icicles: HangingIcicle[]
   tailwinds: TailwindTunnel[]
@@ -310,7 +314,7 @@ function makeCombatSlabs(): CombatSlab[] {
   return defs.map((d) => ({ ...d, stateTimer: 0, brokenTimer: 0, sinkOffset: 0 }))
 }
 
-function makeCombatBuds(): BlossomBud[] {
+function makeCombatBuds(): CombatBlossomBud[] {
   return [
     {
       id: 0,

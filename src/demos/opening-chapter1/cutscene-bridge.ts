@@ -1,8 +1,12 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {
+  COURSE_TERMINAL,
   countCollectedLeaves,
+  enterRoom,
+  roomRequirementsMet,
   SEASON_ORDER,
+  SECTION_HINTS,
   SECTION_TITLES,
   type SeasonId,
   type SeasonInput,
@@ -13,7 +17,7 @@ import {
   type Seam,
   type Stage,
 } from '../passage-ep6/stage.ts'
-import { AudioDirector } from '../passage-ep6/sound.ts'
+import { PassageEffects } from '../passage-ep6/sound.ts'
 import {
   arrival,
   clamp,
@@ -25,7 +29,7 @@ import { resolveOpeningAsset } from './assets.ts'
 
 export interface CutsceneBridge {
   readonly stage: Stage
-  readonly audio: AudioDirector
+  readonly audio: PassageEffects
   readonly seam: Seam
   readonly cutsceneStartEye: T.Vector3
   readonly cutsceneStartTarget: T.Vector3
@@ -44,6 +48,14 @@ export interface CutsceneBridge {
     onEvent: (ev: SimEvent) => void,
   ) => void
   readonly retryLevel1Checkpoint: () => void
+  readonly enterLevel1Room: (roomIndex: number) => boolean
+  readonly getLevel1Rooms: () => readonly {
+    index: number
+    id: string
+    title: string
+    chapter: number
+    entrySeason: SeasonId
+  }[]
   readonly teleportLevel1ToTerminal: () => void
   readonly preparePrintReturn: () => void
   readonly renderPrintFrame: (printTime: number) => void
@@ -51,6 +63,12 @@ export interface CutsceneBridge {
     section: number
     sectionCode: string
     sectionName: string
+    roomIndex: number
+    roomCount: number
+    roomId: string
+    roomTitle: string
+    roomHint: string
+    roomRequirementsMet: boolean
     season: SeasonId
     leaves: number
     chimes: number
@@ -133,8 +151,13 @@ export async function createCutsceneBridge(
   const stage = await initStage(glCanvas, filmCanvas, levelCanvas, onProgress, {
     resolveAsset: resolveOpeningAsset,
     skipPrime: true,
+    balancedEdgeAA: true,
+    maxFilmDpr: 2,
   })
-  const audio = new AudioDirector(resolveOpeningAsset)
+  const { apt, light } = stage.studio
+  // In the bedroom the living-room surfaces are mostly hidden by this wall.
+  light.primeDepth(cam => cam.position.z < 4.03, apt.shell, apt.inside)
+  const audio = new PassageEffects()
   const seam = createBaseSeam()
 
   // Exact world coordinates of the first frame of `stage.intro(0, seam)` so `approach`
@@ -167,6 +190,7 @@ export async function createCutsceneBridge(
   function enterIdleRoomState(clock: number): void {
     stage.hide()
     stage.prepareIdleTable()
+    stage.game.view.resize(1600, 900, 1)
     tabletop.group.visible = true
     refreshTabletopPreview(clock, true)
   }
@@ -202,7 +226,6 @@ export async function createCutsceneBridge(
   }
 
   function prepareLevel1Run(fresh = false): void {
-    audio.stop()
     if (fresh) {
       stage.reset()
     }
@@ -225,25 +248,56 @@ export async function createCutsceneBridge(
     stage.game.retry()
   }
 
+  function enterLevel1Room(roomIndex: number): boolean {
+    const sim = stage.game.sim
+    const ok = enterRoom(sim, roomIndex)
+    if (!ok) return false
+    stage.game.view.resetEffects()
+    stage.game.view.snapSeason(sim.season)
+    stage.game.view.snapCamera(sim)
+    stage.game.view.render(sim, false, { hideTerminalBadge: sim.nearTerminal })
+    return true
+  }
+
+  function getLevel1Rooms() {
+    return stage.game.sim.rooms.map((r) => ({
+      index: r.index,
+      id: r.id,
+      title: r.title,
+      chapter: r.chapter,
+      entrySeason: r.entrySeason,
+    }))
+  }
+
   function teleportLevel1ToTerminal(): void {
     const sim = stage.game.sim
-    const terminalSlab = sim.slabs[sim.slabs.length - 1] ?? null
-    sim.player.x = 11850
-    sim.player.y = terminalSlab ? terminalSlab.y : 470
+    const finalIndex = sim.rooms.length - 1
+    enterRoom(sim, finalIndex)
+    const finalRoom = sim.rooms[finalIndex]
+    const terminalSlab = finalRoom?.terminal?.slab ?? sim.slabs[sim.slabs.length - 1] ?? null
+    if (finalRoom) {
+      if (finalRoom.requiredSeasons.length > 0) {
+        sim.roomSwitchedSeasons = [...finalRoom.requiredSeasons]
+        sim.season = finalRoom.requiredSeasons[finalRoom.requiredSeasons.length - 1]!
+      }
+      sim.roomHitBellIds = [...finalRoom.requiredBellIds]
+    }
+    sim.player.x = COURSE_TERMINAL.x - 24
+    sim.player.y = COURSE_TERMINAL.y
     sim.player.vx = 0
     sim.player.vy = 0
+    sim.player.airDash = 1
     sim.player.on = terminalSlab
+    sim.section = 6
     sim.nearTerminal = true
-    sim.section = Math.max(0, SECTION_TITLES.length - 1)
+    stage.game.view.snapSeason(sim.season)
     stage.game.view.snapCamera(sim)
     stage.game.view.render(sim, false, { hideTerminalBadge: true })
   }
 
   function preparePrintReturn(): void {
-    audio.stop()
     tabletop.group.visible = false
-    stage.game.view.render(stage.game.sim, false, { hideActor: true, hideTerminalBadge: true })
-    audio.printing()
+    stage.game.view.render(stage.game.sim, false, { hideActor: true, hideTerminalBadge: true, hideHints: true })
   }
 
   function renderPrintFrame(printTime: number): void {
@@ -253,17 +307,31 @@ export async function createCutsceneBridge(
 
   function getLevel1Stats() {
     const sim = stage.game.sim
-    const title = SECTION_TITLES[sim.section] ?? '01 · 冻溪初醒'
+    const room = sim.rooms[sim.roomIndex]
+    const roomCount = sim.rooms.length
+    const title = SECTION_TITLES[sim.section] ?? '01/06 · 冰河与花风'
     const parts = title.split(' · ')
+    const progress =
+      roomCount > 0
+        ? clamp((sim.roomIndex + (sim.nearTerminal ? 1 : 0)) / roomCount, 0, 1)
+        : clamp(sim.player.x / COURSE_TERMINAL.x, 0, 1)
     return {
       section: sim.section,
-      sectionCode: parts[0] ?? '01',
-      sectionName: parts[1] ?? title,
+      sectionCode: room ? room.id : (parts[0] ?? '1-1'),
+      sectionName: room ? room.title : (parts[1] ?? title),
+      roomIndex: sim.roomIndex,
+      roomCount,
+      roomId: room?.id ?? '',
+      roomTitle: room?.title ?? '',
+      roomHint: sim.nearTerminal
+        ? (SECTION_HINTS[6] ?? '')
+        : (room?.hint ?? SECTION_HINTS[Math.min(sim.section, 5)] ?? SECTION_HINTS[0]!),
+      roomRequirementsMet: roomRequirementsMet(sim),
       season: sim.season,
       leaves: countCollectedLeaves(sim),
       chimes: sim.runHits,
       guards: sim.shatteredGuards,
-      progress: clamp(sim.player.x / 11920),
+      progress,
       nearTerminal: sim.nearTerminal,
       playerX: sim.player.x,
       playerY: sim.player.y,
@@ -289,6 +357,8 @@ export async function createCutsceneBridge(
     prepareLevel1Run,
     stepLevel1,
     retryLevel1Checkpoint,
+    enterLevel1Room,
+    getLevel1Rooms,
     teleportLevel1ToTerminal,
     preparePrintReturn,
     renderPrintFrame,

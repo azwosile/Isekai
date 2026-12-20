@@ -1115,6 +1115,7 @@ export class BlueCloudPrintFX {
     this.shared.uFinishFlash.value = finishFlash
 
     this.pointMat.uniforms.uPointAlpha!.value = smooth(0.06, 0.18, p) * (1 - smooth(0.84, 0.96, p)) * 0.95
+    this.pointCloud.visible = this.pointMat.uniforms.uPointAlpha!.value > 0
     this.pointMat.uniforms.uCloudSpread!.value = lerp(1.15, 0.38, smooth(0.08, 0.50, p))
 
     this.scanDiscMat.uniforms.uAlpha!.value = ringAlpha
@@ -1133,6 +1134,9 @@ export class BlueCloudPrintFX {
     this.basePadMat.uniforms.uAlpha!.value = padAlpha * 0.72
     this.bounceMat.uniforms.uAlpha!.value = padAlpha * (0.55 + 0.28 * ringAlpha)
     this.mistMat.uniforms.uAlpha!.value = smooth(0.07, 0.22, p) * (1 - smooth(0.82, 0.95, p)) * 0.82
+
+    this.mistPoints.visible = this.mistMat.uniforms.uAlpha!.value > 0
+    cone.visible = this.filamentsMat.uniforms.uAlpha!.value > 0
 
     this.burstMat.uniforms.uAge!.value = burstAge
     this.burstPoints.visible = p > 0.85 && p < 0.995

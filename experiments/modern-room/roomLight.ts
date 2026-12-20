@@ -246,6 +246,32 @@ export function lighting(renderer:T.WebGLRenderer, scene:T.Scene, paletteSource?
   const paintExterior=makePaintVariant({ZONE_EXTERIOR:1},T.FrontSide)
   const paintVariants=[paint,paintFront,paintLiving,paintBedroom,paintFoliage,paintExterior]
 
+  // Submit opaque room depth before shading. Match the paint shader's vertex
+  // transform and culling exactly. Reuse geometry and never include alpha decals.
+  const occluders:T.Mesh[]=[]
+  const depthSurfaces=new Map<T.Side,T.ShaderMaterial>()
+  let useDepth:((camera:T.PerspectiveCamera)=>boolean)|undefined
+  function primeDepth(enabled:(camera:T.PerspectiveCamera)=>boolean,...meshes:T.Mesh[]){
+    useDepth=enabled
+    for(const mesh of meshes){
+      const surface=mesh.material
+      if(Array.isArray(surface)||!paintVariants.includes(surface as T.ShaderMaterial))continue
+      let mat=depthSurfaces.get(surface.side)
+      if(!mat){
+        mat=new T.ShaderMaterial({
+          colorWrite:false,side:surface.side,vertexShader:vertex,uniforms,
+          fragmentShader:'void main(){gl_FragColor=vec4(0.);}',
+        })
+        depthSurfaces.set(surface.side,mat)
+      }
+      const proxy=new T.Mesh(mesh.geometry,mat)
+      proxy.renderOrder=-100
+      proxy.visible=false
+      mesh.add(proxy)
+      occluders.push(proxy)
+    }
+  }
+
   function setQuality(q:0|1|2){
     const taps=q===0?1:q===1?4:9
     const finishQ=q
@@ -368,7 +394,11 @@ export function lighting(renderer:T.WebGLRenderer, scene:T.Scene, paletteSource?
 
     invalid=false;radiance.visible=lit&&!isOriginal
     renderer.setRenderTarget(output)
-    renderer.render(scene,cam)
+    if(useDepth?.(cam)){
+      for(const obj of occluders)obj.visible=true
+      try{renderer.render(scene,cam)}
+      finally{for(const obj of occluders)obj.visible=false}
+    }else renderer.render(scene,cam)
   }
   return {
     paint,
@@ -379,12 +409,15 @@ export function lighting(renderer:T.WebGLRenderer, scene:T.Scene, paletteSource?
     paintExterior,
     set,
     setQuality,
+    primeDepth,
     draw,
     invalidateShadow(){invalid=true;actorInvalid=true},
     invalidateActorShadow(){actorInvalid=true},
     get shadowPasses(){return shadowPassCount},
     get actorShadowPasses(){return actorShadowPassCount},
     dispose(){
+      for(const proxy of occluders)proxy.removeFromParent()
+      for(const mat of depthSurfaces.values())mat.dispose()
       depth.dispose()
       for(const m of paintVariants)m.dispose()
       target.depthTexture?.dispose()
