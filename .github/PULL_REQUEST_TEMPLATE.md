@@ -1,28 +1,24 @@
 ## 关联 Issue
-<!-- 常规 PR 必填 Closes #<编号>；spike/* 探索原型分支可写 Refs #<编号> -->
+<!-- 如解决对应 Issue，请填写 Closes #<编号>；仅关联参考可写 Refs #<编号> -->
 Closes #
 
 ## 变更摘要
 - 
 
-## 维度与模块影响
-- [ ] 3D 世界（`world3d`）
-- [ ] 2D 世界（`world2d`）
-- [ ] 跨次元桥接与共享契约（`bridge` / `shared` — 涉及破坏性契约变更须 L2 人工审阅）
-- [ ] 二次元美术与 UI（`art` / `ui`）
-- [ ] 基建 / 协作规范 / 策划文档（`infra` / `docs`）
+## 影响范围
+- [ ] 主线流程与章节交接（`src/demos/` / `src/shared/chapter-handoff.ts`）
+- [ ] 3D 场景与角色（`src/world3d/` / `experiments/modern-room/`）
+- [ ] 2D 关卡与渲染（`src/world2d/` / `experiments/season-ac-demo/`）
+- [ ] 第二关 / 第三关 / 终章（`src/levels/` / `experiments/boss2d-demo/` / `experiments/ending/`）
+- [ ] 跨维状态与音频（`src/bridge/` / `src/shared/` / `public/assets/audio/`）
+- [ ] 文档、离线包与工程配置（`docs/` / `public/demos/` / `scripts/` / `.github/`）
 
-## Lock Path 越界说明
-<!-- 默认仅修改 Issue 中 Lock Path 声明的路径；若无越界请保留“无越界” -->
-- 无越界（仅修改原 Issue 声明的 Lock Path）
-<!-- 若有越界，请删除上一行并逐文件说明路径、变更性质（增量兼容/紧急修复）与原因，并请求人工审阅 -->
+## 文档与素材检查（对照 AGENTS.md 第 5 节）
+- [ ] 已同步更新受影响的文档
+- [ ] 本次改动不影响现有文档
+- [ ] 如涉及离线单页或音频改动，已确认无本机路径、外链依赖及署名遗漏
 
-## 文档同步检查（对照 AGENTS.md 第 5 节）
-- [ ] 已同步更新受影响的 `docs/` 文档（或新建/删减过期章节）
-- [ ] 本次改动不影响任何策划或架构文档
-
-## 本地自测与验证结果
-- [ ] 文档阶段：所有未决项已明确标注 `TBD`，Mermaid 语法与链接已检查
-- [ ] 代码阶段（脚手架落地后勾选）：类型检查 / 构建 / 回归测试退出码均为 `0`
-- 验证说明（命令输出或手动验收要点）：
+## 本地验证结果
+- [ ] 已运行 `npm run check` 且退出码为 `0`
+- 验证说明（测试命令、浏览器实测环境及尚未验证的部分）：
   - 

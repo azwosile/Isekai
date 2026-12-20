@@ -1,14 +1,16 @@
 # 01 · 游戏总策划案（GDD）
 
+> **历史归档**：本文保留自开发过程，部分描述已被后续版本取代。当前现行说明请看 [docs/README.md](../README.md)。
+
 **M0 主线与故事主题定型稿（《试印版人生》｜2D 具体场景主题与日用品终选 TBD）** · [开场跨缝分镜](06-相纸之间-拍立得跨维方案.md) · [策划任务 #11](https://github.com/azwosile/Isekai/issues/11) · [故事主题定稿 #5](https://github.com/azwosile/Isekai/discussions/5) · [跨维小谜题 #47](https://github.com/azwosile/Isekai/discussions/47) · [日用品清单 #36](https://github.com/azwosile/Isekai/discussions/36)
 
 ## 当前可玩主线
 
-从开发服 `/` 或[完整离线版](../public/demos/opening-chapter1.html)进入午夜公寓。希尔薇娅自拍入画，在《四季回廊》完成第一次试印，再以 18.1 cm 的身体闯过《风的刻度》，带回轮廓蓝图。她在《底片终局台》反拍负片，从 NO.03 取回立体层，最后走进房角的打印舱。玩家按 `E` 确认 1:1 正式打印。
+从开发服 `/` 或[完整离线版](../../public/demos/opening-chapter1.html)进入午夜公寓。希尔薇娅自拍入画，在《四季回廊》完成第一次试印，再以 18.1 cm 的身体闯过《风的刻度》，带回轮廓蓝图。她在《底片终局台》反拍负片，从 NO.03 取回立体层，最后走进房角的打印舱。玩家按 `E` 确认 1:1 正式打印。
 
-终章按[故事定稿](14-试印版人生-故事线设计.md)收在 02:18 的「我回来了。」结算画面配有音乐盒旋律。玩家可以给这次打印打 1–5 星、查看音乐署名，或直接返回标题。评分只在本局显示，返回标题即清除。
+终章按[故事定稿](../01-故事线与章节设计.md)收在 02:18 的「我回来了。」结算画面配有音乐盒旋律。玩家可以给这次打印打 1–5 星、查看音乐署名，或直接返回标题。评分只在本局显示，返回标题即清除。
 
-最终版的五首配乐与各章的衔接见[最终版配乐与验收](16-最终版配乐与验收.md)。下文保留 M0 设计。
+最终版的五首配乐与各章的衔接见[最终版配乐与验收](../05-配乐、构建与验收记录.md)。下文保留 M0 设计。
 
 ## 1. 故事主题与核心流程：《试印版人生》
 
@@ -50,7 +52,7 @@
 
 ## 4. 核心跨维交互规格（MVP）
 
-以下字段全部复用现有 [共享状态契约](../src/shared/state/types.ts)（`reality_3d`、`world_2d`、`worldFlags`、`inventory`、`sharedEntities`、`progress`），无需破坏性改动。
+以下字段全部复用现有 [共享状态契约](../../src/shared/state/types.ts)（`reality_3d`、`world_2d`、`worldFlags`、`inventory`、`sharedEntities`、`progress`），无需破坏性改动。
 
 | 方向 | 触发前提 | 玩家操作 | 跨维结果与状态键建议 | 幂等与防软锁 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -76,8 +78,8 @@
   - **故事主题与背景（《试印版人生》，[#5](https://github.com/azwosile/Isekai/discussions/5) 已定稿）**：爱做手办的少女希尔薇娅发明了能将照片人物打印到现实的「造物相机」，穿魔法少女 cos 服试印自己手办时故障被捕获入画、卷入桌上参考用的 2D 绘本素材相片；数据不全导致小型打印机只能打出 15–20 cm Q 版试印样品，需回相片修复模型、找回缺失立体信息与 1:1 完整蓝图，终局经房角超大 3D 打印机进行 1:1 正式打印恢复原身，弹出提示「打印完成，请为本次服务评分。」。70h 内不设固定人形反派与复杂对话分支，全程保持清新轻快、零设定负担。
   - **世界结构与 3D 两阶段合一**（[#31](https://github.com/azwosile/Isekai/discussions/31)）：**2 个核心世界**（3D 现实房间 + 2D 绘本素材画片），砍掉独立 3D 异世界。3D 侧采用午夜单身公寓 + 扩展的**客厅巨型相片桌**（手办工作台），开场等身阶段为**第一人称**探索，试印 Q 版样品后切为**第三人称**控制轻量 15–20 cm 手办在桌面解谜。
   - **2D 玩法方向（两者融合 · 严格无二段跳）**：核心行进采用**《汐》风格空中砍风铃接力跳台**，移动规格收敛为**严格无二段跳（精准单跳 + 1 次可充能空中冲刺 + 挥斩/下劈借力）**，同时保留 **1 种轻量机制守卫**（失控校验废稿，可用跨维日用品或挥击破除），3D 侧维持纯解谜无战斗。
-  - **已验证纵切原型（不膨胀 70h MVP 范围）**：[`public/demos/season-ac-demo.html`](../public/demos/season-ac-demo.html)（工程源码 [`experiments/season-ac-demo/`](../experiments/season-ac-demo/README.md)，模块 [`src/world2d/season-course.ts`](../src/world2d/season-course.ts)）验证了「拍立得拍空调 + 镜头前自拍入画」与 6 段四季《汐》关卡；[`public/demos/print-transition-demo.html`](../public/demos/print-transition-demo.html)（工程源码 [`experiments/print-transition-demo/`](../experiments/print-transition-demo/README.md)，可复用模块 [`src/world3d/print-fx.ts`](../src/world3d/print-fx.ts)）验证了 2D→3D 蓝光云图逐层打印过渡。两者均汇总于 [09 · 实机演示与阶段成果总览](09-实机演示与阶段成果总览.md)，70h MVP 仍聚焦上文单线闭环。
-  - **主角身份**（[#3](https://github.com/azwosile/Isekai/discussions/3) / [#12](https://github.com/azwosile/Isekai/issues/12)）：**希尔薇娅（cos 魔法少女、喜欢制作手办的少女）**，轻量化 Q 版 Web GLB 已落地（[`public/assets/models/sylvia-q-ep4-web.glb`](../public/assets/models/sylvia-q-ep4-web.glb)），等身模型仅服务开场自拍/镜面与终局 1:1 打印。
+  - **已验证纵切原型（不膨胀 70h MVP 范围）**：[`public/demos/season-ac-demo.html`](../../public/demos/season-ac-demo.html)（工程源码 [`experiments/season-ac-demo/`](../../experiments/season-ac-demo/README.md)，模块 [`src/world2d/season-course.ts`](../../src/world2d/season-course.ts)）验证了「拍立得拍空调 + 镜头前自拍入画」与 6 段四季《汐》关卡；[`public/demos/print-transition-demo.html`](../../public/demos/print-transition-demo.html)（工程源码 [`experiments/print-transition-demo/`](../../experiments/print-transition-demo/README.md)，可复用模块 [`src/world3d/print-fx.ts`](../../src/world3d/print-fx.ts)）验证了 2D→3D 蓝光云图逐层打印过渡。两者均汇总于 [09 · 实机演示与阶段成果总览](09-实机演示与阶段成果总览.md)，70h MVP 仍聚焦上文单线闭环。
+  - **主角身份**（[#3](https://github.com/azwosile/Isekai/discussions/3) / [#12](https://github.com/azwosile/Isekai/issues/12)）：**希尔薇娅（cos 魔法少女、喜欢制作手办的少女）**，轻量化 Q 版 Web GLB 已落地（[`public/assets/models/sylvia-q-ep4-web.glb`](../../public/assets/models/sylvia-q-ep4-web.glb)），等身模型仅服务开场自拍/镜面与终局 1:1 打印。
   - **切维与返乡主线**（[#4](https://github.com/azwosile/Isekai/discussions/4) / [#5](https://github.com/azwosile/Isekai/discussions/5)）：开场保留侧边半身跨缝；日常为严格定点穿梭（2D 小型 3D 打印机出 Q 版试印样品 ↔ 3D 靠相片按 `E` 钻回 2D）；终局为房角超大 3D 打印机 1:1 正式打印恢复原身。
 - **仍为 TBD（待团队在 Discussions 收口）**：
   - **2D 绘本素材画片的数量、正式场景主题与具体地名**（当前验证原型含《金叶回廊》晴金/初雪等方向，正式版命名待定，见 [#1](https://github.com/azwosile/Isekai/discussions/1) / [#31](https://github.com/azwosile/Isekai/discussions/31)）。

@@ -1,0 +1,73 @@
+name: "问题反馈（Bug）"
+description: "反馈游玩、画面渲染、声音播放、关卡流程或本地构建中的问题"
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈问题。提交前建议先在 [Issues](https://github.com/azwosile/Isekai/issues) 搜索是否已有相同记录。
+
+  - type: dropdown
+    id: play_mode
+    attributes:
+      label: "运行方式"
+      options:
+        - "离线单文件（opening-chapter1.html / Release 离线包）"
+        - "本地开发服或构建预览（npm run dev / npm run preview）"
+        - "独立章节或历史演示页（level2 / boss2d / ending / demos）"
+        - "本地构建、测试或脚本执行"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: chapter
+    attributes:
+      label: "出现问题的阶段"
+      options:
+        - "标题页 / 设置 / 启动加载"
+        - "序幕 · 午夜公寓与自拍跨缝"
+        - "第一关 · 四季回廊与首次试印"
+        - "第二关 · 风的刻度（相片桌 / 回声钟塔）"
+        - "第三关 · 底片终局台（镜像战 / 三掌 / 相机对决）"
+        - "终章 · 相纸上的名字与 02:18 结算"
+        - "配乐 / 旁白 / 字幕 / 音效"
+        - "其他模块或构建流程"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: "现象描述"
+      description: "简要说明实际发生了什么，以及预期表现是什么"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: "复现步骤"
+      placeholder: |
+        1. 打开 ...
+        2. 操作 ...
+        3. 出现 ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: "运行环境（选填，但有助于排查）"
+      description: "例如操作系统、浏览器版本、显卡型号（可在 chrome://gpu 查看）、屏幕分辨率或缩放比例"
+      placeholder: "Windows 11 / Chrome 1xx / Intel Graphics / 1920x1080 125%"
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "截图或浏览器控制台报错（选填）"
+      description: "按 F12 打开开发者工具 Console 面板，如有红色报错可粘贴在此"
+    validations:
+      required: false
