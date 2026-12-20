@@ -106,7 +106,8 @@ export function furniture(paint: T.Material) {
   }
 
   // Desk magnet docking rail.
-  round(GUIDE, 0.18, 0.856, 7.049, 0.949, 0.026, 0.144, -0.18)
+  const railTop = 0.869
+  round(GUIDE, rail.slot_b.x, (top + railTop) / 2, rail.slot_b.z, 0.949, railTop - top, 0.144, -0.18)
   for (const z of [6.983, 7.115]) b.box(BRASS, 0.18, 0.87, z, 0.935, 0.006, 0.008, 0.36)
   return b.build(paint)
 }
@@ -380,15 +381,21 @@ function makeEraserSleeveTexture(): T.CanvasTexture | null {
 }
 
 // Refined classic studio sleeved dual-tone rubber eraser resting beside the tabletop 2D photo.
-function buildEraser(paint: T.Material) {
+export function buildEraser(paint: T.Material) {
   const group = new T.Group()
   const b = new Builder()
-  b.add(new RoundedBoxGeometry(0.116, 0.024, 0.050, 3, 0.0055), LIP, 0.012, 0.0135, 0, 0.44)
-  b.add(new RoundedBoxGeometry(0.018, 0.018, 0.047, 2, 0.004), 0xd6d1c7, 0.064, 0.012, 0, 0.28)
-  b.add(new RoundedBoxGeometry(0.016, 0.022, 0.047, 2, 0.004), 0x5785b8, -0.055, 0.0135, 0, 0.16)
-  b.add(new RoundedBoxGeometry(0.078, 0.0285, 0.055, 3, 0.0045), TEAL, -0.019, 0.0145, 0, -0.04)
-  b.add(new RoundedBoxGeometry(0.009, 0.0298, 0.0565, 2, 0.002), BRASS, 0.0155, 0.0146, 0, 0.42)
-  b.add(new RoundedBoxGeometry(0.006, 0.0292, 0.0558, 1, 0.0018), 0x1a2e4d, -0.054, 0.0145, 0, 0.12)
+  const parts = [
+    // Width, height, depth, segments, radius, room palette slot, x, y, tone.
+    [0.116, 0.024, 0.050, 3, 0.0055, LIP, 0.012, 0.0135, 0.44],
+    [0.018, 0.018, 0.047, 2, 0.004, LIP, 0.064, 0.012, 0.28],
+    [0.016, 0.022, 0.047, 2, 0.004, TEAL, -0.055, 0.0135, 0.16],
+    [0.078, 0.0285, 0.055, 3, 0.0045, TEAL, -0.019, 0.0145, -0.04],
+    [0.009, 0.0298, 0.0565, 2, 0.002, BRASS, 0.0155, 0.0146, 0.42],
+    [0.006, 0.0292, 0.0558, 1, 0.0018, GUIDE, -0.054, 0.0145, 0.12],
+  ] as const
+  for (const [w, h, d, segments, r, finish, x, y, tone] of parts) {
+    b.add(new RoundedBoxGeometry(w, h, d, segments, r), finish, x, y, 0, tone)
+  }
   const coreMesh = b.build(paint)
   group.add(coreMesh)
 
@@ -409,7 +416,20 @@ function buildEraser(paint: T.Material) {
 
   group.position.set(eraserAnchor.x, top, eraserAnchor.z)
   group.rotation.y = eraserAnchor.yaw
-  return group
+  // Each rounded box is an inset box plus a radius. Project both onto the
+  // vertical axis so the tilted tip stays above the paper through a stroke.
+  const rotation = new T.Matrix4()
+  function restOn(surface: number) {
+    const m = rotation.makeRotationFromQuaternion(group.quaternion).elements
+    let low = Infinity
+    for (const [w, h, d, , r, , x, y] of parts) {
+      const extent = Math.abs(m[1]) * (w / 2 - r) + Math.abs(m[5]) * (h / 2 - r) + Math.abs(m[9]) * (d / 2 - r) + r
+      low = Math.min(low, x * m[1] + y * m[5] - extent)
+    }
+    group.position.y = surface - low
+  }
+  restOn(top)
+  return { group, restOn }
 }
 
 interface Crumb {
@@ -427,7 +447,7 @@ export function buildHardware(paint: T.Material, watchBuilder: Builder, magnetBu
   const moving = new T.Group()
   const watch = watchBuilder.build(paint)
   const magnet = magnetBuilder.build(paint)
-  const eraser = buildEraser(paint)
+  const { group: eraser, restOn } = buildEraser(paint)
   const mg = A.props.magnet, pw = A.props.pocketWatch
   // Seat the pocket watch cleanly on top of the brass tray (static rest, zero vertical bobbing).
   watch.geometry.translate(-pw.x, -top, -pw.z)
@@ -608,10 +628,8 @@ export function buildHardware(paint: T.Material, watchBuilder: Builder, magnetBu
       const targetZ = eraserPos.z
       const vx = dt > 1e-4 ? (targetX - prevErasePosX) / dt : 0
       const vz = dt > 1e-4 ? (targetZ - prevErasePosZ) / dt : 0
-      const speed = Math.hypot(vx, vz)
       eraser.position.x += (targetX - eraser.position.x) * ek
       eraser.position.z += (targetZ - eraser.position.z) * ek
-      eraser.position.y += (0.863 + Math.min(0.012, speed * 0.008) - eraser.position.y) * ek
       eraser.rotation.y += (-0.35 - eraser.rotation.y) * ek
       eraser.rotation.z += (-0.34 - Math.max(-0.18, Math.min(0.18, vx * 0.12)) - eraser.rotation.z) * ek
       eraser.rotation.x += (Math.max(-0.16, Math.min(0.16, vz * 0.12)) - eraser.rotation.x) * ek
@@ -626,7 +644,6 @@ export function buildHardware(paint: T.Material, watchBuilder: Builder, magnetBu
     } else {
       eraser.position.x += (eraserAnchor.x - eraser.position.x) * k
       eraser.position.z += (eraserAnchor.z - eraser.position.z) * k
-      eraser.position.y += (top - eraser.position.y) * k
       eraser.rotation.x += (0 - eraser.rotation.x) * k
       eraser.rotation.y += (eraserAnchor.yaw - eraser.rotation.y) * k
       eraser.rotation.z += (0 - eraser.rotation.z) * k
@@ -635,6 +652,8 @@ export function buildHardware(paint: T.Material, watchBuilder: Builder, magnetBu
       crumbAccum = 0
     }
 
+    // Lift before the tip crosses the left edge of the raised photo frame.
+    restOn(T.MathUtils.lerp(top, 0.8615, T.MathUtils.smoothstep(eraser.position.x, eraserAnchor.x, -0.39)))
     const showEraserCue = !p.allSketchesErased && !erasing
     eraserAura.visible = showEraserCue
     if (showEraserCue) {

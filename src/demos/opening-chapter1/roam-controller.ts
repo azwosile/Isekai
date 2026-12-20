@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { ARCHIVE_CABINET_BLOCK, ARCHIVE_WALK_SOLIDS } from '../../world3d/archive-collision.ts'
 import {
   EP6_RUN_SPEED,
   EP6_WALK_SPEED,
@@ -52,6 +53,7 @@ const CAMERA_SOLIDS: readonly Block[] = [
   [-0.945, -0.16, -1.8, -1.15, 1.68],
   [-3.36, -1.86, 3.322, 4, 2.58],
   ...livingSolids,
+  ARCHIVE_CABINET_BLOCK,
 ]
 
 export function clampCameraRay(
@@ -188,7 +190,7 @@ export function createRoamController(actor: Ep6RoamingActor): RoamController {
   }
 
   function teleportTo(x: number, z: number, nextYaw?: number): boolean {
-    if (!walkable(x, z)) return false
+    if (!walkable(x, z, 0, ARCHIVE_WALK_SOLIDS)) return false
     pos.set(x, roomGround(x, z), z)
     if (typeof nextYaw === 'number' && Number.isFinite(nextYaw)) {
       yaw = wrapAngle(nextYaw)
@@ -238,7 +240,10 @@ export function createRoamController(actor: Ep6RoamingActor): RoamController {
       0.18,
     )
     const clampedDist = Math.max(0.9, safeDist)
-    smoothDist = dt > 0 ? T.MathUtils.damp(smoothDist, clampedDist, 14, dt) : clampedDist
+    // Pull in immediately when occluded. Ease back out once the view is clear.
+    smoothDist = dt > 0 && clampedDist > smoothDist
+      ? T.MathUtils.damp(smoothDist, clampedDist, 14, dt)
+      : clampedDist
 
     camera.position.set(
       tmpTarget.x + dirX * smoothDist,
@@ -293,7 +298,7 @@ export function createRoamController(actor: Ep6RoamingActor): RoamController {
       const speed = lerp(EP6_WALK_SPEED, EP6_RUN_SPEED, runBlend) * moveWeight
       const oldX = pos.x
       const oldZ = pos.z
-      roomSlide(pos, moveX * speed * dt, moveZ * speed * dt)
+      roomSlide(pos, moveX * speed * dt, moveZ * speed * dt, ARCHIVE_WALK_SOLIDS)
       distMoved = hypot(pos.x - oldX, pos.z - oldZ)
     }
 

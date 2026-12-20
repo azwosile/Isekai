@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Builder } from '../../../experiments/modern-room/forms.ts'
 import { ARCHIVE } from '../../world3d/tabletop-anchors.ts'
+import { createPhotoSurface, type PhotoSurface } from '../../world3d/photo-surface.ts'
 import type { SoundKit } from '../../shared/audio/sound-kit.ts'
 import type { SketchIndex, Slot, WindProgress } from './progress.ts'
 import { DeskWorld } from './desk.ts'
@@ -40,8 +41,8 @@ export class DeskScene {
   readonly moving = { watch: new Builder(), magnet: new Builder(), tiles: new Set<number>() }
   private props?: ReturnType<typeof buildHardware>
   private pages?: PaperView
-  private live?: T.CanvasTexture
-  private still?: T.CanvasTexture
+  private live?: PhotoSurface
+  private still?: PhotoSurface
   private tabletop?: T.ShaderMaterial
   private atWall = false
   private captured = false
@@ -74,34 +75,27 @@ export class DeskScene {
     for (const paper of this.desk.field.papers) this.moving.tiles.add(paper.tile)
   }
 
-  mount(paint: T.Material, images: T.Texture, live: T.CanvasTexture, tabletop: T.ShaderMaterial, room: T.Group, decor: T.Group) {
+  mount(paint: T.Material, images: T.Texture, live: PhotoSurface, tabletop: T.ShaderMaterial, room: T.Group, decor: T.Group) {
     this.props = buildHardware(paint, this.moving.watch, this.moving.magnet)
-    this.pages = new PaperView(this.desk.field, images, live)
+    this.still = createPhotoSurface()
+    this.pages = new PaperView(this.desk.field, images, this.still.texture)
     room.add(this.props.fixed)
     decor.add(this.props.moving, this.pages.group)
     this.live = live
     this.tabletop = tabletop
-    const c = document.createElement('canvas')
-    c.width = 512
-    c.height = 288
-    this.still = new T.CanvasTexture(c)
-    this.still.generateMipmaps = false
-    this.still.minFilter = T.LinearFilter
     this.updateView(0)
   }
 
   private focusPhoto(wall: boolean) {
-    if (!this.live || !this.pages || !this.tabletop || !this.still) return
+    if (!this.live?.ready || !this.pages || !this.tabletop || !this.still) return
     if (wall === this.atWall && this.captured) return
-    const c = this.still.image as HTMLCanvasElement
-    if (this.live.image.width >= 500) {
-      c.getContext('2d')!.drawImage(this.live.image, 0, 0, c.width, c.height)
-      this.still.needsUpdate = true
-      this.captured = true
-    }
+    // Freeze the previous view even at low browser zoom. Pixel width is not
+    // a reliable indication of whether the tower finished its first render.
+    this.still.capture(this.live.canvas)
+    this.captured = true
     this.atWall = wall
-    this.tabletop.uniforms.map!.value = wall ? this.still : this.live
-    this.pages.mat.uniforms.wall!.value = wall ? this.live : this.still
+    this.tabletop.uniforms.map!.value = wall ? this.still.texture : this.live.texture
+    this.pages.mat.uniforms.wall!.value = wall ? this.live.texture : this.still.texture
     if (wall) this.focus.copy(ARCHIVE.wall)
     else this.focus.set(0.18, 0.86, 7.46)
   }
