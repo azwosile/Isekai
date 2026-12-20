@@ -11,9 +11,13 @@
     const vec = (x, y, z) => new T.Vector3(x, y, z);
     const quat = () => new T.Quaternion();
     const X = vec(1, 0, 0), Y = vec(0, 1, 0), Z = vec(0, 0, 1);
+    // Preparation takes place behind the mirror-break and paper-light animation.
+    // Spread CPU baking and GPU uploads over that time instead of a single frame.
+    const yieldFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
     const webgl = new T.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
     const cam = new T.PerspectiveCamera(33, 16 / 9, 0.012, 5);
     const world = new T.Scene();
+    await yieldFrame();
     const avatar = await T.load();
     avatar.setQuality(0);
     const actor = avatar.root;
@@ -58,6 +62,7 @@
       world.add(m);
       return m;
     }
+    await yieldFrame();
     world.background = paint(1280, 720, (c,w,h) => {
       c.fillStyle = '#221729'; c.fillRect(0,0,w,h);
       if (room) {
@@ -69,6 +74,7 @@
     });
 
     // Bake wood grain, lamp spill and occlusion once. No per-frame shadow maps.
+    await yieldFrame();
     const wood = paint(1536, 768, (c,w,h) => {
       const g = c.createRadialGradient(w*.78, h*.16, 25, w*.74, h*.17, w*.64);
       g.addColorStop(0, '#b57850'); g.addColorStop(.48, '#72443b'); g.addColorStop(1, '#301e2a');
@@ -102,6 +108,7 @@
     palmShade.position.y = paperY + .0002;
     // Reverse the dark exposure at the end of Windclock. The same violet
     // photo stays under the hand until the successful third impression.
+    await yieldFrame();
     const backing = paint(1536,960,(c,w,h) => {
       c.fillStyle = '#24182e'; c.fillRect(0,0,w,h);
       c.strokeStyle = '#b38eae'; c.lineWidth = 3; c.strokeRect(5,5,w-10,h-10);
@@ -117,9 +124,37 @@
       }
     });
     plane(paperX,paperY-.0005,paperZ+.009,photoW+.021,photoH+.039,{map:backing});
-    const live = texture(paper);
-    live.generateMipmaps = false; live.minFilter = T.LinearFilter;
-    plane(paperX,paperY,paperZ,photoW,photoH,{map:live});
+    // One full-size source for the close-up, one for the foreshortened
+    // photograph. Both are allocated once. Only the visible source is updated.
+    function paperSurface(source) {
+      const ctx = source.getContext('2d',{alpha:false});
+      ctx.imageSmoothingQuality = 'medium';
+      ctx.setTransform(source.width / 1440,0,0,source.height / 810,0,0);
+      const map = texture(source);
+      map.generateMipmaps = false;
+      map.minFilter = T.LinearFilter;
+      // Leave canvas rows in native order. Flip the UVs instead of converting
+      // a new frame in the uploader. The backing is always opaque.
+      map.flipY = false;
+      map.repeat.y = -1;
+      map.offset.y = 1;
+      return {ctx,map};
+    }
+    const reduced = document.createElement('canvas');
+    reduced.width=960; reduced.height=540;
+    const closePaper = paperSurface(paper), farPaper = paperSurface(reduced);
+    const photo = plane(paperX,paperY,paperZ,photoW,photoH,{map:closePaper.map});
+    let sheet=closePaper, visibleWidth=Infinity;
+    const edgeL=vec(), edgeR=vec();
+    function renderPaper(sim,drawPaper) {
+      // Use the last projected width with hysteresis. The pan guard keeps
+      // the initial frame sharp even though prewarming uses the wide shot.
+      const pan=ease(sim.deskPan*sim.camera3D);
+      if (pan<.32 || visibleWidth>905) sheet=closePaper;
+      else if (pan>.43 && visibleWidth<840) sheet=farPaper;
+      drawPaper(sheet.ctx,sim);
+      photo.material.map=sheet.map;
+    }
     if (room) {
       const memory = paint(280,220,(c,w,h) => {
         c.fillStyle='#ede1cc'; c.fillRect(0,0,w,h);
@@ -137,37 +172,44 @@
       bones[b.name] = b;
       rest[b.name] = b.quaternion.clone();
     });
-    const pos = b => b.getWorldPosition(vec());
+    // Solve the two arms in sequence, reusing all temporary vectors and
+    // rotations. The EP6 rig is rigid and has no nonuniform joint scaling.
+    const shoulder=vec(), axis=vec(), elbow=vec(), upperDir=vec(), foreDir=vec();
+    const localY=vec(), torso=quat(), base=quat(), upQ=quat(), foreQ=quat();
     function offset(name, pitch, yaw=0, roll=0) {
       const b = bones[name];
       b.quaternion.copy(rest[name]);
-      b.rotateX(pitch); b.rotateY(yaw); b.rotateZ(roll);
-    }
-    function orient(b, rotation) {
-      b.quaternion.copy(b.parent.getWorldQuaternion(quat()).invert()).multiply(rotation);
+      b.rotateX(pitch); if (yaw) b.rotateY(yaw); if (roll) b.rotateZ(roll);
     }
     const palmDown = quat().setFromRotationMatrix(new T.Matrix4().makeBasis(vec(-1,0,0), Z, Y));
     function reach(side, wrist, handQ, pole) {
       const upper = bones['UpperArm'+side], lower = bones['Forearm'+side], hand = bones['Hand'+side];
       const arm = lower.position.length(), fore = hand.position.length();
-      const shoulder = pos(upper);
-      const axis = wrist.clone().sub(shoulder);
+      upper.getWorldPosition(shoulder);
+      axis.copy(wrist).sub(shoulder);
       const d = Math.max(.035, Math.min(arm + fore - .0001, axis.length()));
       axis.normalize();
       const along = (arm*arm - fore*fore + d*d)/(2*d);
       const bend = Math.sqrt(Math.max(0,arm*arm - along*along));
-      const elbow = shoulder.clone().addScaledVector(axis,along)
+      elbow.copy(shoulder).addScaledVector(axis,along)
         .addScaledVector(pole.projectOnPlane(axis).normalize(), bend);
-      const u = elbow.clone().sub(shoulder).normalize();
-      const f = shoulder.clone().addScaledVector(axis,d).sub(elbow).normalize();
-      const base = upper.parent.getWorldQuaternion(quat()).multiply(rest[upper.name]);
-      const swing = quat().setFromUnitVectors(Y.clone().applyQuaternion(base),u);
-      orient(upper, swing.multiply(base));
-      const wristDir = Y.clone().applyQuaternion(handQ);
-      const foreQ = quat().setFromUnitVectors(wristDir, f).multiply(handQ);
-      orient(lower,foreQ);
-      orient(hand,handQ);
+      upperDir.subVectors(elbow,shoulder).normalize();
+      foreDir.copy(shoulder).addScaledVector(axis,d).sub(elbow).normalize();
+      upper.parent.getWorldQuaternion(torso);
+      base.copy(torso).multiply(rest[upper.name]);
+      upQ.setFromUnitVectors(localY.copy(Y).applyQuaternion(base),upperDir).multiply(base);
+      foreQ.setFromUnitVectors(localY.copy(Y).applyQuaternion(handQ),foreDir).multiply(handQ);
+      upper.quaternion.copy(torso).invert().multiply(upQ);
+      lower.quaternion.copy(upQ).invert().multiply(foreQ);
+      hand.quaternion.copy(foreQ).invert().multiply(handQ);
     }
+    const leftQ=quat().setFromAxisAngle(Y,.11).multiply(palmDown)
+      .multiply(quat().setFromAxisAngle(X,-.14))
+      .multiply(quat().setFromAxisAngle(Y,.23));
+    const handQ=quat(), pitchQ=quat(), rightTwist=quat().setFromAxisAngle(Y,-.23);
+    const centre=vec(), wrist=vec(), pole=vec();
+    const face={serious:.64,lookZ:-.65,lookX:0,blinkR:0,blinkL:0};
+    const fingers=[['Index',-.19],['Middle',-.14],['Ring',-.04],['Little',.065]];
 
     // All targets are in metres. Keep the palm over the same point of the
     // playable photograph regardless of camera movement or viewport size.
@@ -196,24 +238,20 @@
       const leftX = mix(.062,.126,brace);
       const leftZ = mix(.097,.162,brace) + back;
       support.position.set(leftX,deskY+.0005,leftZ+.063);
-      const leftQ = quat().setFromAxisAngle(Y,.11).multiply(palmDown)
-        .multiply(quat().setFromAxisAngle(X,-.14))
-        .multiply(quat().setFromAxisAngle(Y,.23));
-      reach('L',vec(leftX,deskY+.021,leftZ),leftQ,vec(1,-.41,-.6));
+      reach('L',wrist.set(leftX,deskY+.021,leftZ),leftQ,pole.set(1,-.41,-.6));
       offset('Thumb1L',.625,-.03);
       const blink = Math.max(0, 1 - Math.abs((t%3.3)-.23)/.075);
-      avatar.face({serious:.64,lookZ:-.65,lookX:-.17+side,blinkR:blink,blinkL:blink});
+      face.lookX=-.17+side; face.blinkR=face.blinkL=blink; avatar.face(face);
       light.bossTime.value = t;
 
       const yaw = -.145 + 1.45*side;
-      const handQ = quat().setFromAxisAngle(Y,yaw).multiply(palmDown)
-        .multiply(quat().setFromAxisAngle(X,-.14 - .14*rise))
-        .multiply(quat().setFromAxisAngle(Y,-.23));
-      const centre = vec(.003,.064,.002).applyQuaternion(handQ);
-      const wrist = vec(mix(-.258, targetX, ready),paperY+.012+.194*h*(.42+.58*ready),mix(.169+back,z,ready)).sub(centre);
-      reach('R', wrist, handQ, vec(-1,-.27,-.5));
-      for (const digit of ['Index','Middle','Ring','Little']) {
-        const flatten = {Index:-.19,Middle:-.14,Ring:-.04,Little:.065}[digit];
+      handQ.setFromAxisAngle(Y,yaw).multiply(palmDown)
+        .multiply(pitchQ.setFromAxisAngle(X,-.14 - .14*rise))
+        .multiply(rightTwist);
+      centre.set(.003,.064,.002).applyQuaternion(handQ);
+      wrist.set(mix(-.258, targetX, ready),paperY+.012+.194*h*(.42+.58*ready),mix(.169+back,z,ready)).sub(centre);
+      reach('R', wrist, handQ, pole.set(-1,-.27,-.5));
+      for (const [digit,flatten] of fingers) {
         offset(digit+'1L',flatten);
         offset(digit+'1R',mix(flatten,-.08,rise));
         offset(digit+'2R',-.26*rise);
@@ -224,13 +262,25 @@
       palmShade.position.z = z;
       palmShade.rotation.z = yaw;
       palmShade.material.opacity = .78*(1-rise)*ready;
-      actor.updateMatrixWorld(true);
+      // The renderer updates the full hierarchy once after both arms are posed.
     }
 
-    let scale = 1, slowFrames = 0;
+    // Ignore isolated transition stalls, but respond to sustained pressure
+    // well before 27 fps. Only make a new size after the previous one settles.
+    let scale=1, pressure=0, calm=0, settle=0;
     function draw(sim, width, height, dt) {
-      if (dt>.036 && ++slowFrames>=10) {scale=Math.max(.76,scale*.9); slowFrames=0;}
-      if (dt<.027) slowFrames=0;
+      if (dt>0 && !document.hidden && width>0 && height>0) {
+        if (settle) settle--;
+        else {
+          pressure = dt>.023 ? pressure+1 : Math.max(0,pressure-1);
+          calm = dt<.019 ? calm+1 : Math.max(0,calm-5);
+          if ((pressure>=12 && scale>.8) || (calm>=120 && scale<1)) {
+            scale = Math.max(.8,Math.min(1,scale+(pressure>=12?-.1:.1)));
+            pressure=calm=0; settle=45;
+          }
+        }
+      }
+      width=Math.max(1,width);height=Math.max(1,height);
       const ratio = width/height;
       const factor = Math.min(window.devicePixelRatio || 1, Math.sqrt(1920*1080/(width*height))) * scale;
       const w=Math.round(width*factor), h=Math.round(height*factor);
@@ -252,22 +302,58 @@
         cam.position.x += .004*sim.shake*Math.cos(53*sim.time);
       }
       cam.updateProjectionMatrix();
-      live.needsUpdate = true;
+      sheet.map.needsUpdate=true;
       webgl.render(world,cam);
+      // The near edge is the widest part of the photo. Avoid allocations
+      // and GPU readback by projecting it with the current camera matrices.
+      const nearZ=paperZ+photoH*.5;
+      edgeL.set(paperX-photoW*.5,paperY,nearZ).project(cam);
+      edgeR.set(paperX+photoW*.5,paperY,nearZ).project(cam);
+      visibleWidth=Math.abs(edgeR.x-edgeL.x)*w*.5;
     }
+    let disposed=false;
     function dispose() {
+      if (disposed) return;
+      disposed=true;
       avatar.dispose();
       world.remove(actor);
-      world.traverse(b=>{if(b.isMesh){b.geometry.dispose(); b.material.map?.dispose(); b.material.dispose();}});
-      world.background.dispose();
-      // Replays reuse the same canvas. The last paper upload flips Y, which
-      // WebGL forbids when the next renderer allocates its 3D textures.
+      const maps=new Set([world.background,closePaper.map,farPaper.map]);
+      world.traverse(b=>{
+        if(!b.isMesh)return;
+        b.geometry.dispose();
+        if(b.material.map)maps.add(b.material.map);
+        b.material.dispose();
+      });
+      maps.forEach(map=>map.dispose());
+      reduced.width=reduced.height=1;
+      // Replays reuse the same context. Reset unpack state after any 2D
+      // upload, before the next renderer allocates its 3D textures.
       const gl = webgl.getContext();
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       webgl.resetState();
       webgl.dispose();
     }
-    return { draw, dispose };
+    // Queue shader compilation and spread the large static texture uploads
+    // across the existing transition before the first warm-up render.
+    try {
+      const warmMaps = new Set([world.background,wood,backing,closePaper.map,farPaper.map]);
+      for (const part of avatar.parts) {
+        const albedo=part.material.uniforms?.albedo?.value;
+        if (albedo) warmMaps.add(albedo);
+      }
+      const upload = async () => {
+        for (const map of warmMaps) {
+          await yieldFrame();
+          if (disposed) return;
+          webgl.initTexture(map);
+        }
+      };
+      await Promise.all([webgl.compileAsync(world,cam),upload()]);
+    } catch (err) {
+      dispose();
+      throw err;
+    }
+    return { draw, renderPaper, dispose };
   };
 })();

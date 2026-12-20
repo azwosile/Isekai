@@ -61,10 +61,21 @@
 
   const keys = new Set();
   let input = null;
+  // With file:// a separate page can have an opaque origin. Forward only
+  // control signals, keeping all narration in the arena's single player.
+  if (parent !== window) {
+    const unlock = () => parent.postMessage({type:'boss-audio-unlock'}, '*');
+    window.addEventListener('keydown', unlock, {once:true,capture:true});
+    window.addEventListener('pointerdown', unlock, {once:true,capture:true});
+  }
   window.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.code==='Tab') return;
     e.stopImmediatePropagation();
     e.preventDefault();
+    if (e.code === 'KeyM' && parent !== window) {
+      if (!e.repeat) parent.postMessage({type:'boss-mute-toggle'}, '*');
+      return;
+    }
     if (!e.repeat) input?.key(e.code);
     keys.add(e.code);
   }, true);
@@ -85,13 +96,19 @@
   const model = loadModel();
 
   window.prepareCameraDuel = async function (stage) {
+    if (parent !== window) {
+      window.addEventListener('message', e => {
+        if (e.source === parent && e.data?.type === 'boss-mute' && typeof e.data.muted === 'boolean')
+          stage.audio.muted = e.data.muted;
+      });
+      parent.postMessage({type:'boss-audio-ready'}, '*');
+    }
     const [kit, avatar] = await model;
     const T = {...kit, ...stage.primitives};
     const {view, surface, player, position:feet, paperY:floor, paperX:cx, paperZ:cz, decor} = stage;
     const V = (x=0,y=0,z=0) => new T.Vector3(x,y,z);
     const Q = () => new T.Quaternion();
     const X=V(1,0,0), Y=V(0,1,0), Z=V(0,0,1);
-    const world = o => o.getWorldPosition(V());
     const group = new T.Group();
     decor.add(group);
 
@@ -140,45 +157,45 @@
       c.beginPath();c.arc(256,256,152,.7,1.8);c.lineWidth=6;c.strokeStyle='#b5fff4aa';c.stroke();
     });
     const gold=0xe6bc7e, bone=0xffedcf, ink=0x1b233b;
-    const finishes=new Map();
-    function enamel(color){
-      if(!finishes.has(color)){
-        const c=new T.Color(color);
-        const mat=new T.ShaderMaterial({
-          uniforms:{tint:{value:c},metal:{value:color===gold?1:0}},
-          vertexShader:`
-            varying vec3 n;
-            void main(){ n=normalize(normalMatrix*normal);
-              gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-          fragmentShader:`
-            varying vec3 n; uniform vec3 tint; uniform float metal;
-            void main(){
-              vec3 N=normalize(n), sun=normalize(vec3(-.5,.8,.65));
-              float key=max(dot(N,sun),0.);
-              float glint=pow(max(dot(N,normalize(vec3(-.28,.38,1.))),0.),26.);
-              float rim=pow(1.-abs(N.z),3.);
-              vec3 light=tint*(.48+.59*key+.18*N.y);
-              light+=vec3(1.,.91,.74)*glint*(.21+.68*metal)+vec3(.34,.43,.7)*rim*.21;
-              gl_FragColor=vec4(light,1.);
-              #include <colorspace_fragment>
-            }`});
-        finishes.set(color,mat);
-      }
-      return finishes.get(color);
-    }
+    // All the rigid enamel parts move together. Their linear colour and
+    // metallic flag live in a vertex attribute, leaving the two textured
+    // lens and face plates independent for alpha testing and blending.
+    const enamel=new T.ShaderMaterial({
+      vertexShader:`
+        attribute vec4 coating;
+        varying vec4 finish;
+        varying vec3 n;
+        void main(){ n=normalize(normalMatrix*normal);
+          finish=coating;
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader:`
+        varying vec3 n; varying vec4 finish;
+        void main(){
+          vec3 N=normalize(n), sun=normalize(vec3(-.5,.8,.65));
+          float key=max(dot(N,sun),0.);
+          float glint=pow(max(dot(N,normalize(vec3(-.28,.38,1.))),0.),26.);
+          float rim=pow(1.-abs(N.z),3.);
+          vec3 light=finish.rgb*(.48+.59*key+.18*N.y);
+          light+=vec3(1.,.91,.74)*glint*(.21+.68*finish.a)+vec3(.34,.43,.7)*rim*.21;
+          gl_FragColor=vec4(light,1.);
+          #include <colorspace_fragment>
+        }`});
     function cameraProp(ivory) {
       const root=new T.Group();group.add(root);
       const shell=ivory?bone:ink, top=ivory?0x87c5c5:bone;
+      const parts=[];
+      let count=0;
       function part(geometry,x,y,z,color){
-        const m=new T.Mesh(geometry,enamel(color));
-        root.add(m);m.position.set(x,y,z);return m;
+        const g=geometry.index?geometry.toNonIndexed():geometry;
+        g.translate(x,y,z);
+        parts.push({g,color});
+        count+=g.attributes.position.count;
       }
       function body(w,h,d,r,y,color){
         part(new T.RoundedBoxGeometry(w,h,d,2,r),0,y,0,color);
       }
       function tube(radius,depth,z,color){
-        const m=part(new T.CylinderGeometry(radius,radius,depth,48),0,-.005,z,color);
-        m.rotation.x=pi/2;
+        part(new T.CylinderGeometry(radius,radius,depth,48).rotateX(pi/2),0,-.005,z,color);
       }
       body(.184,.104,.063,.013,0,shell);
       body(.185,.032,.064,.008,.037,top);
@@ -217,6 +234,28 @@
       quad(root,.173,.094,{map:face,transparent:true,depthWrite:false},0,0,.0326);
       part(new T.RoundedBoxGeometry(.104,.066,.006,2,.003),0,-.004,-.032,ink);
       part(new T.RoundedBoxGeometry(.088,.052,.004,2,.002),0,-.004,-.036,0x78babc);
+      const bodyMesh=new T.BufferGeometry();
+      const positions=new Float32Array(3*count), normals=new Float32Array(3*count);
+      const coating=new Float32Array(4*count);
+      let offset=0;
+      for(const {g,color} of parts){
+        const {position,normal}=g.attributes;
+        positions.set(position.array,offset*3);
+        normals.set(normal.array,offset*3);
+        const rgb=new T.Color(color);
+        for(let end=offset+position.count;offset<end;offset++){
+          rgb.toArray(coating,offset*4);
+          coating[offset*4+3]=color===gold?1:0;
+        }
+      }
+      bodyMesh.setAttribute('position',new T.BufferAttribute(positions,3));
+      bodyMesh.setAttribute('normal',new T.BufferAttribute(normals,3));
+      bodyMesh.setAttribute('coating',new T.BufferAttribute(coating,4));
+      root.add(new T.Mesh(bodyMesh,enamel));
+      for(const part of root.children){
+        part.updateMatrix();
+        part.matrixAutoUpdate=false;
+      }
       return root;
     }
 
@@ -229,25 +268,11 @@
         if (!b) return;
         b.quaternion.copy(rest[name]); b.rotateX(x); b.rotateY(y); b.rotateZ(z);
       }
-      function orient(b,q){ b.quaternion.copy(b.parent.getWorldQuaternion(Q()).invert()).multiply(q); }
-      function grip(prop,side) {
+      function handGrip(side) {
         const sign=side==='L'?1:-1;
         const arm=bones['UpperArm'+suffix+side], fore=bones['Forearm'+suffix+side], hand=bones['Hand'+suffix+side];
-        const shoulder=world(arm);
-        const wrist=prop.localToWorld(V(sign*.106,-.026,-.055));
-        const a=world(fore).distanceTo(shoulder), b=world(hand).distanceTo(world(fore));
-        const dir=wrist.sub(shoulder), dist=clamp(dir.length(),Math.abs(a-b)+.00001,a+b-.00001);
-        dir.normalize();
-        const along=(a*a-b*b+dist*dist)/(2*dist);
-        const pole=V(sign*.74,-1,-.1).applyQuaternion(root.quaternion).projectOnPlane(dir).normalize();
-        const elbow=dir.clone().multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
-        const lower=dir.multiplyScalar(dist).sub(elbow).normalize();
-        const q=arm.parent.getWorldQuaternion(Q()).multiply(rest[arm.name]);
-        orient(arm,Q().setFromUnitVectors(Y.clone().applyQuaternion(q),elbow.normalize()).multiply(q));
-        const palm=prop.getWorldQuaternion(Q()).multiply(Q().setFromAxisAngle(Z,-sign*pi/2))
-          .multiply(Q().setFromRotationMatrix(new T.Matrix4().makeBasis(V(-1,0,0),Z,Y)));
-        orient(fore,Q().setFromUnitVectors(Y.clone().applyQuaternion(palm),lower).multiply(palm));
-        orient(hand,palm);
+        // The EP6 fingers keep a fixed grip. Only the two arm joints and
+        // wrist need to solve for the moving camera every frame.
         if (!suffix) {
           for (const name of ['Index','Middle','Ring','Little']) {
             rotate(name+'1'+side,-.18);
@@ -256,6 +281,36 @@
           }
           rotate('Thumb1'+side,.43,.1*sign);
         }
+        const gripOffset=Q().setFromAxisAngle(Z,-sign*pi/2)
+          .multiply(Q().setFromRotationMatrix(new T.Matrix4().makeBasis(V(-1,0,0),Z,Y)));
+        const shoulder=V(), joint=V(), dir=V(), pole=V(), elbow=V(), axis=V();
+        const parent=Q(), restWorld=Q(), palm=Q(), orient=Q();
+        return function solve(prop,propRotation){
+          arm.getWorldPosition(shoulder);
+          fore.getWorldPosition(joint);
+          const a=joint.distanceTo(shoulder), b=hand.getWorldPosition(dir).distanceTo(joint);
+          dir.set(sign*.106,-.026,-.055).applyMatrix4(prop.matrixWorld).sub(shoulder);
+          const dist=clamp(dir.length(),Math.abs(a-b)+.00001,a+b-.00001);
+          dir.normalize();
+          const along=(a*a-b*b+dist*dist)/(2*dist);
+          pole.set(sign*.74,-1,-.1).applyQuaternion(root.quaternion).projectOnPlane(dir).normalize();
+          elbow.copy(dir).multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
+          const lower=dir.multiplyScalar(dist).sub(elbow).normalize();
+          arm.parent.getWorldQuaternion(parent);
+          restWorld.copy(parent).multiply(rest[arm.name]);
+          orient.setFromUnitVectors(axis.copy(Y).applyQuaternion(restWorld),elbow.normalize()).multiply(restWorld);
+          arm.quaternion.copy(parent.invert()).multiply(orient);
+          palm.copy(propRotation).multiply(gripOffset);
+          orient.setFromUnitVectors(axis.copy(Y).applyQuaternion(palm),lower).multiply(palm);
+          fore.quaternion.copy(fore.parent.getWorldQuaternion(parent).invert()).multiply(orient);
+          hand.quaternion.copy(hand.parent.getWorldQuaternion(parent).invert()).multiply(palm);
+        };
+      }
+      const left=handGrip('L'), right=handGrip('R'), propRotation=Q();
+      function grip(prop){
+        prop.getWorldQuaternion(propRotation);
+        left(prop,propRotation);
+        right(prop,propRotation);
       }
       return {rotate,grip,bones};
     }
@@ -298,6 +353,7 @@
     heroCam.scale.setScalar(.189);
     const aim=V(cx,floor,cz+.12);
     const eye=V(), lens=V();
+    const expression={serious:.67,lookZ:-.4,blinkL:-1,blinkR:-1};
     function poseBoss(time,lift) {
       const yaw=Math.atan2(aim.x-bx,aim.z-bz);
       const bob=Math.sin(time*2.6)*.004;
@@ -308,23 +364,25 @@
       human.rotate('Head',.17-.08*lift+.022*Math.sin(time*1.8),0,-.035);
       human.rotate('Hair1L',.045*Math.sin(time*2));human.rotate('Hair1R',.045*Math.sin(time*2+.8));
       const blink=(state==='focus'||state==='develop')?0:clamp(1-Math.abs(time%3.3-.2)/.074);
-      avatar.face({serious:.67,lookZ:-.4,blinkL:blink,blinkR:blink});
+      if(blink!==expression.blinkL){
+        expression.blinkL=expression.blinkR=blink;
+        avatar.face(expression);
+      }
       u.bossTime.value=time;
       const c=bossCam;
       // Keep the top plate under the chin even when the boss aims across the table.
-      c.position.copy(boss.localToWorld(V(-.026-.013*lift,mix(.738,.918,lift)+bob,mix(.175,.219,lift))));
+      boss.localToWorld(c.position.set(-.026-.013*lift,mix(.738,.918,lift)+bob,mix(.175,.219,lift)));
       c.lookAt(aim.x,aim.y-.38*(1-lift),aim.z);
-      human.grip(c,'L');human.grip(c,'R');
-      lens.copy(c.localToWorld(V(0,-.005,.072)));
-      eye.copy(human.bones.Head.localToWorld(V(0,.063,.085)));
+      human.grip(c);
+      lens.set(0,-.005,.072).applyMatrix4(c.matrixWorld);
+      human.bones.Head.localToWorld(eye.set(0,.063,.085));
     }
     function poseHero(time,lift) {
       const c=heroCam;
-      const pos=V(.016*lift,mix(.655,.904,lift)+.012*Math.sin(time*4),mix(.228,.293,lift));
-      c.position.copy(player.localToWorld(pos));
+      player.localToWorld(c.position.set(.016*lift,mix(.655,.904,lift)+.012*Math.sin(time*4),mix(.228,.293,lift)));
       c.quaternion.copy(player.quaternion);
       c.rotateX(mix(.25,-.30,lift));
-      mini.grip(c,'L');mini.grip(c,'R');
+      mini.grip(c);
     }
 
     // A single world-space rectangle drives the beam, its printed outline and hit test.
@@ -343,7 +401,24 @@
       for(let i=1;i<=2;i++){c.beginPath();c.moveTo(w*i/3,0);c.lineTo(w*i/3,h);c.moveTo(0,h*i/3);c.lineTo(w,h*i/3);c.stroke()}
       c.beginPath();c.arc(256,256,39,0,pi*2);c.stroke();
     });
-    const transparent={transparent:true,depthWrite:false,side:T.DoubleSide};
+    // Each plane is flat. Render both directions in a single pass.
+    const transparent={transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true};
+    // Adjacent quads use separate UVs, but a single dynamic vertex upload.
+    function quadBatch(count){
+      const g=new T.BufferGeometry();
+      const uv=new T.BufferAttribute(new Float32Array(count*8),2);
+      const indices=[];
+      for(let i=0;i<count;i++){
+        const a=i*2, b=a+count*2;
+        indices.push(a,b,a+1,b,b+1,a+1);
+        uv.setXY(a,0,1); uv.setXY(a+1,1,1);
+        uv.setXY(b,0,0); uv.setXY(b+1,1,0);
+      }
+      g.setIndex(indices);
+      g.setAttribute('uv',uv);
+      g.setAttribute('position',new T.BufferAttribute(new Float32Array(count*12),3));
+      return g;
+    }
     const plate=quad(projector,hw*2,hd*2,{map:plateTexture,...transparent});
     plate.rotation.x=-pi/2;
     const rayMap=paint(128,256,(c,w,h)=>{
@@ -352,11 +427,8 @@
       c.fillStyle=g;c.fillRect(0,0,w,h);
       c.fillStyle='#ffffffce';c.fillRect(0,0,2,h);c.fillRect(w-2,0,2,h);
     });
-    const rays=Array.from({length:4},()=>{
-      const m=quad(projector,1,1,{map:rayMap,...transparent});
-      m.frustumCulled=false;
-      return m;
-    });
+    const rays=mesh(projector,quadBatch(4),{map:rayMap,...transparent});
+    const rayVertices=rays.geometry.attributes.position, towardView=V();
     const flareMap=paint(128,128,c=>{
       const g=c.createRadialGradient(64,64,0,64,64,64);
       for(const [k,color] of [[0,'#fff'],[.13,'#ffffff'],[.28,'#f8fdffde'],[1,'#f2feff00']])g.addColorStop(k,color);
@@ -368,19 +440,18 @@
       const pulse=.84+.16*Math.sin(time*(locked?25:6));
       plate.position.set(aim.x,floor+.003,aim.z);
       plate.material.opacity=locked?1:.68;
-      flare.position.copy(lens).addScaledVector(view.position.clone().sub(lens).normalize(),.034);
+      flare.position.copy(lens).addScaledVector(towardView.subVectors(view.position,lens).normalize(),.034);
       flare.quaternion.copy(view.quaternion);
       flare.scale.setScalar(pulse*(locked?1.14:.6));
-      rays.forEach((m,i)=>{
-        const p=m.geometry.attributes.position;
-        const [x1,z1]=corners[i], [x2,z2]=corners[(i+1)%4];
-        p.setXYZ(0,lens.x+x1*.078,lens.y,lens.z+z1*.078);
-        p.setXYZ(1,lens.x+x2*.078,lens.y,lens.z+z2*.078);
-        p.setXYZ(2,aim.x+x1,floor+.002,aim.z+z1);
-        p.setXYZ(3,aim.x+x2,floor+.002,aim.z+z2);
-        p.needsUpdate=true;
-        m.material.opacity=pulse*(locked?.88:.44);
-      });
+      for(let i=0;i<4;i++){
+        const a=i*2, b=a+8, from=corners[i], to=corners[(i+1)%4];
+        rayVertices.setXYZ(a,lens.x+from[0]*.078,lens.y,lens.z+from[1]*.078);
+        rayVertices.setXYZ(a+1,lens.x+to[0]*.078,lens.y,lens.z+to[1]*.078);
+        rayVertices.setXYZ(b,aim.x+from[0],floor+.002,aim.z+from[1]);
+        rayVertices.setXYZ(b+1,aim.x+to[0],floor+.002,aim.z+to[1]);
+      }
+      rayVertices.needsUpdate=true;
+      rays.material.opacity=pulse*(locked?.88:.44);
     }
     const shadeMap=paint(128,128,c=>{
       const g=c.createRadialGradient(64,64,0,64,64,64);
@@ -430,16 +501,9 @@
       c.fillStyle=glow;c.fillRect(0,0,96,96);
       c.fillStyle='#faffee';c.fill(new Path2D('M48 4 L53 43 82 48 53 53 48 92 43 53 14 48 43 43 Z'));
     });
-    const strip=new T.PlaneGeometry(1,1,grainCount*2-1,1);
+    const strip=quadBatch(grainCount);
     const vertices=strip.attributes.position;
-    const indices=[];
-    for(let j=0;j<grainCount;j++){
-      const a=j*2, b=a+grainCount*2;
-      indices.push(a,b,a+1,b,b+1,a+1);
-      strip.attributes.uv.setXY(a,0,1); strip.attributes.uv.setXY(a+1,1,1);
-      strip.attributes.uv.setXY(b,0,0); strip.attributes.uv.setXY(b+1,1,0);
-    }
-    strip.setIndex(indices);
+    const target=V(), right=V(), up=V();
     const grains=mesh(group,strip,{map:grainTexture,...transparent});
     grains.visible=false;
     const sealLevel=t=>mix(floor-.075,eye.y+.225,ease(t/.81));
@@ -448,9 +512,9 @@
       burn.value=sealLevel(t);
       grains.visible=t<1.52;
       if(!grains.visible)return;
-      const target=card.localToWorld(V(0,.024,.006));
-      const right=X.clone().applyQuaternion(view.quaternion);
-      const up=Y.clone().applyQuaternion(view.quaternion);
+      card.localToWorld(target.set(0,.024,.006));
+      right.copy(X).applyQuaternion(view.quaternion);
+      up.copy(Y).applyQuaternion(view.quaternion);
       for(let i=0;i<grainCount;i++){
         const start=(i*31%grainCount)/grainCount*.77;
         const travel=clamp((t-start)/(.54+i%6*.038));
@@ -526,6 +590,7 @@
     let heroYaw=0, pose='Idle', touchX=null;
     const startCam=view.position.clone(),startLook=stage.look.clone(), aimPoint=V(),desired=V();
     const baseView=V(),baseLook=V(),photoView=V(),photoLook=V();
+    const camera=V(), look=V(), screen=V(), endPosition=V();
     const duel=new DuelProgress();
     const seconds={intro:2.5,raise:.83,focus:Infinity,proof:2.25,reload:.72,
       develop:1.03,fall:2.68};
@@ -693,8 +758,8 @@
       if(next!=='focus')reportFocus();
       if(next==='end')tone(660,1320,.58);
     }
+    const axis=(a,b)=>Number(keys.has(a)||keys.has(b));
     function move(dt) {
-      const axis=(a,b)=>Number(keys.has(a)||keys.has(b));
       const dx=axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft');
       const dz=axis('KeyS','ArrowDown')-axis('KeyW','ArrowUp');
       const running=keys.has('ShiftLeft')||keys.has('ShiftRight');
@@ -857,12 +922,11 @@
         aim.x=mix(aim.x,x,follow);
         aim.z=mix(aim.z,z,follow);
       }
-      let lift=ready;
-      if(['focus','develop','fall','end'].includes(state))lift=0;
+      const printing=state==='fall'||state==='end';
+      let lift=state==='focus'||state==='develop'||printing?0:ready;
       if(state==='raise')lift=1-ease(k*1.75);
       if(state==='proof')lift=ease((k-.36)/.64);
       if(state==='reload')lift=1-.42*Math.sin(pi*k);
-      const printing=state==='fall'||state==='end';
       boss.visible=!(state==='end'||(state==='fall'&&age>.82));
       bossCam.visible=boss.visible&&(!printing||age<.19);
       if(boss.visible)poseBoss(clock,lift);
@@ -878,18 +942,21 @@
       player.position.copy(feet);player.rotation.set(0,heroYaw,0);
       stage.shadow.position.set(feet.x,floor+.002,feet.z);
       stage.animate(pose);stage.mixer.update(dt);stage.hair(dt,clock,pose);
-      player.updateMatrixWorld(true);
       const backing=state==='proof';
-      const heroLift=state==='raise'?mix(.6,1,ease(k*2)):state==='focus'?1:
-        state==='develop'?mix(1,.16,ease(k)):backing?mix(1,.6,ease(k*1.6)):printing?.16:ready*.6;
-      poseHero(clock,heroLift);
       player.visible=heroCam.visible=stage.shadow.visible=state!=='focus'&&
         !(state==='raise'&&k>.62)&&!(state==='develop'&&k<.35)&&!(backing&&k<.28);
+      // Keep animation time and hair physics continuous, but skip invisible
+      // hand solves. The renderer updates the full skeleton after the grips.
+      if(player.visible){
+        const heroLift=state==='raise'?mix(.6,1,ease(k*2)):
+          state==='develop'?mix(1,.16,ease(k)):backing?mix(1,.6,ease(k*1.6)):printing?.16:ready*.6;
+        poseHero(clock,heroLift);
+      }
 
       // Establish both actors and the entire walkable paper before starting the first warning.
       baseView.set(cx+.13*(1-portrait),1.675,8.705+.1*portrait);
       baseLook.set(cx+.06*(1-portrait),1.045,7.16);
-      const camera=baseView.clone(),look=baseLook.clone();
+      camera.copy(baseView);look.copy(baseLook);
       let fov=wideFov;
       if(state==='intro'){
         const q=ease((k-.08)/.89);
@@ -898,15 +965,15 @@
         fov=mix(42,wideFov,q);
       }
       if(counter){
-        photoView.copy(feet).add(V(0,.135,-.08));
+        photoView.set(feet.x,feet.y+.135,feet.z-.08);
         const sign=feet.x<cx?-1:1;
         if(state==='raise'){
           desired.copy(eye);desired.x+=sign*.145*clamp(ratio,1,1.3); desired.y-=.045;
           aimPoint.copy(desired);
         } else {
-          const h=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
-          const v=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));
           if(step==='seek'){
+            const h=axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft');
+            const v=axis('KeyW','ArrowUp')-axis('KeyS','ArrowDown');
             desired.x=clamp(desired.x+h*.37*dt,eye.x-.37,eye.x+.37);
             desired.y=clamp(desired.y+v*.37*dt,eye.y-.21,eye.y+.21);
           } else {
@@ -929,8 +996,8 @@
         drop(elapsed);
         const v=ease((elapsed-.58)/1.86);
         const x=mix(landing.x,feet.x,.414);
-        camera.lerp(V(x+.028,1.61,cz+.635),v);
-        look.lerp(V(x,floor+.015,cz+.015),v);
+        camera.lerp(endPosition.set(x+.028,1.61,cz+.635),v);
+        look.lerp(endPosition.set(x,floor+.015,cz+.015),v);
         const halfSpan=Math.max(.35,(Math.abs(landing.x-feet.x)+.38)/2);
         const finishFov=360/pi*Math.atan(Math.max(.335,halfSpan/(.915*ratio)));
         fov=mix(wideFov,finishFov,v);
@@ -940,7 +1007,7 @@
       projector.visible=combat;
       if(combat)beam(state==='lock',clock);
       if(state==='focus'){
-        const screen=eye.clone().project(view);
+        screen.copy(eye).project(view);
         framed=screen.z<1&&Math.abs(screen.x)*ratio<.24*square&&Math.abs(screen.y)<.20*square;
         hud.classList.toggle('framed',framed);
         focusTick(dt);
@@ -987,6 +1054,6 @@
       canPress:canPress(),canTune:canPress()&&duel.inZone(angle),
       hero:feet.toArray(),aim:aim.toArray(),eye:eye.clone().project(view).toArray(),
       card:card.visible?card.position.toArray():null,boss:boss.visible,photo:!!print.material.map})};
-    return {frame};
+    return {frame,get failed(){return !!duel.failure}};
   };
 })();

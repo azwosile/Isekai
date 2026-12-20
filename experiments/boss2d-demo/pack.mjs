@@ -34,18 +34,21 @@ if (process.argv[2] === '--sync') {
     "  if (new URLSearchParams(location.search).get('duel') !== '1') return;", '')
   duel = spliceOnce(duel, 'await new Promise((resolve,reject) => {',
     'if (!window.SylviaKit) await new Promise((resolve,reject) => {')
-  print = spliceOnce(print, '<link rel="stylesheet" href="./camera-duel.css?v=focus7">',
+  print = spliceOnce(print, '<link rel="stylesheet" href="./camera-duel.css?v=perf8voice">',
     '<style>\n' + read('camera-duel.css') + '\n</style>')
 
   // Store the rig only once. Insert its script ahead of the duel on each launch
   // so the iframe constructs its own WebGL objects and typed arrays.
-  const marker = '<script src="./camera-duel.js?v=focus7"></script>'
+  const meter = '<script src="./frame-meter.js"></script>'
+  const meterCode = script(read('frame-meter.js'))
+  print = spliceOnce(print, meter, meterCode)
+  const marker = '<script src="./camera-duel.js?v=perf8voice"></script>'
   const [before, after, duplicate] = print.split(marker)
   if (after === undefined || duplicate !== undefined) throw new Error('Expected one ' + marker)
   const srcdoc = literal(before) + " + document.getElementById('ep6-script').outerHTML + " + literal(script(duel) + after)
-  let result = spliceOnce(input, '<script src="./desk-stage.js"></script>',
+  let result = spliceOnce(spliceOnce(input, meter, meterCode), '<script src="./desk-stage.js"></script>',
     script(read('desk-stage.js')) + script(read('assets/sylvia-ep6.js'), ' id="ep6-script"'))
-  result = spliceOnce(result, "printDemoFrame.src = './print-transition-demo.html?autoplay=1&duel=1&v=focus7';",
+  result = spliceOnce(result, "printDemoFrame.src = './print-transition-demo.html?autoplay=1&duel=1&v=perf8voice';",
     'printDemoFrame.srcdoc = ' + srcdoc + ';')
   result = spliceOnce(result, "printDemoFrame.src = 'about:blank';",
     "printDemoFrame.removeAttribute('srcdoc'); printDemoFrame.src = 'about:blank';")

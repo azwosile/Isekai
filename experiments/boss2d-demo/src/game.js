@@ -13,16 +13,23 @@ const SEASON_META = {
 // ======================== SOUND KIT ========================
 class SoundKit {
   constructor() { this.ctx = null; this.muted = false; }
-  ensure() {
-    if (this.muted) return null;
+  prime() {
+    if (this.ctx) return this.ctx;
+    // Opening the audio device can block the main thread. Do it alongside
+    // the image loads, and unlock playback only on a real input gesture.
     try {
-      if (!this.ctx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) this.ctx = new AC();
-      }
-      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-      return this.ctx;
-    } catch { return null; }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    } catch { /* Silent play is still available. */ }
+    return this.ctx;
+  }
+  ensure() {
+    if (this.muted || !this.ctx) return null;
+    if (this.ctx.state === 'suspended') {
+      if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return null;
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
   }
   tone(freq, dur = 0.16, type = 'sine', gainPeak = 0.08, slideTo) {
     const c = this.ensure(); if (!c) return;
@@ -382,11 +389,10 @@ const SKYLINE_TILE = 1240
 const SKYLINE_FAR = makeSkyline(1907)
 const SKYLINE_NEAR = makeSkyline(4217)
 
-function drawSkylineLayer(ctx, towers, ground, rgb, alpha, scale) {
+function buildSkyline(towers, ground, scale) {
   const tile = SKYLINE_TILE * scale
   const W = ARENA_W
-  ctx.save()
-  ctx.fillStyle = `rgba(${rgb}, ${alpha})`
+  const paths = []
   for (let ox = -tile; ox < W + 80; ox += tile) {
     for (const b of towers) {
       const w = b.w * scale
@@ -394,7 +400,7 @@ function drawSkylineLayer(ctx, towers, ground, rgb, alpha, scale) {
       const x = ox + b.x * scale
       if (x + w < -30 || x > W + 30) continue
       const top = ground - h
-      ctx.beginPath()
+      const ctx = new Path2D()
       if (b.kind === 0) {
         // Watchtower: square keep, hipped roof, slim finial.
         ctx.rect(x + w * 0.24, top + h * 0.32, w * 0.52, h * 0.68)
@@ -438,20 +444,28 @@ function drawSkylineLayer(ctx, towers, ground, rgb, alpha, scale) {
         ctx.lineTo(x + w * 0.74, top + h * 0.36)
         ctx.closePath()
       }
-      ctx.fill()
+      paths.push(ctx)
     }
   }
-  ctx.restore()
+  return paths
 }
+
+const farTowers = buildSkyline(SKYLINE_FAR, 680, .9);
+const nearTowers = buildSkyline(SKYLINE_NEAR, 760, 1.06);
 
 function drawStar(ctx, x, y, s, color) {
   ctx.fillStyle = color;
   ctx.beginPath();
+  appendStar(ctx,x,y,s);
+  ctx.fill();
+}
+
+function appendStar(ctx,x,y,s) {
   ctx.moveTo(x, y - s); ctx.lineTo(x + s * 0.24, y - s * 0.23);
   ctx.lineTo(x + s * 0.76, y); ctx.lineTo(x + s * 0.24, y + s * 0.23);
   ctx.lineTo(x, y + s); ctx.lineTo(x - s * 0.24, y + s * 0.23);
   ctx.lineTo(x - s * 0.76, y); ctx.lineTo(x - s * 0.24, y - s * 0.23);
-  ctx.closePath(); ctx.fill();
+  ctx.closePath();
 }
 
 // Season corridor atlases. The temple cracks into ruins on enrage.
@@ -543,7 +557,23 @@ const HAND_INK = new Path2D(
 class BossArenaRenderer {
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    this.ctx = canvas.getContext('2d', {alpha:false});
+    this.drawDeskPaper = (ctx, sim) => this.render2DArenaTo(ctx, sim);
+    const measure = () => {
+      this.width = canvas.clientWidth || 1;
+      this.height = canvas.clientHeight || 1;
+    };
+    measure();
+    if (window.ResizeObserver) new ResizeObserver(measure).observe(canvas);
+    else window.addEventListener('resize', measure);
+    this.shots = {icicle: this.makeShot('icicle'), fire: this.makeShot('fire')};
+    this.spikeStrips = new Map();
+    for (const plat of ARENA_PLATFORMS) {
+      if (!this.spikeStrips.has(plat.w)) this.spikeStrips.set(plat.w, this.makeSpikeStrip(plat.w));
+    }
+    this.resolution = 1;
+    this.pressure = this.calm = this.settle = 0;
+    this.deskSurface = document.getElementById('desk3d');
     this.ghosts = [];
     this.wash = makeWashStrip();
     this.assets = null;
@@ -639,10 +669,31 @@ class BossArenaRenderer {
     }
   }
 
+  arenaRatio(dt, pixels, active) {
+    const full = Math.min(window.devicePixelRatio || 1, Math.sqrt(8294400 / pixels));
+    const floor = Math.min(full, Math.sqrt(1920 * 1080 / pixels));
+    if (!active || !dt || document.hidden || full <= floor) return full;
+    // React to accumulated missed frames only. Let a buffer resize settle
+    // before judging the next window, and recover slowly to prevent flicker.
+    if (this.settle > 0) this.settle -= dt;
+    else {
+      this.pressure = dt > .025 ? this.pressure+2 : Math.max(0, this.pressure-1);
+      this.calm = dt < .021 ? this.calm+dt : Math.max(0, this.calm-.17);
+      const down = this.pressure >= 20 && this.resolution > .8;
+      const up = this.calm > 3.6 && this.resolution < 1;
+      if (down || up) {
+        this.resolution = clamp(this.resolution + (down ? -.1 : .1), .8, 1);
+        this.calm = this.pressure = 0;
+        this.settle = 1;
+      }
+    }
+    return Math.max(floor, full * this.resolution);
+  }
+
   render(sim, dt) {
-    const width = this.canvas.clientWidth || 1, height = this.canvas.clientHeight || 1;
+    const { width, height } = this;
     // Native pixels up to a 4K framebuffer. Logical dimensions and hitboxes stay fixed.
-    const dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(8294400 / (width * height)));
+    const dpr = this.arenaRatio(dt, width * height, sim.phase < 3);
     const cw = Math.max(1, Math.round(width * dpr));
     const ch = Math.max(1, Math.round(height * dpr));
     if (this.canvas.width !== cw || this.canvas.height !== ch) { this.canvas.width = cw; this.canvas.height = ch; }
@@ -651,18 +702,25 @@ class BossArenaRenderer {
       const target = s === sim.season ? 1 : 0;
       this.weights[s] += (target - this.weights[s]) * Math.min(1, dt * 8.5);
     }
-    for (const gh of this.ghosts) gh.t += dt;
-    this.ghosts = this.ghosts.filter(gh => gh.t < 0.148);
-    for (const pt of this.particles) { pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 260 * dt; pt.rot += pt.vr * dt; pt.life -= dt; }
-    this.particles = this.particles.filter((pt) => pt.life > 0);
-    for (const fl of this.flares) fl.t += dt;
-    this.flares = this.flares.filter((fl) => fl.t < fl.duration);
+    // Keep ordering for alpha blending, reuse each backing array.
+    let live = 0;
+    for (const gh of this.ghosts) if ((gh.t += dt) < .148) this.ghosts[live++] = gh;
+    this.ghosts.length = live;
+    live = 0;
+    for (const pt of this.particles) {
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 260 * dt; pt.rot += pt.vr * dt;
+      if ((pt.life -= dt) > 0) this.particles[live++] = pt;
+    }
+    this.particles.length = live;
+    live = 0;
+    for (const fl of this.flares) if ((fl.t += dt) < fl.duration) this.flares[live++] = fl;
+    this.flares.length = live;
 
-    const surface = document.getElementById('desk3d');
+    const surface = this.deskSurface;
     if (this.desk && !this.deskLoading && sim.camera3D > .01) {
-      this.render2DArenaTo(this.deskCtx, sim);
-      this.desk.draw(sim, this.canvas.clientWidth, this.canvas.clientHeight, dt);
-      surface.hidden = false;
+      this.desk.renderPaper(sim, this.drawDeskPaper);
+      this.desk.draw(sim, width, height, dt);
+      if (surface.hidden) surface.hidden = false;
       // Blend the first few frames while the cameras still match.
       surface.style.opacity = easePalm(sim.deskPan / .085);
       return;
@@ -714,11 +772,9 @@ class BossArenaRenderer {
   prepareDesk() {
     if (this.deskLoading || this.desk || this.deskFailed) return;
     this.deskLoading = true;
-    const surface = document.getElementById('desk3d');
+    const surface = this.deskSurface;
     this.deskPaper = document.createElement('canvas');
     this.deskPaper.width = ARENA_W; this.deskPaper.height = ARENA_H;
-    this.deskCtx = this.deskPaper.getContext('2d');
-    this.deskCtx.imageSmoothingQuality = 'medium';
     const load = window.SylviaKit ? Promise.resolve() : new Promise((resolve, reject) => {
       const script = document.createElement('script');
       script.src = './assets/sylvia-ep6.js';
@@ -743,11 +799,11 @@ class BossArenaRenderer {
   }
 
   releaseDesk() {
-    this.deskPaper = this.deskCtx = null;
+    this.deskPaper = null;
     if (!this.desk) return;
     this.desk.dispose();
     this.desk = null;
-    const surface = document.getElementById('desk3d');
+    const surface = this.deskSurface;
     surface.hidden = true;
     surface.width = surface.height = 1;
   }
@@ -783,6 +839,9 @@ class BossArenaRenderer {
         ctx.lineWidth = 1.5 + 4 * glow;
         ctx.strokeStyle = '#acfcff';
         ctx.stroke(HAND_INK);
+        // Confine the expensive penumbra to the outline, not the clipped
+        // lighting gradient and every individual spark underneath it.
+        ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
         ctx.clip(HAND_INK);
         const light = ctx.createRadialGradient(0, 0, 1, 0, 0, 120 + 420*glow);
         light.addColorStop(0, '#faffff');
@@ -790,11 +849,14 @@ class BossArenaRenderer {
         light.addColorStop(1, '#4087ed00');
         ctx.fillStyle = light;
         ctx.fillRect(-158,-210,430,465);
+        ctx.fillStyle = '#cbfcff';
+        ctx.beginPath();
         for (let i = 0; i < 56; i++) {
           const x = Math.sin(i * 65.1) * 116;
           const y = 249 - (i * 31 + sim.time * (36 + i%4 * 18)) % 480;
-          drawStar(ctx,x,y,1.8+(i%5)*.75,'#cbfcff');
+          appendStar(ctx,x,y,1.8+(i%5)*.75);
         }
+        ctx.fill();
       }
     } else {
       const h = sim.palmHeight;
@@ -866,8 +928,10 @@ class BossArenaRenderer {
     wash.addColorStop(0.67, sim.boss.enraged ? '#31133532' : '#16395216');
     wash.addColorStop(1, sim.boss.enraged ? '#280b27b0' : '#0b23447f');
     ctx.fillStyle = wash; ctx.fillRect(0, 0, ARENA_W, ARENA_H);
-    drawSkylineLayer(ctx, SKYLINE_FAR, 680, '66, 106, 120', 0.12, 0.9);
-    drawSkylineLayer(ctx, SKYLINE_NEAR, 760, '36, 61, 92', 0.17, 1.06);
+    ctx.fillStyle = 'rgba(66,106,120,.12)';
+    for (const tower of farTowers) ctx.fill(tower);
+    ctx.fillStyle = 'rgba(36,61,92,.17)';
+    for (const tower of nearTowers) ctx.fill(tower);
     ctx.save();
     ctx.globalAlpha = 0.16;
     for (const speed of [11, -14]) {
@@ -899,6 +963,7 @@ class BossArenaRenderer {
         const y = ((rawY % 950) + 950) % 950 - 70
         const driftX = s === 'spring' ? 36 : s === 'autumn' ? 28 : 12
         const x = (((f.x * span + t * driftX + sin(a) * 28) % span) + span) % span - 108
+        if (x < -24 || x > W+24 || y < -24 || y > ARENA_H+24) continue
         ctx.globalAlpha = amount * (0.55 + 0.3 * sin(a)) * (nearLayer ? 0.88 : 1)
         if (s === 'winter') {
           ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r * 0.9, 0, TAU); ctx.fill()
@@ -1103,6 +1168,28 @@ class BossArenaRenderer {
 
   // Enraged arena-wide spike skill: the same spike language as the triple ground spikes
   // but covering every standable platform (floor + both ledges) for the full 3s window.
+  makeSpikeStrip(width) {
+    const strip = document.createElement('canvas');
+    strip.width = (width+60)*2; strip.height = (ARENA_SPIKE_HEIGHT+60)*2;
+    const ctx = strip.getContext('2d'), y = ARENA_SPIKE_HEIGHT+30;
+    ctx.setTransform(2,0,0,2,60,0);
+    const grad = ctx.createLinearGradient(0, y - ARENA_SPIKE_HEIGHT - 8, 0, y);
+    grad.addColorStop(0, '#ffe6f2'); grad.addColorStop(0.28, '#ff3a7e'); grad.addColorStop(1, '#340b2c');
+    ctx.fillStyle = grad; ctx.shadowColor = '#ff2870'; ctx.shadowBlur = 14;
+    ctx.beginPath();
+    for (let x = 16, i = 0; x < width - 2; x += 42, i++) {
+      const h = ARENA_SPIKE_HEIGHT - 8 + ((i * 7) % 3) * 5;
+      ctx.moveTo(x, y - h); ctx.lineTo(x + 14, y); ctx.lineTo(x - 14, y); ctx.closePath();
+      ctx.moveTo(x - 16, y - h * 0.55); ctx.lineTo(x - 22, y); ctx.lineTo(x - 6, y); ctx.closePath();
+      ctx.moveTo(x + 16, y - h * 0.6); ctx.lineTo(x + 22, y); ctx.lineTo(x + 6, y); ctx.closePath();
+    }
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255, 214, 232, 0.55)';
+    ctx.fillRect(0, y - 2, width, 3);
+    return strip;
+  }
+
   drawArenaSpikes(ctx, sim) {
     const field = sim.arenaSpikes;
     if (!field || field.state === 'idle') return;
@@ -1124,20 +1211,8 @@ class BossArenaRenderer {
           ctx.beginPath(); ctx.moveTo(x, y - h); ctx.lineTo(x + 10, y); ctx.lineTo(x - 10, y); ctx.closePath(); ctx.fill();
         }
       } else {
-        const grad = ctx.createLinearGradient(0, y - ARENA_SPIKE_HEIGHT - 8, 0, y);
-        grad.addColorStop(0, '#ffe6f2'); grad.addColorStop(0.28, '#ff3a7e'); grad.addColorStop(1, '#340b2c');
-        ctx.fillStyle = grad; ctx.shadowColor = '#ff2870'; ctx.shadowBlur = 14;
-        ctx.beginPath();
-        for (let x = plat.x + 16, i = 0; x < plat.x + plat.w - 2; x += 42, i++) {
-          const h = ARENA_SPIKE_HEIGHT - 8 + ((i * 7) % 3) * 5;
-          ctx.moveTo(x, y - h); ctx.lineTo(x + 14, y); ctx.lineTo(x - 14, y); ctx.closePath();
-          ctx.moveTo(x - 16, y - h * 0.55); ctx.lineTo(x - 22, y); ctx.lineTo(x - 6, y); ctx.closePath();
-          ctx.moveTo(x + 16, y - h * 0.6); ctx.lineTo(x + 22, y); ctx.lineTo(x + 6, y); ctx.closePath();
-        }
-        ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = 'rgba(255, 214, 232, 0.55)';
-        ctx.fillRect(plat.x, y - 2, plat.w, 3);
+        const strip = this.spikeStrips.get(plat.w);
+        ctx.drawImage(strip, plat.x - 30, y - ARENA_SPIKE_HEIGHT - 30, strip.width/2, strip.height/2);
       }
       ctx.restore();
     }
@@ -1180,6 +1255,34 @@ class BossArenaRenderer {
     ctx.restore();
   }
 
+  // Rasterize gradients and shadows once at 2x, retaining subpixel motion.
+  makeShot(kind) {
+    const sprite = document.createElement('canvas');
+    sprite.width = sprite.height = 208;
+    const ctx = sprite.getContext('2d');
+    ctx.setTransform(2,0,0,2,104,104);
+    if (kind === 'icicle') {
+      ctx.shadowColor = '#70e2ff'; ctx.shadowBlur = 14;
+      const ig = ctx.createLinearGradient(-18, 0, 22, 0);
+      ig.addColorStop(0, '#3694d8'); ig.addColorStop(0.6, '#9cf4ff'); ig.addColorStop(1, '#ffffff');
+      ctx.fillStyle = ig;
+      ctx.beginPath();
+      ctx.moveTo(24, 0); ctx.lineTo(-14, -9); ctx.lineTo(-20, 0); ctx.lineTo(-14, 9);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.stroke();
+    } else {
+      ctx.shadowColor = '#ff5418'; ctx.shadowBlur = 18;
+      const fg = ctx.createRadialGradient(3, 0, 2, 0, 0, 20);
+      fg.addColorStop(0, '#fff7c4'); fg.addColorStop(0.42, '#ff8628');
+      fg.addColorStop(0.8, '#e62234'); fg.addColorStop(1, 'rgba(200, 18, 28, 0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.arc(0, 0, 20, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(255, 130, 44, 0.72)';
+      ctx.beginPath(); ctx.moveTo(-4, -10); ctx.lineTo(-28, 0); ctx.lineTo(-4, 10); ctx.closePath(); ctx.fill();
+    }
+    return sprite;
+  }
+
   drawProjectiles(ctx, sim) {
     for (const orb of sim.bossOrbs) {
       ctx.save();
@@ -1196,25 +1299,7 @@ class BossArenaRenderer {
       ctx.save();
       ctx.translate(r.x, r.y);
       ctx.rotate(r.angle);
-      if (r.kind === 'icicle') {
-        ctx.shadowColor = '#70e2ff'; ctx.shadowBlur = 14;
-        const ig = ctx.createLinearGradient(-18, 0, 22, 0);
-        ig.addColorStop(0, '#3694d8'); ig.addColorStop(0.6, '#9cf4ff'); ig.addColorStop(1, '#ffffff');
-        ctx.fillStyle = ig;
-        ctx.beginPath();
-        ctx.moveTo(24, 0); ctx.lineTo(-14, -9); ctx.lineTo(-20, 0); ctx.lineTo(-14, 9);
-        ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.stroke();
-      } else {
-        ctx.shadowColor = '#ff5418'; ctx.shadowBlur = 18;
-        const fg = ctx.createRadialGradient(3, 0, 2, 0, 0, 20);
-        fg.addColorStop(0, '#fff7c4'); fg.addColorStop(0.42, '#ff8628');
-        fg.addColorStop(0.8, '#e62234'); fg.addColorStop(1, 'rgba(200, 18, 28, 0)');
-        ctx.fillStyle = fg;
-        ctx.beginPath(); ctx.arc(0, 0, 20, 0, TAU); ctx.fill();
-        ctx.fillStyle = 'rgba(255, 130, 44, 0.72)';
-        ctx.beginPath(); ctx.moveTo(-4, -10); ctx.lineTo(-28, 0); ctx.lineTo(-4, 10); ctx.closePath(); ctx.fill();
-      }
+      ctx.drawImage(this.shots[r.kind] || this.shots.fire, -52,-52,104,104);
       ctx.restore();
     }
   }
@@ -1806,11 +1891,12 @@ const printDemoLayer = document.querySelector('#printDemoLayer');
 const printDemoFrame = document.querySelector('#printDemoFrame');
 
 function openRepoPrintTransitionDemo() {
+  window.arenaMeter?.reset();
   cancelAnimationFrame(pendingFrame);
   printDemoLayer.hidden = false;
   narrationLabel.classList.add('camera');
   clearInput();
-  printDemoFrame.src = './print-transition-demo.html?autoplay=1&duel=1&v=focus7';
+  printDemoFrame.src = './print-transition-demo.html?autoplay=1&duel=1&v=perf8voice';
   printDemoFrame.focus();
 }
 
@@ -1826,6 +1912,12 @@ function closeRepoPrintTransitionDemo() {
 }
 
 const sfx = new SoundKit();
+function unlockAudio() {
+  if (!sfx.ctx) sfx.prime();
+  sfx.ensure();
+}
+window.addEventListener('pointerdown', unlockAudio, {capture:true,once:true});
+window.addEventListener('keydown', unlockAudio, {capture:true,once:true});
 const sim = createBossArenaSim('winter');
 const renderer = new BossArenaRenderer(canvas);
 
@@ -1845,8 +1937,11 @@ function tickVoice(now) {
   requestAnimationFrame(tickVoice);
 }
 window.addEventListener('message', ({source, data}) => {
-  if (source !== printDemoFrame.contentWindow || printDemoLayer.hidden || data?.type !== 'boss-focus') return;
-  narrator.camera(data.state, data.step, data.final);
+  if (source !== printDemoFrame.contentWindow || printDemoLayer.hidden) return;
+  if (data?.type === 'boss-focus') narrator.camera(data.state, data.step, data.final);
+  else if (data?.type === 'boss-mute-toggle') toggleSound();
+  else if (data?.type === 'boss-audio-ready') syncDuelMute();
+  else if (data?.type === 'boss-audio-unlock') narrator.unlock();
 });
 window.addEventListener('keydown', narrator.unlock);
 window.addEventListener('pointerdown', narrator.unlock);
@@ -1948,8 +2043,12 @@ function resume() {
   accumulator = 0;
   clearInput();
 }
+function syncDuelMute() {
+  if (!printDemoLayer.hidden) printDemoFrame.contentWindow.postMessage({type:'boss-mute', muted:sfx.muted}, '*');
+}
 function toggleSound() {
   speech.muted = sfx.muted = !sfx.muted;
+  syncDuelMute();
   audioBtn.setAttribute('aria-pressed', String(!sfx.muted));
   audioBtn.querySelector('use').setAttribute('href', sfx.muted ? '#mute' : '#sound');
   if (!sfx.muted) sfx.chime();
@@ -2038,6 +2137,11 @@ function syncCombat() {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (!e.repeat) toggleSound();
+    e.preventDefault();
+    return;
+  }
   if (sim.failed || failure.open) {
     // A held jump or attack must not restart a failed print. The focused
     // button accepts a deliberate Enter or pointer click.
@@ -2049,8 +2153,8 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (guide.open || !printDemoLayer.hidden) return;
-  if (e.code === 'Escape' || e.code === 'KeyM') {
-    if (!e.repeat) e.code === 'Escape' ? pause() : toggleSound();
+  if (e.code === 'Escape') {
+    if (!e.repeat) pause();
     e.preventDefault();
     return;
   }
@@ -2078,6 +2182,7 @@ for (const btn of seasonBtns) {
   btn.addEventListener('click', () => { if (btn.dataset.season) switchSeason(btn.dataset.season); });
 }
 function resetView() {
+  window.arenaMeter?.reset();
   if (failure.open) failure.close();
   document.body.append(narrationLabel);
   clearInput();
@@ -2222,10 +2327,13 @@ function syncDesk() {
 
 function syncHud() {
   const fighting = sim.phase === 1 || sim.phase === 2;
-  combat.hidden = !fighting;
+  if (combat.hidden === fighting) combat.hidden = !fighting;
   if (fighting) syncCombat();
   if (sim.phase === 3 && !sim.failed) syncDesk();
-  else subtitle.hidden = palmHud.hidden = true;
+  else {
+    if (!subtitle.hidden) subtitle.hidden = true;
+    if (!palmHud.hidden) palmHud.hidden = true;
+  }
   if (sim.failed && !failure.open) {
     clearInput();
     const desk = sim.phase === 3;
@@ -2243,6 +2351,7 @@ let lastTime = performance.now(), accumulator = 0, pendingFrame = 0;
 function loop(now) {
   if (!printDemoLayer.hidden) return;
   if (guide.open || failure.open) {
+    window.arenaMeter?.reset();
     lastTime = now;
     pendingFrame = requestAnimationFrame(loop);
     return;
@@ -2276,9 +2385,12 @@ function loop(now) {
   }
   renderer.render(sim, frameDt);
   syncHud();
+  window.arenaMeter?.sample(now, renderer.deskSurface.hidden ? canvas : renderer.deskSurface);
   pendingFrame = requestAnimationFrame(loop);
 }
 
+// The self-contained print frame can share this context and the mute switch.
+window.getArenaAudio = () => sfx;
 renderer.load().catch((err) => console.warn(err)).finally(() => {
   loadingEl.remove();
   requestAnimationFrame(tickVoice);
@@ -2288,6 +2400,8 @@ renderer.load().catch((err) => console.warn(err)).finally(() => {
   lastTime = performance.now();
   pendingFrame = requestAnimationFrame(loop);
 });
+
+sfx.prime();
 
 // Lightweight hook for automated checks (no effect on normal play).
 window.__B2D_DEBUG__ = {

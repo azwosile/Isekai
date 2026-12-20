@@ -172,7 +172,7 @@ function bossNarration(sim, player, label) {
     }
   }
   function unlock() {
-    if (!active || !fallback) return;
+    if (paused || !active || !fallback) return;
     fallback = 0;
     resume(active);
   }
