@@ -1,0 +1,47 @@
+name: "改进建议（Enhancement）"
+description: "提出玩法手感、画面细节、无障碍/字幕、文档或构建流程的改进建议"
+title: "[建议] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        如果是尚未成形的开放构想，欢迎先到 [GitHub Discussions](https://github.com/azwosile/Isekai/discussions) 交流。
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: "涉及范围"
+      options:
+        - "玩法与关卡手感"
+        - "3D 渲染与性能"
+        - "2D 画面与美术"
+        - "旁白、配乐与字幕"
+        - "界面提示与操作体验"
+        - "文档与构建脚本"
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: "背景与问题"
+      description: "说明目前在什么场景下感到不便，或希望补充什么能力"
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "建议方案"
+      description: "描述希望达到的效果或具体调整方向"
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: "补充说明（选填）"
+      description: "关联的章节、文档或讨论链接"
+    validations:
+      required: false

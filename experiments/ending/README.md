@@ -12,7 +12,7 @@
 
 ## 独立试玩
 
-[在线试玩](https://isekai-sylvia-finale.peacefulelm32.chatgpt.site) · [离线单页](../../public/demos/ending.html) · [终章适配稿](终章适配稿.md)
+[早期独立预览](https://isekai-sylvia-finale.peacefulelm32.chatgpt.site) · [离线单页](../../public/demos/ending.html) · [终章适配稿](终章适配稿.md)
 
 在仓库根目录启动开发服务后访问 /demos/ending.html，或用 Chrome、Edge 打开下载后的 ending.html。需要 WebGL 2，全部资源已经内嵌。仅转发这一个 HTML 即可离线试玩。
 

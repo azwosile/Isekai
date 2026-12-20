@@ -1,6 +1,8 @@
 # 暗黑希尔薇娅 Boss 渲染预览
 
-> **状态**：材质与构图样片 · **入口**：[`boss-preview.html`](../boss-preview.html) · **不重新建模**
+> **历史归档**：本文保留自开发过程，部分描述已被后续版本取代。当前现行说明请看 [docs/README.md](../README.md)。
+
+> **状态**：材质与构图样片 · **入口**：[`boss-preview.html`](../../boss-preview.html) · **不重新建模**
 
 ## 目标
 
@@ -34,10 +36,10 @@
 
 | 资产 | 路径 | 用途 |
 | --- | --- | --- |
-| 等身高模 | [`public/assets/models/sylvia-full-high.glb`](../public/assets/models/sylvia-full-high.glb) | 复用原始 76 骨骼、动作和眼睛建模 |
-| 暗黑 2D 图集 | [`public/assets/world2d/mini-dark-sylvia.png`](../public/assets/world2d/mini-dark-sylvia.png) | 4×3 动作帧，运行时绿幕抠像 |
-| 3D 预览源码 | [`src/demos/dark-sylvia-boss-demo.ts`](../src/demos/dark-sylvia-boss-demo.ts) | 阶段控制、灯光、材质 uniform 和 2D Canvas |
-| 预览样式 | [`src/demos/dark-sylvia-boss-demo.css`](../src/demos/dark-sylvia-boss-demo.css) | 双画布布局与响应式控制条 |
+| 等身高模 | [`public/assets/models/sylvia-full-high.glb`](../../public/assets/models/sylvia-full-high.glb) | 复用原始 76 骨骼、动作和眼睛建模 |
+| 暗黑 2D 图集 | [`public/assets/world2d/mini-dark-sylvia.png`](../../public/assets/world2d/mini-dark-sylvia.png) | 4×3 动作帧，运行时绿幕抠像 |
+| 3D 预览源码 | [`src/demos/dark-sylvia-boss-demo.ts`](../../src/demos/dark-sylvia-boss-demo.ts) | 阶段控制、灯光、材质 uniform 和 2D Canvas |
+| 预览样式 | [`src/demos/dark-sylvia-boss-demo.css`](../../src/demos/dark-sylvia-boss-demo.css) | 双画布布局与响应式控制条 |
 
 ## 验收清单
 
