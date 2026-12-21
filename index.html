@@ -75,8 +75,8 @@
         <div class="letterbox-bar top" aria-hidden="true"></div>
         <div class="letterbox-bar bottom" aria-hidden="true"></div>
         <div class="wakeup-top-actions">
-          <span class="phase-tag">序章 · 醒来</span>
-          <button id="skipWakeupBtn" class="util-btn subtle" type="button">跳过序章 [Space]</button>
+          <span class="phase-tag">序幕 · 醒来</span>
+          <button id="skipWakeupBtn" class="util-btn subtle" type="button">跳过序幕 [Space]</button>
         </div>
         <p id="wakeupCaption" class="cinema-caption" aria-live="polite"></p>
       </section>
@@ -88,7 +88,7 @@
             <span id="zoneTag" class="zone-pill">卧室</span>
             <span id="distanceTag" class="dist-pill">8.6 m</span>
           </div>
-          <div id="objectiveTitle" class="objective-title">先去客厅找拍立得</div>
+          <div id="objectiveTitle" class="objective-title">先去客厅找造物相机</div>
           <div id="objectiveDetail" class="objective-detail">用 WASD 沿地面光点走，穿过卧室门。</div>
         </div>
 
@@ -96,12 +96,12 @@
 
         <div id="offscreenPointer" class="offscreen-pointer" hidden>
           <span class="pointer-arrow">▸</span>
-          <span id="offscreenLabel">西侧拍立得</span>
+          <span id="offscreenLabel">西侧造物相机</span>
         </div>
 
         <button id="interactPrompt" class="interact-prompt" type="button" hidden>
           <span class="prompt-key">E</span>
-          <span class="prompt-text">举起拍立得自拍</span>
+          <span class="prompt-text">举起造物相机自拍</span>
         </button>
 
         <div class="roam-keystrip">
@@ -116,7 +116,7 @@
       <!-- Phase 4 & 5: Selfie Cutscene & Seam Crossing HUD -->
       <section id="cutsceneHud" class="cutscene-hud" hidden>
         <div class="cutscene-top-left">
-          <span id="cutsceneStageTag" class="phase-tag">自拍过场 · 拍立得显影</span>
+          <span id="cutsceneStageTag" class="phase-tag">自拍过场 · 相纸显影</span>
           <button id="skipCutsceneBtn" class="util-btn subtle" type="button">跳到跨缝 [Enter]</button>
         </div>
 
@@ -160,7 +160,7 @@
         </div>
 
         <div id="levelGuide" class="level-guide">
-          <b>A / D</b> 移动 · <b>Space</b> 单跳 · <b>Shift</b> 空冲 · <b>J</b> 挥斩 · <b>1–4 / K</b> 四季切换
+          <b>A / D</b> 移动 · <b>Space</b> 单跳 · <b>Shift</b> 空冲 · <b>J</b> 挥杖 · <b>1–4 / K</b> 四季切换
         </div>
 
         <div id="levelToast" class="level-toast" hidden></div>
@@ -239,11 +239,11 @@
             <div class="help-block">
               <h4>3D 公寓漫游</h4>
               <ul>
-                <li><b>W A S D / 方向键</b>：自由行走（支持卧室与客厅全屋连通）</li>
+                <li><b>W A S D / 方向键</b>：在卧室与客厅之间自由行走</li>
                 <li><b>Shift</b>：奔跑；<b>F</b>：挥手；<b>C</b>：切换四套白潮光线</li>
                 <li><b>L</b> 切换画质，<b>P</b> 查看帧率和实际渲染分辨率</li>
                 <li><b>鼠标左键拖拽 / 滚轮 / Q</b>：旋转与缩放视角</li>
-                <li><b>E</b>：走近客厅西侧发光拍立得后举机自拍</li>
+                <li><b>E</b>：走近客厅西侧的造物相机，按 E 自拍</li>
               </ul>
             </div>
             <div class="help-block">
@@ -251,7 +251,7 @@
               <ul>
                 <li><b>跨缝阶段</b>：按住 <b>D</b> 让希尔薇娅跨过金色接缝</li>
                 <li><b>A / D</b> 移动，<b>Space / W</b> 单跳，<b>Shift</b> 空中冲刺</li>
-                <li><b>J</b> 挥斩击铃借力，<b>1–4 / K</b> 切换春夏秋冬</li>
+                <li><b>J</b> 挥杖击铃借力，<b>1–4 / K</b> 切换春夏秋冬</li>
                 <li><b>B</b> 回到本房入口，<b>E</b> 在终台启动试印</li>
                 <li><b>自动演示</b> 从当前房间入口开始，按移动键接手</li>
                 <li>试印完成后，在《风的刻度》标题页按 <b>Enter</b> 进入第二关</li>
@@ -262,7 +262,7 @@
               <ul>
                 <li><b>H</b> 查看钟塔操作，<b>Esc</b> 暂停</li>
                 <li>用磁铁和橡皮改变画里的路。拿到手表后，按 <b>K</b> 回溯物件</li>
-                <li>取回蓝图后，回到相片桌上的拍立得前按 <b>E</b> 投射</li>
+                <li>取回蓝图后，回到相片桌上的造物相机前按 <b>E</b> 投射</li>
               </ul>
             </div>
             <div class="help-block">

@@ -6,7 +6,7 @@ import '../../shared/audio/narrator.css'
 import { Narrator } from '../../shared/audio/narrator.ts'
 import { createStoryMusic, openingCue } from '../../shared/audio/story-music.ts'
 import { openingNarration } from './narration.ts'
-import { courseObjective } from './course-guide.ts'
+import { cancelsAutoDemo, courseObjective } from './course-guide.ts'
 import { createNextChapter } from './next-chapter.ts'
 import * as T from 'three'
 import { common as roomSunCommon } from '../../../experiments/modern-room/roomSun.ts'
@@ -14,6 +14,7 @@ import { SoundKit } from '../../shared/audio/sound-kit.ts'
 import { createEp6RoamingActor } from '../../world3d/ep6-actor.ts'
 import {
   COURSE_ROOM_ORIGIN_X,
+  MOVEMENT_PROFILES,
   SEASON_ORDER,
   type SeasonId,
   type SeasonInput,
@@ -231,7 +232,7 @@ async function main(): Promise<void> {
     const scaled = 12 + p * 0.58
     setProgress(
       scaled,
-      p < 40 ? '正在布置午夜卧室与白潮客厅…' : p < 80 ? '正在加载拍立得与四季回廊…' : '正在准备等身希尔薇娅…',
+      p < 40 ? '正在布置午夜卧室与白潮客厅…' : p < 80 ? '正在加载造物相机与四季回廊…' : '正在准备等身希尔薇娅…',
     )
   })
   const { stage, audio } = bridge
@@ -520,7 +521,7 @@ async function main(): Promise<void> {
       offscreenPointer.style.top = `${py.toFixed(1)}px`
       const arrow = offscreenPointer.querySelector('.pointer-arrow') as HTMLElement | null
       if (arrow) arrow.style.transform = `rotate(${angle.toFixed(3)}rad)`
-      setLabel(offscreenLabel, `拍立得 ${obj.distanceMeters.toFixed(0)}m`)
+      setLabel(offscreenLabel, `造物相机 ${obj.distanceMeters.toFixed(0)}m`)
       offscreenPointer.hidden = false
     } else {
       offscreenPointer.hidden = true
@@ -882,7 +883,7 @@ async function main(): Promise<void> {
       holdAttack: hasKey('KeyJ'),
       pressDash: takeKey('ShiftLeft', 'ShiftRight', 'KeyX'),
       setSeason,
-      cycleSeason: takeKey('KeyK'),
+      cycleSeason: takeKey('KeyR', 'KeyK'),
     }
   }
 
@@ -891,7 +892,7 @@ async function main(): Promise<void> {
     if (ev.type === 'respawn') {
       const hints: Record<typeof ev.reason, string> = {
         water: '按 4 冻住水面再起跑',
-        guard: '按 4 冻住守卫后挥斩借力',
+        guard: '按 4 冻住守卫后挥杖借力',
         fall: '按 Shift 空中冲刺，击铃可刷新冲刺',
         manual: '已回到本房入口',
         thorns: '按 4 用积雪覆盖荆棘',
@@ -902,7 +903,7 @@ async function main(): Promise<void> {
       const idx = SEASON_ORDER.indexOf(ev.needSeason) + 1
       showLevelToast(`按 ${idx} 切换至对应季节击铃`)
     } else if (ev.type === 'guardClank') {
-      showLevelToast('按 4 切换到冬季再挥斩')
+      showLevelToast('按 4 切换到冬季再挥杖')
     } else if (ev.type === 'roomClear') {
       const nextRoom = stage.game.sim.rooms[ev.room + 1]
       showLevelToast(nextRoom ? `通过 ${ev.id} · 进入 ${nextRoom.id} ${nextRoom.title}` : `通过房间 ${ev.id}`)
@@ -985,7 +986,7 @@ async function main(): Promise<void> {
           if (cutsceneClock >= 6.42) voice.say('a03', () => state.phase === 'cutscene')
           const label =
             cutsceneClock < 2.15
-              ? '自拍过场 · 举起拍立得'
+              ? '自拍过场 · 举起造物相机'
               : cutsceneClock < flash
                 ? '自拍过场 · 01 / SELFIE 取景'
                 : cutsceneClock < 6.42
@@ -1116,7 +1117,8 @@ async function main(): Promise<void> {
   // --- Input & UI bindings ---
   window.addEventListener('keydown', (e) => {
     if (nextChapter.active || credits.open) return
-    if (e.ctrlKey || e.metaKey || e.altKey || e.code === 'Tab') return
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.code === 'Tab' && state.phase !== 'level1') return
     // Let the dialog handle focus, Escape and the native radio-group keys.
     if (helpModal.open) {
       if (e.code === 'Slash' && !e.repeat) helpModal.close()
@@ -1125,6 +1127,7 @@ async function main(): Promise<void> {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
       e.preventDefault()
     }
+    if (e.code === 'Tab') e.preventDefault()
     if (e.repeat) return
 
     if (e.code === 'KeyM') {
@@ -1218,7 +1221,14 @@ async function main(): Promise<void> {
         triggerLevel1TerminalPrint()
         return
       }
-      if (autoDemo && ['KeyA', 'KeyD', 'Space', 'KeyW', 'KeyJ', 'ShiftLeft', 'ShiftRight', 'Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) {
+      if (e.code === 'Tab') {
+        autoDemo = false
+        const sim = stage.game.sim
+        sim.style = sim.style === 0 ? 1 : 0
+        showLevelToast(`已切至「${MOVEMENT_PROFILES[sim.style].name}」手感`)
+        return
+      }
+      if (autoDemo && cancelsAutoDemo(e.code)) {
         autoDemo = false
       }
       heldKeys.add(e.code)
@@ -1313,9 +1323,30 @@ async function main(): Promise<void> {
     if (autoDemo) bridge.retryLevel1Checkpoint()
     updateLevel1Hud()
   })
-  byId('restartLevelBtn').addEventListener('click', () => playCourse())
-  byId('returnStartBtn').addEventListener('click', () => resetAllToTitle())
-  terminalPrompt.addEventListener('click', () => triggerLevel1TerminalPrint())
+  byId('restartLevelBtn').addEventListener('click', (e) => {
+    // Drop focus so a later Enter press cannot silently restart the level again.
+    const btn = e.currentTarget as HTMLButtonElement
+    btn.blur()
+    playCourse()
+  })
+  byId('returnStartBtn').addEventListener('click', (e) => {
+    const btn = e.currentTarget as HTMLButtonElement
+    btn.blur()
+    resetAllToTitle()
+  })
+  terminalPrompt.addEventListener('click', () => {
+    terminalPrompt.blur()
+    triggerLevel1TerminalPrint()
+  })
+  // Mouse left click swings in the 2D course as well (same as J).
+  levelCanvas.addEventListener('pointerdown', (e) => {
+    if (state.phase !== 'level1' || preview || riftTime >= 0 || e.button !== 0) return
+    autoDemo = false
+    queuedKeys.add('KeyJ')
+  })
+  levelCanvas.addEventListener('contextmenu', (e) => {
+    if (state.phase === 'level1') e.preventDefault()
+  })
   byId('replayAllBtn').addEventListener('click', () => resetAllToTitle())
   byId('replayLevelBtn').addEventListener('click', () => playCourse())
 

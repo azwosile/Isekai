@@ -400,8 +400,8 @@ export const SECTION_HINTS: readonly string[] = [
   '01 冰河与花风：这一章要读懂「水」和「花」的关系。失败就回本房入口。',
   '02 荷叶与风廊：夏热铃升空后切秋，顺着延展的秋风去最右；回旋秋铃会把你送回来。',
   '03 雪棘与融锥：安全与致命，会随季节翻转；三枚铃要一口气连起来。',
-  '04 落叶钟井：只有向上的钟声才是主路。',
-  '05 双影塔：几乎没有喘息的地面，记住每次弹起后该做什么。',
+  '04 钟腰脆叶：钟声把你送上钟腰，脆叶只能踩半秒，脚一沾叶就往左跳。',
+  '05 热铃落荷：热铃与花苞把你送上半空，夏荷只撑半秒。',
   '06 四时协奏：四时的顺序，就是最后两间房的骨架。',
   '已抵达顶部打印终端 · 按 E 实体打印返回 3D 巨型相片桌！',
 ]
@@ -747,7 +747,9 @@ export function switchSeason(sim: SeasonSimulation, next: SeasonId): boolean {
   if (sim.season === next) return false
   const midAir = !sim.player.on
   sim.season = next
-  if (!sim.roomSwitchedSeasons.includes(next)) sim.roomSwitchedSeasons.push(next)
+  // Keep the full chronological log: a stray early press must never swallow a later, in-order
+  // switch of the same season (roomRequirementsMet scans this as an ordered subsequence).
+  sim.roomSwitchedSeasons.push(next)
   sim.seasonRipple = 1
   sim.seasonRippleX = sim.player.x
   sim.seasonRippleY = sim.player.y - 44

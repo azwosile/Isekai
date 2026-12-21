@@ -23,6 +23,7 @@ export const CH4_ROOMS: readonly RoomSpec[] = [
     chapter: 3,
     slot: 0,
     title: '钟腰脆叶',
+    hint: '按 3 切秋击铃上钟腰，按 4 切冬向左击铃；空中切回秋落在脆叶上，踩上立刻向左侧圆门跳。',
     entrySeason: 'autumn',
     entry: { x: 150, slab: '钟口低台', facing: 1 },
     // Round portal in the upper-left, reached by the jump off the crumbling leaf.

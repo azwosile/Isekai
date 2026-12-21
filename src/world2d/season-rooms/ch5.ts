@@ -17,6 +17,7 @@ export const CH5_ROOMS: readonly RoomSpec[] = [
     chapter: 4,
     slot: 1,
     title: '热铃落荷',
+    hint: '按 2 切夏击热铃上热铃台，按 1 切春踩花苞弹起；空中切回夏落在荷叶上，趁荷叶未沉走进右侧圆门。',
     entrySeason: 'summer',
     entry: { x: 140, slab: '晴澜台', facing: 1 },
     // 夏荷台右侧的圆传送门（中心 1155,346，r64），视觉圆与触发圆一致。必须实际完成

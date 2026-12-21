@@ -7,16 +7,7 @@ import type { SketchIndex, Slot, WindProgress } from './progress.ts'
 import { DeskWorld } from './desk.ts'
 import { buildHardware } from './archive-props.ts'
 import { PaperView } from './paper-view.ts'
-import { deskGuide, type Guide } from './guide.ts'
-
-const opening: Guide = {
-  key: 'intro',
-  part: 1,
-  title: '取回墙上的轮廓蓝图',
-  tip: '先按 2 切换夏风，让桌上的相纸铺成桥。',
-  pin: { x: ARCHIVE.shelf.x, y: 2.16, z: ARCHIVE.shelf.z },
-  label: '轮廓蓝图',
-}
+import { deskGuide, openingGuide, type Guide, type HintSignalFor } from './guide.ts'
 
 export interface EchoCutaway {
   readonly level: 1 | 2
@@ -54,6 +45,7 @@ export class DeskScene {
   private eraseExitTimer = 0
   private rubSoundCooldown = 0
   private readonly reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+  private guideSignal?: HintSignalFor
   private readonly viewPoint = new T.Vector3()
   private readonly auxPoint = new T.Vector3()
   private readonly v = new T.Vector3()
@@ -104,10 +96,17 @@ export class DeskScene {
     this.progress.store.dispatch({ type: 'isekai:toast', text })
   }
 
-  get guide() {
-    if (this.intro > 0.35) return opening
-    const g = deskGuide(this.desk)
+  setGuideSignal(signal: HintSignalFor): void {
+    this.guideSignal = signal
+  }
+
+  resolveGuide(signalFor?: HintSignalFor): Guide {
+    const g = this.intro > 0.35 ? openingGuide(signalFor?.('bridge')) : deskGuide(this.desk, signalFor)
     return this.rail > 0 || this.erasing ? { ...g, pin: undefined } : g
+  }
+
+  get guide() {
+    return this.resolveGuide(this.guideSignal)
   }
 
   startEcho(level: 1 | 2) {
@@ -251,7 +250,7 @@ export class DeskScene {
       // Both the keyboard and the HUD pass here before the skippable ambush.
       this.onProjectionStart?.()
     } else {
-      this.notice(deskGuide(this.desk).tip)
+      this.notice('当前没有可交互的目标。')
     }
     return action
   }

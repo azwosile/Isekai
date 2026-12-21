@@ -467,7 +467,7 @@ function drawPrismSpirit(
             ? '折光突刺 · 蓄力 J 破招'
             : s.kind === 'weaver'
               ? '折光纺瓣 · J 斩 / 弹反'
-              : '折光游瓣 · J 挥斩'
+              : '折光游瓣 · J 挥杖'
     c.fillStyle = '#12263de0'
     c.beginPath()
     c.roundRect(-86, pillY - 18, 172, 22, 8)

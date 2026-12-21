@@ -20,7 +20,7 @@
 | `npm ci` | 安装根目录依赖 |
 | `npm run dev` | 启动本地开发服 |
 | `npm run typecheck` | 严格 `tsc --noEmit`（禁止放宽 `tsconfig.json` 中的严格选项） |
-| `npm test` | 运行 `src/**/*.test.ts` 与 `experiments/boss2d-demo/*.test.mjs`（当前共 33 个测试文件、230 项单测） |
+| `npm test` | 运行 `src/**/*.test.ts` 与 `experiments/boss2d-demo/*.test.mjs`（当前共 36 个测试文件、243 项单测） |
 | `npm run build` | 执行 Vite 生产构建 |
 | `npm run check` | 依次执行 `typecheck`、`test` 与 `build`（与 CI 一致） |
 | `npm run demo:opening` | 使用现有第三关与终章页面重建完整离线单页并校验 118 条旁白与 5 首音乐 |
