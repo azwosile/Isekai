@@ -10,12 +10,12 @@
 
 | 指标 | 实测参数 |
 | :--- | :--- |
-| 文件体积 | `4.29 MB`（`4,294,636` bytes；较 35.32 MB 原始细化 GLB 瘦身 `-87.8%`） |
+| 文件体积 | `4.04 MiB`（`4,239,784` bytes；较 35.32 MB 原始细化 GLB 瘦身 `-88.0%`） |
 | glTF 版本 / 扩展 | glTF 2.0（`EXT_texture_webp`、`KHR_materials_specular`，无 Draco/Meshopt 外部解码依赖） |
-| 网格与面数 | 3 个蒙皮网格（静态形变已烘焙并剔除 `5,292` 处内腔遮挡面），合计 **103,529 tris** |
-| — `Sylvia Head`（`head`） | `51,054` tris（`aoMask = 0.0`） |
-| — `Sylvia Outfit`（`outfit`） | `47,365` tris（`aoMask = 0.25`） |
-| — `Sylvia Body`（`body`） | `5,110` tris（`aoMask = 0.08`） |
+| 网格与面数 | 3 个蒙皮网格（静态形变已烘焙，补齐头顶发片裂口、清除鼻尖游离鼻孔碎岛并柔顺鼻尖、柔顺发丝自定义法线并剔除全遮挡内腔素体面），合计 **101,597 tris** |
+| — `Sylvia Head`（`head`） | `51,018` tris（`aoMask = 0.0`） |
+| — `Sylvia Outfit`（`outfit`） | `47,364` tris（`aoMask = 0.25`） |
+| — `Sylvia Body`（`body`） | `3,215` tris（`aoMask = 0.08`，单面 `FrontSide`） |
 | 骨骼数量 | **56** 根骨骼（单 `Skin`：原 40 骨 + 8 根肢体扭转骨 `ThighTwist/ShinTwist/UpperArmTwist/ForearmTwist_L/R` + 8 根 IK 控制骨 `CTRL_Foot/Knee/Hand/Elbow_L/R`） |
 | 弹簧骨（Spring Bones） | **18** 根（`Hair1-3_L/R` 与 `Ribbon1-3_L/R` 已在待机/走/跑/起步/急停轨道中烘焙摆动；运行时经 `restorePrePostBlendQ` 防漂移叠合微惯性与 `Curl1-3` / `Hair1-3_C` 弹簧摆动） |
 | 内置动画片段（9 条真实多帧 Clip） | `Q_Idle_Enhanced`（3.00 s，73 帧）、`Q_Walk_Enhanced`（1.00 s，25 帧）、`Q_Run_Enhanced`（0.67 s，17 帧）、`Q_Start_Run`（0.75 s，19 帧）、`Q_Stop_Run`（0.75 s，19 帧）、`Q_Turn_L`（1.00 s，25 帧）、`Q_Turn_R`（1.00 s，25 帧）、`Q_Jump_Enhanced`（1.25 s，31 帧）、`Q_Interact_Enhanced`（1.50 s，37 帧） |
@@ -63,8 +63,8 @@ if (idleClip) mixer.clipAction(idleClip).play()
 
 | 指标 | 高清档（`sylvia-full-high.glb`） | 轻量档（`sylvia-full-low.glb`） |
 | :--- | :---: | :---: |
-| 文件体积 | `4.84 MB`（`4,844,372` bytes） | `2.45 MB`（`2,453,304` bytes） |
-| 三角面 | `134,648` tris（`legMask` 剔除 `1,646` 处袜内遮挡皮肤面） | `68,872` tris（`legMask` 剔除 `814` 处袜内遮挡皮肤面） |
+| 文件体积 | `4.49 MiB`（`4,713,100` bytes） | `2.38 MiB`（`2,494,848` bytes） |
+| 三角面 | `129,194` tris（`legMask` 剔除 `15,250` 处靴袜/胸腰/手套内遮挡皮肤面；精修鼻梁/鼻底人中弧线并清理错位鼻线贴图、脸部球面+鼻脊融合自定义法线、眼部 UV 钳制并补齐 `happy` 形态键、`Pin` 金属件平滑着色） | `74,182` tris（`legMask` 剔除 `15,250` 处遮挡皮肤面，静态 `Cloth↔Skin` 穿模下降 `90.3%`，`Pin` 精简至 `1,475` 面） |
 | 人物主通道绘制 | `7` draw calls | `7` draw calls |
 | glTF 扩展 | glTF 2.0（`EXT_meshopt_compression`） | glTF 2.0（`EXT_meshopt_compression`） |
 | 骨骼数量 | **76** 根（`Root` + 75 根蒙皮骨骼，每点最多 4 权重；源工程 96 网格 / 128,130 顶点） | 同左 |

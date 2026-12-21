@@ -107,14 +107,14 @@ export const SYLVIA_FULL_SPECS = {
   tiers: {
     high: {
       filename: 'sylvia-full-high.glb',
-      bytes: 4_844_372,
-      triangles: 134_648,
+      bytes: 4_713_100,
+      triangles: 129_194,
       draws: 7,
     },
     low: {
       filename: 'sylvia-full-low.glb',
-      bytes: 2_453_304,
-      triangles: 68_872,
+      bytes: 2_494_848,
+      triangles: 74_182,
       draws: 7,
     },
   },
@@ -226,7 +226,7 @@ void main(){
  #else
  vec2 uv0=st;
  #ifdef Eye
- uv0+=vec2(-.092,.066)*look;
+ uv0=clamp(uv0+vec2(-.092,.066)*look,vec2(.002),vec2(.998));
  #endif
  c=texture2D(albedo,uv0).rgb;
  #endif
@@ -324,6 +324,8 @@ void main(){
  gl_FragColor=vec4(c,mix(1.,aoMask,uAoEnabled));
 }`
 
+const OPEN_SHELL_PARTS = new Set(['Silk', 'Cloth', 'Ink'])
+
 function extractAlbedoMap(material: THREE.Material): THREE.Texture | null {
   if ('map' in material) {
     const candidate = (material as THREE.MeshStandardMaterial).map
@@ -396,6 +398,10 @@ export async function loadSylviaFull(
     } else {
       albedoMap.colorSpace = THREE.NoColorSpace
       albedoMap.anisotropy = 2
+      if (sourceMaterial.name === 'Eye') {
+        albedoMap.wrapS = THREE.ClampToEdgeWrapping
+        albedoMap.wrapT = THREE.ClampToEdgeWrapping
+      }
     }
     if (tide) {
       defines.WORLD_TIDE = 1
@@ -408,7 +414,7 @@ export async function loadSylviaFull(
       fragmentShader: (tide ? tide.common : '') + FRAGMENT_SHADER,
       defines,
       uniforms: { ...uniforms, albedo: { value: albedoMap } },
-      side: THREE.DoubleSide,
+      side: OPEN_SHELL_PARTS.has(sourceMaterial.name) ? THREE.DoubleSide : THREE.FrontSide,
       toneMapped: false,
     })
 
@@ -499,6 +505,7 @@ export async function loadSylviaFull(
   function dispose(): void {
     mixer.stopAllAction()
     mixer.uncacheRoot(root)
+    const disposedSkeletons = new Set<THREE.Skeleton>()
     for (const part of parts) {
       part.geometry.dispose()
       const mat = part.material
@@ -507,7 +514,10 @@ export async function loadSylviaFull(
         tex?.dispose()
         mat.dispose()
       }
-      part.skeleton.dispose()
+      if (!disposedSkeletons.has(part.skeleton)) {
+        disposedSkeletons.add(part.skeleton)
+        part.skeleton.dispose()
+      }
     }
   }
 
