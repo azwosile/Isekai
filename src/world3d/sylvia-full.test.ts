@@ -90,6 +90,7 @@ test('getSylviaFullModelUrl joins default and custom base URLs cleanly', () => {
 interface GlbJsonChunk {
   asset?: { extras?: { legMask?: boolean; coveredTrianglesRemoved?: number } }
   meshes?: { name?: string; extras?: { targetNames?: string[] } }[]
+  materials?: { name?: string; doubleSided?: boolean }[]
   skins?: { joints?: number[] }[]
   accessors?: { max?: number[] }[]
   animations?: {
@@ -100,7 +101,7 @@ interface GlbJsonChunk {
 }
 
 test('staged high/low EP6 GLBs embed Wave/Walk_Test/Run_Test clips, legMask, 7 meshes, 76 bones, and 13 morphs', () => {
-  const expectedRemoved = { high: 1646, low: 814 } as const
+  const expectedRemoved = { high: 15_250, low: 15_250 } as const
   for (const tier of ['high', 'low'] as const) {
     const spec = SYLVIA_FULL_SPECS.tiers[tier]
     const buf = fs.readFileSync(path.join(REPO_ROOT, 'public', 'assets', 'models', spec.filename))
@@ -118,6 +119,22 @@ test('staged high/low EP6 GLBs embed Wave/Walk_Test/Run_Test clips, legMask, 7 m
       for (const t of m.extras?.targetNames ?? []) morphSet.add(t)
     }
     assert.equal(morphSet.size, SYLVIA_FULL_SPECS.morphNames.length)
+
+    // Verify Eye carries happy retraction morph (prevents eye-lid clipping when happy=1 is driven directly)
+    const eyeMesh = (gltf.meshes ?? []).find((m) => m.name === 'Eye')
+    assert.ok(eyeMesh?.extras?.targetNames?.includes('happy'), `${tier} Eye mesh must include happy morph`)
+    assert.ok(eyeMesh?.extras?.targetNames?.includes('blinkL'), `${tier} Eye mesh must include blinkL morph`)
+    assert.ok(eyeMesh?.extras?.targetNames?.includes('blinkR'), `${tier} Eye mesh must include blinkR morph`)
+
+    // Verify selective doubleSided (open shells only: Silk, Cloth, Ink)
+    const matDoubleSided = new Map((gltf.materials ?? []).map((m) => [m.name, m.doubleSided]))
+    assert.equal(matDoubleSided.get('Face'), false)
+    assert.equal(matDoubleSided.get('Eye'), false)
+    assert.equal(matDoubleSided.get('Skin'), false)
+    assert.equal(matDoubleSided.get('Pin'), false)
+    assert.equal(matDoubleSided.get('Silk'), true)
+    assert.equal(matDoubleSided.get('Cloth'), true)
+    assert.equal(matDoubleSided.get('Ink'), true)
 
     const anims = new Map((gltf.animations ?? []).map((a) => [a.name, a]))
     const wave = anims.get(SYLVIA_FULL_SPECS.waveClipName)

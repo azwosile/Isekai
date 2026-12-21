@@ -1,5 +1,5 @@
 /**
- * Q-version Sylvia EP4 Detailed Rig (56 bones, 9 multi-frame motion clips, 103,529 tris, WebP textures)
+ * Q-version Sylvia EP4 Detailed Rig (56 bones, 9 multi-frame motion clips, 101,597 tris, WebP textures)
  * specifications, clip catalog, spring-bone animation mask, and 9-action desktop locomotion state machine.
  */
 
@@ -136,7 +136,7 @@ export const SYLVIA_Q_CLIP_BY_STATE: Readonly<Record<QAnimState, QClipSpec>> = O
 
 export const SYLVIA_Q_SPECS = {
   filename: 'sylvia-q-ep4-web.glb',
-  bytes: 4_294_636,
+  bytes: 4_239_784,
   maxBytes: 5_500_000,
   bones: 56,
   springBones: 18,
@@ -144,10 +144,10 @@ export const SYLVIA_Q_SPECS = {
   ikControlBones: 8,
   meshNames: ['Sylvia Body', 'Sylvia Head', 'Sylvia Outfit'] as const,
   triangles: {
-    body: 5_110,
-    head: 51_054,
-    outfit: 47_365,
-    total: 103_529,
+    body: 3_215,
+    head: 51_018,
+    outfit: 47_364,
+    total: 101_597,
   },
   walkSpeed: 0.72,
   runSpeed: 1.18,
