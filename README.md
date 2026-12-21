@@ -77,7 +77,7 @@ npm run dev
 | `E` | 自拍、打印、入画、桌面道具互动、投射蓝图、确认正式打印 |
 | `K` / 鼠标右键 | 第二关单物件时间回溯；第三关怀表缓时 |
 | `Tab` | 第一关切换手感；第二关橡皮模式下切换目标废稿 |
-| `M` / `P` / `H` / `Esc` | 开关声音（保留字幕）/ 帧率面板 / 第二关操作帮助 / 暂停与返回 |
+| `M` / `P` / `?` / `H` / `N` / `Esc` | 开关声音（保留字幕）/ 帧率面板 / 操作说明 / 第二关帮助 / 第二关分级提示 / 暂停与返回 |
 
 ---
 
@@ -85,7 +85,7 @@ npm run dev
 
 | 命令 | 说明 |
 | :--- | :--- |
-| `npm run check` | 依次执行严格类型检查（`tsc --noEmit`）、单元测试（237 项）与 Vite 生产构建，与 GitHub Actions CI 一致 |
+| `npm run check` | 依次执行严格类型检查（`tsc --noEmit`）、单元测试（243 项）与 Vite 生产构建，与 GitHub Actions CI 一致 |
 | `npm test` | 运行 `src/**/*.test.ts` 与 `experiments/boss2d-demo/*.test.mjs` |
 | `npm run preview` | 本地预览 `dist/` 生产构建 |
 | `npm run demo:opening` | 使用仓库现有第三关与终章页面打包完整离线版至 `out/试印版人生-最终版.html` 与 `public/demos/opening-chapter1.html`，同时校验 118 条旁白与 5 首配乐 |
