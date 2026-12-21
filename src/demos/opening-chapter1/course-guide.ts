@@ -1,5 +1,34 @@
 import type { SeasonSimulation } from '../../world2d/season-course.ts'
 
+const LEVEL1_TAKEOVER_CODES: ReadonlySet<string> = new Set([
+  'KeyA',
+  'KeyD',
+  'ArrowLeft',
+  'ArrowRight',
+  'Space',
+  'KeyW',
+  'KeyS',
+  'ArrowUp',
+  'ArrowDown',
+  'KeyJ',
+  'ShiftLeft',
+  'ShiftRight',
+  'KeyX',
+  'KeyK',
+  'Digit1',
+  'Digit2',
+  'Digit3',
+  'Digit4',
+])
+
+/**
+ * Any first-level control key (movement, jump, dash, slash, season switch) hands control
+ * back from the auto demo to the player. Non-gameplay keys (E / B / M / Esc …) keep it running.
+ */
+export function cancelsAutoDemo(code: string): boolean {
+  return LEVEL1_TAKEOVER_CODES.has(code)
+}
+
 // Use the current attempt's bell hits and the exit gate, not cumulative
 // chapter stats. A checkpoint retry must also reset the displayed action.
 export function courseObjective(sim: SeasonSimulation, unlocked: boolean): string {
