@@ -1,7 +1,8 @@
 import type { WhiteTideRuntimeInfo } from '../../world3d/whitetide-stage.ts'
 import type { DeskScene } from './desk-scene.ts'
 import type { TowerStage } from './tower-stage.ts'
-import { towerGuide, type Guide } from './guide.ts'
+import type { BellTower } from './tower.ts'
+import { chapterStage, towerGuide, type Guide, type HintSignal } from './guide.ts'
 import { WINDS, WIND_NAMES, type Wind } from './progress.ts'
 
 export const el = <T extends HTMLElement = HTMLElement>(selector: string): T => {
@@ -69,12 +70,112 @@ const ITEM_CARDS: Record<ItemPickupId, ItemCardSpec> = {
   },
 }
 
-const CLUE_DELAY_MS = 12_000
 const deskKeys = [['WASD', '移动'], ['空格', '跳跃'], ['E', '交互'], ['K', '回溯'], ['拖动', '视角']]
 const fullKeys = [['WASD', '漫游'], ['Shift', '小跑'], ['E', '挥手'], ['B', '表情'], ['G', '模型']]
 const towerKeys = [['A D', '移动'], ['空格', '单跳'], ['J', '挥杖'], ['Shift', '空冲'], ['K', '回溯']]
 const icons = ['#dfebfa', '#ffc0ce', '#95f6ed', '#ffcf77', '#b4dcff']
 const icon = (id: string) => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>'
+
+// 提示升级只看当前提示组：换 beat 但同组时保留 dwell / stuck / manual。
+export class GuideRuntime {
+  private group = ''
+  private dwell = 0
+  private stuck = 0
+  private manual = 0
+  private lastRecoveries = 0
+  private lastThuds = 0
+  private lastTried = false
+  private lastSlot = ''
+  private lastLiftPhase = ''
+  private liftRode = false
+  private lastJumps = 0
+  private climbAir = false
+
+  signal(group: string): HintSignal | undefined {
+    if (group !== this.group) return undefined
+    return { dwell: this.dwell, stuck: this.stuck, manual: this.manual }
+  }
+
+  request(current: Guide): boolean {
+    if (!current.tiered || current.tier >= 2) return false
+    this.manual = Math.min(2, Math.max(current.tier + 1, this.manual + 1))
+    return true
+  }
+
+  reset(): void {
+    this.group = ''
+    this.dwell = 0
+    this.stuck = 0
+    this.manual = 0
+    this.lastRecoveries = 0
+    this.lastThuds = 0
+    this.lastTried = false
+    this.lastSlot = ''
+    this.lastLiftPhase = ''
+    this.liftRode = false
+    this.lastJumps = 0
+    this.climbAir = false
+  }
+
+  update(dt: number, raw: Guide, scene: DeskScene, tower: BellTower): void {
+    const changed = raw.group !== this.group
+    if (changed) {
+      this.group = raw.group
+      this.dwell = 0
+      this.stuck = 0
+      this.manual = 0
+      this.climbAir = false
+    }
+    const d = scene.desk
+    const p = scene.progress
+
+    const recoveries = d.recoveries
+    if (!changed && recoveries > this.lastRecoveries) this.stuck += recoveries - this.lastRecoveries
+    this.lastRecoveries = recoveries
+
+    const thuds = tower.sketchThuds
+    if (!changed && thuds > this.lastThuds) this.stuck += thuds - this.lastThuds
+    this.lastThuds = thuds
+
+    const tried = p.triedUnalignedIron
+    if (!changed && tried && !this.lastTried) this.stuck++
+    this.lastTried = tried
+
+    const slot = p.slot
+    if (changed || slot !== this.lastSlot) {
+      if (raw.key === 'desk-magnet-upper' && slot === 'slot_b') this.stuck++
+      this.lastSlot = slot
+    }
+
+    const lift = d.field.lift
+    const phase = lift.phase
+    if (phase !== this.lastLiftPhase) {
+      if (!changed && raw.group === 'lift') {
+        if (phase === 'hold' && this.lastLiftPhase === 'reverse' && !d.onLift) this.stuck++
+        if (phase === 'landed' && this.liftRode) {
+          if (d.onGround && (d.platform === 'cabinet' || d.platform === 'pad')) this.stuck++
+          this.liftRode = false
+        }
+      }
+      if (raw.group === 'lift' && phase === 'hold' && d.onLift) this.liftRode = true
+      if (d.platform === 'ruler' || d.platform === 'clip' || d.platform === 'shelf') this.liftRode = false
+      this.lastLiftPhase = phase
+    }
+
+    if (raw.key === 'climb-watch') {
+      if (!changed && d.jumps > this.lastJumps) this.climbAir = true
+      if (this.climbAir && d.onGround) {
+        this.climbAir = false
+        if (d.platform === 'desk' || d.platform === 'cabinet' || d.platform === 'pad') this.stuck++
+      }
+    } else {
+      this.climbAir = false
+    }
+    this.lastJumps = d.jumps
+
+    if (raw.tiered) this.dwell += dt
+  }
+}
 
 export class HUD {
   private readonly scene: DeskScene
@@ -120,8 +221,14 @@ export class HUD {
   private lastMode = ''
   private modeButtons: HTMLButtonElement[] = []
   private lastHud = -1
-  private dwellKey = ''
-  private dwellSince = 0
+  private lastNow = 0
+  private lastGuide: Guide | null = null
+  private readonly runtime = new GuideRuntime()
+  private readonly signalFor = (group: string) => this.runtime.signal(group)
+  private readonly hintRow = document.createElement('div')
+  private readonly hintPips = document.createElement('span')
+  private readonly hintBtn = document.createElement('button')
+  private readonly pips: HTMLElement[] = []
   perf = false
   key = ''
   printing = false
@@ -141,12 +248,46 @@ export class HUD {
       return b
     })
     this.right.setAttribute('aria-label', '快捷键')
+    this.hintRow.className = 'hint-row'
+    this.hintRow.hidden = true
+    this.hintPips.className = 'hint-pips'
+    for (let i = 0; i < 3; i++) {
+      const pip = document.createElement('i')
+      this.hintPips.append(pip)
+      this.pips.push(pip)
+    }
+    this.hintBtn.type = 'button'
+    this.hintBtn.id = 'hintBtn'
+    this.hintBtn.title = '显示下一级提示 · N'
+    this.hintBtn.setAttribute('aria-label', '显示下一级提示')
+    this.hintBtn.innerHTML = '<kbd>N</kbd><span>提示</span>'
+    this.hintBtn.addEventListener('click', () => {
+      this.hintBtn.blur()
+      if (this.lastGuide) this.runtime.request(this.lastGuide)
+    })
+    this.hintRow.append(this.hintPips, this.hintBtn)
+    el('#steps').before(this.hintRow)
+    this.scene.setGuideSignal(this.signalFor)
+    window.addEventListener('keydown', event => {
+      if (event.code !== 'KeyN' || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
+      if (this.play.hidden || this.play.classList.contains('dim')) return
+      const menu = document.querySelector<HTMLDialogElement>('#menu')
+      if (menu?.open || !this.lastGuide || !this.runtime.request(this.lastGuide)) return
+      event.preventDefault()
+    })
   }
 
   say(text: string) {
     this.hideItemPickup()
     this.toast.textContent = text
     this.expiry = performance.now() + 2550
+  }
+
+  resetGuide() {
+    this.runtime.reset()
+    this.lastGuide = null
+    this.lastNow = 0
+    this.last = ''
   }
 
   hideItemPickup() {
@@ -273,11 +414,18 @@ export class HUD {
   }
 
   update(now: number, paper: boolean, full: boolean, busy: boolean, force = false) {
+    const dt = this.lastNow ? Math.min(0.25, Math.max(0, (now - this.lastNow) / 1000)) : 0
+    this.lastNow = now
     const fade = (!paper && busy) || !!this.scene.echo
     this.play.classList.toggle('dim', fade)
     const opacity = diveVeilOpacity(this.scene.dive, full)
     if (this.veil.style.opacity !== opacity) this.veil.style.opacity = opacity
     if (fade) return
+    const erasing = !paper && !full && this.scene.erasing
+    if (!full && !erasing) {
+      const raw = paper ? towerGuide(this.stage.tower) : this.scene.resolveGuide()
+      this.runtime.update(dt, raw, this.scene, this.stage.tower)
+    }
     if (!this.pin.hidden) this.movePin()
     if (this.expiry && now >= this.expiry) { this.expiry = 0; this.toast.textContent = '' }
     if (!force && now - this.lastHud < 55) return
@@ -301,38 +449,37 @@ export class HUD {
       el('[data-key="KeyK"]').hidden = full
       label(el('[data-key="ShiftLeft"]'), paper ? '冲刺' : '跑')
     }
-    const erasing = !paper && !full && this.scene.erasing
     this.wind.hidden = full || erasing
     const zIdx = this.scene.eraserZone
     const activeErasePct = Math.round(p.eraseRatios[zIdx] * 100)
+    const stage = chapterStage(p)
     const guide: Guide = full
-      ? { key: 'full', part: 6, title: '等身漫游', tip: '按 T 回到相片桌。' }
+      ? { key: 'full', group: 'full', tiered: false, tier: 0, part: stage, title: '等身漫游', hint: '按 T 回到相片桌。' }
       : erasing
         ? {
-            key: 'erasing-' + zIdx,
-            part: 3,
+            key: 'erasing-' + zIdx, group: 'erasing', tiered: false, tier: 0, part: stage,
             title: `橡皮擦涂擦 · ${zIdx === 0 ? '废稿 I' : '废稿 II'} ${activeErasePct}%`,
-            tip: p.sketchErased || p.sketch2Erased
+            hint: p.sketchErased || p.sketch2Erased
               ? '按住左键或 WASD 继续涂擦，完成后自动收起。'
               : '按住左键或 WASD 来回涂擦。Tab 切换废稿，擦净后自动切换。',
           }
-        : paper ? towerGuide(this.stage.tower) : this.scene.guide
-
-    if (guide.key !== this.dwellKey) {
-      this.dwellKey = guide.key
-      this.dwellSince = now
-    }
-    const showClue = Boolean(guide.clue && (now - this.dwellSince >= CLUE_DELAY_MS || d.recoveries >= 2))
-    const displayHint = showClue && guide.clue ? guide.clue : guide.tip
+        : paper ? towerGuide(this.stage.tower, this.signalFor) : this.scene.guide
+    this.lastGuide = guide
+    const displayHint = guide.hint
+    const showClue = guide.tier === 2
 
     const place = full ? '白潮客厅' : paper ? '回声钟塔' : erasing ? '桌面画片 · 涂擦' : d.atCabinet ? '墙边档案柜' : d.crossing ? '浮光纸桥' : '白潮相片桌'
-    const state = [place, guide.title, displayHint, showClue, !!guide.pin, guide.label, p.watch, p.remote, p.slot, p.wind, p.level, p.mounted, p.sketchErased, p.sketch2Erased, zIdx, Math.round(p.eraseRatios[zIdx] * 20), p.collected, p.projected].join('|')
+    const state = [place, guide.key, guide.tiered, guide.tier, guide.title, displayHint, showClue, !!guide.pin, guide.label, p.watch, p.remote, p.slot, p.wind, p.level, p.mounted, p.sketchErased, p.sketch2Erased, zIdx, Math.round(p.eraseRatios[zIdx] * 20), p.collected, p.projected].join('|')
     if (state !== this.last) {
       this.last = state
       label(this.place, place)
       label(this.task, guide.title)
       label(this.hint, displayHint)
       this.hint.classList.toggle('clue', showClue)
+      this.hint.dataset.tier = String(guide.tier)
+      this.hintRow.hidden = !guide.tiered
+      this.pips.forEach((pip, i) => pip.classList.toggle('on', i <= guide.tier))
+      this.hintBtn.disabled = guide.tier >= 2
       this.ticks.forEach((tick, i) => tick.classList.toggle('lit', i < guide.part))
       this.pin.hidden = !guide.pin
       if (guide.pin) { label(this.pinText, guide.label ?? '目标'); this.movePin() }

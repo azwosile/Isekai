@@ -49,8 +49,16 @@ button:disabled { opacity:.53; cursor:default }
 .source i { width:4px; height:4px; transform:rotate(45deg); background:var(--gold) }
 .source span:last-child { letter-spacing:.06em; color:#e0eaf8 }
 #objective { display:block; margin:2px 0 3px; font:bold clamp(18px,1.62vw,26px)/1.4 var(--paper); letter-spacing:.045em }
-#hint { font-size:clamp(12px,.94vw,15px); line-height:1.6; margin:0 0 8px; text-wrap:pretty; color:#e0eaf8; transition:color .25s }
+#hint { font-size:clamp(12px,.94vw,15px); line-height:1.6; margin:0 0 4px; text-wrap:pretty; color:#e0eaf8; transition:color .25s }
 #hint.clue { color:#ffe8ad }
+.hint-row { display:flex; align-items:center; gap:8px; margin:0 0 8px }
+.hint-row[hidden] + #steps { margin-top:8px }
+.hint-pips { display:inline-flex; align-items:center; gap:4px }
+.hint-pips i { display:block; width:6px; height:6px; border-radius:50%; background:#e5eff926; border:1px solid #f2e6c845 }
+.hint-pips i.on { background:var(--gold); border-color:var(--gold); box-shadow:0 0 6px #ffd38066 }
+#hintBtn { padding:1px 9px 1px 5px; font-size:11px; line-height:1.5; border-radius:12px; background:#0d2038c9; color:#dbe9f6; gap:4px; border-color:#f2e6c835 }
+#hintBtn kbd { min-width:16px; padding:0 4px; font-size:10px; border-bottom-width:1px }
+#hintBtn:disabled { opacity:.42; cursor:default }
 #steps { display:flex; gap:5px; max-width:204px; height:2px }
 #steps i { flex:1; background:#e5eff938; transform:skew(-25deg); border-radius:2px }
 #steps i.lit { background:var(--gold); box-shadow:0 0 7px #ffd3804a }
@@ -171,6 +179,8 @@ dialog h1 { font-size:32px; margin:7px 0 8px }
 #acts [data-key="Space"] { background:#fcd69ad9; color:#122741 }
 body.touch #keys, body.touch #rightKeys { display:none }
 body.touch #promptWrap { bottom:19% }
+body.touch #hintBtn kbd { display:none }
+body.touch #hintBtn { padding:2px 9px }
 @media (max-width:1100px) {
   #quest { gap:9px; padding:10px 16px 12px 9px; max-width:38vw }
   .crest svg { width:48px; height:48px }
@@ -189,6 +199,10 @@ body.touch #promptWrap { bottom:19% }
   #objective { margin:0; font-size:16px }
   #steps { margin-top:5px }
   #hint { margin:0; line-height:1.45; font-size:11px }
+  .hint-row { margin:2px 0 0; gap:5px }
+  .hint-row[hidden] + #steps { margin-top:5px }
+  #hintBtn { font-size:10px; padding:0 6px 0 3px }
+  #hintBtn kbd { min-width:14px; font-size:9px; padding:0 3px }
   .source { font-size:10px }
   #modeBar { padding:3px; gap:1px }
   #modeBar button { padding:4px 6px; height:27px; font-size:11px }

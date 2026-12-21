@@ -236,7 +236,7 @@ function openPage(kind: 'help' | 'pause' | 'ending' | 'restart') {
   menu.dataset.page = kind
   el('#help').hidden = kind !== 'help'
   el('#settings').hidden = end || confirm
-  el('#commands').textContent = 'WASD 移动　空格跳跃　Shift 跑步 / 空冲　E 交互　J 挥杖　K / 右键回溯　0 停风　1–4 切季　B 归位　F 回正镜头　P 性能　Esc 暂停'
+  el('#commands').textContent = 'WASD 移动　空格跳跃　Shift 跑步 / 空冲　E 交互　J 挥杖　K / 右键回溯　0 停风　1–4 切季　B 归位　N 提示　F 回正镜头　P 性能　Esc 暂停'
   el('#menu h1').textContent = end ? '第二关 · 风的刻度' : confirm ? '从头开始？' : kind === 'help' ? '操作手册' : '相纸之间'
   const mins = Math.floor(completedAt / 60), secs = Math.floor(completedAt % 60)
   el('#menuText').textContent = end
@@ -276,6 +276,7 @@ async function restart() {
   world.resetLocal()
   voice.reset()
   syncSpeaking()
+  hud.resetGuide()
   music?.cue('windclock')
   story = windNarration(voice, scene.desk, paper, chapter1Handoff?.savedLeaves)
   if (stage.current !== 'reality_3d') await stage.activate('reality_3d')
