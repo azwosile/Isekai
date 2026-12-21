@@ -231,7 +231,7 @@ async function main(): Promise<void> {
     const scaled = 12 + p * 0.58
     setProgress(
       scaled,
-      p < 40 ? '正在布置午夜卧室与白潮客厅…' : p < 80 ? '正在加载拍立得与四季回廊…' : '正在准备等身希尔薇娅…',
+      p < 40 ? '正在布置午夜卧室与白潮客厅…' : p < 80 ? '正在加载造物相机与四季回廊…' : '正在准备等身希尔薇娅…',
     )
   })
   const { stage, audio } = bridge
@@ -520,7 +520,7 @@ async function main(): Promise<void> {
       offscreenPointer.style.top = `${py.toFixed(1)}px`
       const arrow = offscreenPointer.querySelector('.pointer-arrow') as HTMLElement | null
       if (arrow) arrow.style.transform = `rotate(${angle.toFixed(3)}rad)`
-      setLabel(offscreenLabel, `拍立得 ${obj.distanceMeters.toFixed(0)}m`)
+      setLabel(offscreenLabel, `造物相机 ${obj.distanceMeters.toFixed(0)}m`)
       offscreenPointer.hidden = false
     } else {
       offscreenPointer.hidden = true
@@ -891,7 +891,7 @@ async function main(): Promise<void> {
     if (ev.type === 'respawn') {
       const hints: Record<typeof ev.reason, string> = {
         water: '按 4 冻住水面再起跑',
-        guard: '按 4 冻住守卫后挥斩借力',
+        guard: '按 4 冻住守卫后挥杖借力',
         fall: '按 Shift 空中冲刺，击铃可刷新冲刺',
         manual: '已回到本房入口',
         thorns: '按 4 用积雪覆盖荆棘',
@@ -902,7 +902,7 @@ async function main(): Promise<void> {
       const idx = SEASON_ORDER.indexOf(ev.needSeason) + 1
       showLevelToast(`按 ${idx} 切换至对应季节击铃`)
     } else if (ev.type === 'guardClank') {
-      showLevelToast('按 4 切换到冬季再挥斩')
+      showLevelToast('按 4 切换到冬季再挥杖')
     } else if (ev.type === 'roomClear') {
       const nextRoom = stage.game.sim.rooms[ev.room + 1]
       showLevelToast(nextRoom ? `通过 ${ev.id} · 进入 ${nextRoom.id} ${nextRoom.title}` : `通过房间 ${ev.id}`)
@@ -985,7 +985,7 @@ async function main(): Promise<void> {
           if (cutsceneClock >= 6.42) voice.say('a03', () => state.phase === 'cutscene')
           const label =
             cutsceneClock < 2.15
-              ? '自拍过场 · 举起拍立得'
+              ? '自拍过场 · 举起造物相机'
               : cutsceneClock < flash
                 ? '自拍过场 · 01 / SELFIE 取景'
                 : cutsceneClock < 6.42

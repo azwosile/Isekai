@@ -62,7 +62,7 @@ const ITEM_CARDS: Record<ItemPickupId, ItemCardSpec> = {
     svg: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="9" y="10" width="30" height="28" rx="4" fill="rgba(137,235,235,.16)" stroke="#89ebeb"/><path d="M15 31h18M19 31V21l5-5 5 5v10M24 16v-3M14 16h6" stroke="#fff8e6"/><circle cx="33" cy="17" r="2.2" fill="#f9d89c" stroke="none"/></svg>',
   },
   handoff_remote: {
-    kicker: '第一章继承 · CONTINUITY',
+    kicker: '第一关继承 · CONTINUITY',
     title: '四季空调遥控器已带入',
     desc: '按 1–4 切换四季风场',
     svg: '<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="15" y="7" width="18" height="34" rx="5" fill="rgba(255,248,230,.12)" stroke="#f9d89c"/><circle cx="24" cy="16" r="4" stroke="#89ebeb"/><circle cx="20" cy="26" r="1.8" fill="#ffc0ce" stroke="none"/><circle cx="28" cy="26" r="1.8" fill="#95f6ed" stroke="none"/><circle cx="20" cy="33" r="1.8" fill="#ffcf77" stroke="none"/><circle cx="28" cy="33" r="1.8" fill="#b4dcff" stroke="none"/></svg>',
@@ -72,7 +72,7 @@ const ITEM_CARDS: Record<ItemPickupId, ItemCardSpec> = {
 const CLUE_DELAY_MS = 12_000
 const deskKeys = [['WASD', '移动'], ['空格', '跳跃'], ['E', '交互'], ['K', '回溯'], ['拖动', '视角']]
 const fullKeys = [['WASD', '漫游'], ['Shift', '小跑'], ['E', '挥手'], ['B', '表情'], ['G', '模型']]
-const towerKeys = [['A D', '移动'], ['空格', '单跳'], ['J', '挥斩'], ['Shift', '空冲'], ['K', '回溯']]
+const towerKeys = [['A D', '移动'], ['空格', '单跳'], ['J', '挥杖'], ['Shift', '空冲'], ['K', '回溯']]
 const icons = ['#dfebfa', '#ffc0ce', '#95f6ed', '#ffcf77', '#b4dcff']
 const icon = (id: string) => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>'
 

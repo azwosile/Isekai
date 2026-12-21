@@ -37,16 +37,16 @@ export function deskGuide(d: DeskWorld): Guide {
     if (d.atCabinet || d.crossing) {
       return {
         key: 'carry-bp-desk', part: 6, title: '带蓝图返回相片桌',
-        tip: '按 2 铺好纸桥，沿桥返回桌面，找到右侧的拍立得。',
-        clue: '按 2 夏风铺平纸桥，沿桥返回相片桌右侧的拍立得相机。',
+        tip: '按 2 铺好纸桥，沿桥返回桌面，找到右侧的造物相机。',
+        clue: '按 2 夏风铺平纸桥，沿桥返回相片桌右侧的造物相机。',
         pin: bridge, label: '回相片桌',
       }
     }
     return {
       key: 'project-bp', part: 6, title: '用桌面相机投射蓝图',
-      tip: '走到桌面右侧的拍立得旁，按 E 投射蓝图。',
-      clue: '靠近桌面拍立得相机，按 E 键启动蓝图投射。',
-      pin: d.nearby() === 'project' ? undefined : atCamera, label: '拍立得相机',
+      tip: '走到桌面右侧的造物相机旁，按 E 投射蓝图。',
+      clue: '靠近桌面造物相机，按 E 键启动蓝图投射。',
+      pin: d.nearby() === 'project' ? undefined : atCamera, label: '造物相机',
     }
   }
 
@@ -262,7 +262,7 @@ export function towerGuide(t: BellTower): Guide {
   }
 
   if (action === 'return' && t.node) {
-    return guide('pad-or-node', '向右靠近磁吸点', '向右走到磁吸标记再按 E。留在返回口按 E 会回到桌面。')
+    return guide('pad-or-node', '向右靠近磁吸点', '向右走到磁吸标记再按 E。留在蓝光「回相片桌」按 E 会回到桌面。')
   }
   if (action === 'unlit') {
     return guide('node-unlit', '回路尚未接通', '还缺一次击铃，按 B 回到起跳台重试。')
@@ -270,7 +270,7 @@ export function towerGuide(t: BellTower): Guide {
   if (action === 'first' || action === 'second') {
     const node = t.node!
     return guide('node-' + node.level, '接通磁吸点 ' + (node.level === 1 ? 'Ⅰ' : 'Ⅱ'),
-      '按 E 升起墙外的' + node.label + '。如需回桌，先走到返回口左侧。')
+      '按 E 升起墙外的' + node.label + '。如需回桌，先走到蓝光「回相片桌」左侧。')
   }
 
   if (p.level === 0) {
@@ -279,14 +279,14 @@ export function towerGuide(t: BellTower): Guide {
         ? guide(
           'iron-too-far',
           '铁风铃间隔太远',
-          '去左侧蓝光返回口按 E 回桌，把磁铁移到 B 槽。',
-          '按住 A 走到蓝光处，按 E 回桌。点击轨道中间的 B 槽。',
+          '走到左侧蓝光「回相片桌」按 E 回桌，把磁铁移到 B 槽。',
+          '按住 A 走到左侧蓝光「回相片桌」，按 E 回桌。点击轨道中间的 B 槽。',
         )
         : guide(
           'iron-try',
           '回桌拉近两只铁铃',
-          '向左走到「回相片桌」，按 E 返回，找到马蹄磁铁。',
-          '从左侧蓝光处按 E 回桌，把马蹄磁铁移到 B 槽。',
+          '向左走到蓝光「回相片桌」，按 E 返回，找到马蹄磁铁。',
+          '从左侧蓝光「回相片桌」按 E 回桌，把马蹄磁铁移到 B 槽。',
         )
     }
     return guide(
@@ -302,7 +302,7 @@ export function towerGuide(t: BellTower): Guide {
       return guide(
         'tower-sketch-wall-2',
         '废稿石门 II 挡住了磁吸点 Ⅱ',
-        '向左走到蓝光处按 E 回桌，用橡皮擦掉废稿 II。',
+        '向左走到蓝光「回相片桌」按 E 回桌，用橡皮擦掉废稿 II。',
         '按 E 回桌，再靠近橡皮按 E。确认正在擦废稿 II，来回涂擦至 100%。',
       )
     }
@@ -316,15 +316,15 @@ export function towerGuide(t: BellTower): Guide {
         'tower-dasher',
         '击败折光突刺',
         '四层石台有折光突刺巡逻——它发光蓄力准备突刺时按 J 可直接破招斩散。',
-        '看准金色蓄力光环按 J 破招，或跳起空中挥斩连击。',
+        '看准金色蓄力光环按 J 破招，或跳起空中挥杖连击。',
       )
     }
     if (!p.upperAligned) {
       return guide(
         'upper-iron-unaligned',
         '高层铁风铃位置偏离',
-        '去本层左侧蓝光处按 E 回桌，将磁铁移到 C 槽。',
-        '按 A 走到「回相片桌」，按 E 返回。点击磁铁轨道右侧的 C 槽。',
+        '去左侧蓝光「回相片桌」按 E 回桌，将磁铁移到 C 槽。',
+        '按 A 走到左侧蓝光「回相片桌」，按 E 返回。点击磁铁轨道右侧的 C 槽。',
       )
     }
     return guide('upper-iron-climb', '连斩高层铁铃登顶', 'C 槽已对齐高层铁铃，起跳按住 D 与 J 连斩登上五层！')
@@ -335,8 +335,8 @@ export function towerGuide(t: BellTower): Guide {
       return guide(
         'tower-sketch-wall',
         '废稿拱门 I 挡住了花苞',
-        '向左走到蓝光处按 E 回桌，用橡皮擦掉废稿 I。',
-        '向左走到本层蓝光「回相片桌」按 E 返回桌面，在 2D 画片旁按 E 拿起橡皮擦涂擦。',
+        '向左走到蓝光「回相片桌」按 E 回桌，用橡皮擦掉废稿 I。',
+        '向左走到蓝光「回相片桌」按 E 返回桌面，在 2D 画片旁按 E 拿起橡皮擦涂擦。',
       )
     }
     return sim.season !== 'spring'
@@ -350,8 +350,8 @@ export function towerGuide(t: BellTower): Guide {
       return guide(
         'need-watch',
         '脆风铃刚刚碎裂了',
-        '去本层左侧蓝光处按 E 回桌，爬上右侧书堆取表。',
-        '走回本层左侧「回相片桌」按 E 返回桌面，用 1 春风搭起书堆旁的纸阶登台取手表。',
+        '去左侧蓝光「回相片桌」按 E 回桌，爬上右侧书堆取表。',
+        '走回左侧蓝光「回相片桌」按 E 返回桌面，用 1 春风搭起书堆旁的纸阶登台取手表。',
       )
     }
     if (t.iceBlocking && !g0.restoring) {
@@ -362,7 +362,7 @@ export function towerGuide(t: BellTower): Guide {
         '按 2 切换夏风融化冰障与垂冰，等风铃完整后向右起跳。',
       )
     }
-    if (g0.restoring) return guide('glass-restoring-1', '碎片正在倒流合拢', '等金色风铃复原，再向右起跳挥斩（空中可借荷叶中转）。')
+    if (g0.restoring) return guide('glass-restoring-1', '碎片正在倒流合拢', '等金色风铃复原，再向右起跳挥杖（空中可借荷叶中转）。')
     if (g0.broken) {
       return guide('glass-rewind-1', '回溯刚刚碎裂的脆风铃', '按 K 或右键复原脆风铃，等碎片合拢再起跳。', '靠近金色碎片按 K，等铃身合拢再向右起跳，按住 D 和 J。')
     }
@@ -374,7 +374,7 @@ export function towerGuide(t: BellTower): Guide {
     return guide(
       'tower-weaver',
       '击败拦路的折光纺瓣',
-      '三层石台有折光纺瓣盘旋——按 J 挥斩，或看准晶体花瓣按 J 弹反破灵。',
+      '三层石台有折光纺瓣盘旋——按 J 挥杖，或看准晶体花瓣按 J 弹反破灵。',
       '在它发光蓄力时按 J 可直接破招，或挥剑弹反飞来的晶体花瓣一击击散。',
     )
   }
@@ -385,7 +385,7 @@ export function towerGuide(t: BellTower): Guide {
     return guide(
       'glass-rewind-2',
       '回溯上层脆风铃',
-      p.watch ? '靠近碎片按 K 回溯，等铃铛复原后按 3 切秋风。' : '在左侧蓝光处按 E 回桌，去书堆上拿手表。',
+      p.watch ? '靠近碎片按 K 回溯，等铃铛复原后按 3 切秋风。' : '在左侧蓝光「回相片桌」按 E 回桌，去书堆上拿手表。',
       p.watch ? '靠近碎片按 K，再按 3 切秋风。向右跳起，按住 D + J 击铃。' : '回桌后按 1 升起纸阶，跳上书堆按 E 取表。',
     )
   }
