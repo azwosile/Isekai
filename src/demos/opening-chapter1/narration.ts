@@ -104,9 +104,9 @@ export function openingNarration(voice: Narrator, phase: () => OpeningPhase) {
     const room = sim.roomIndex
     const here = () => inCourse() && room === sim.roomIndex
     const id = sim.rooms[room]?.id
-    if (ev.reason !== 'manual' && ++failures === 5 && !voice.busy && !voice.finished('axN09')) {
+    if (ev.reason !== 'manual' && ++failures >= 5 && !voice.busy && !voice.finished('axN09')) {
       encouragedRoom = room
-      voice.aside('axN09', () => here() && failures === 5)
+      voice.aside('axN09', () => here() && failures >= 5)
     }
     if (id === '1-1' && ev.reason === 'water' && melt) {
       melts++
@@ -134,7 +134,11 @@ export function openingNarration(voice: Narrator, phase: () => OpeningPhase) {
     }
     const p = sim.player
     if (p.on && p.on.kind !== 'crumbling' && picked) {
-      const safe = () => inCourse() && !!p.on && !sim.nearTerminal && p.on.kind !== 'crumbling'
+      // The 6th leaf sits on 6-2's final mid-air arc, so the only landing after it is the printer
+      // slab, which sets nearTerminal on the same tick. Count that stand as the safe landing for
+      // axN05a; otherwise the "all six leaves" line (and savedLeaves) is unreachable on a clean run.
+      const safe = () => inCourse() && !!p.on && p.on.kind !== 'crumbling' &&
+        (!sim.nearTerminal || p.on === room.terminal?.slab)
       if (!voice.finished('axN05')) voice.aside('axN05', safe)
       else if (picked === 6) voice.aside('axN05a', safe)
     }

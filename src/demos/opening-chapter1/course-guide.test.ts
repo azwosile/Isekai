@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createSeasonSimulation, enterRoom, respawnAtCheckpoint, roomRequirementsMet } from '../../world2d/season-course.ts'
-import { courseObjective } from './course-guide.ts'
+import { cancelsAutoDemo, courseObjective } from './course-guide.ts'
 
 test('each room starts with a concrete action, the current attempt advances and resets it', () => {
   const sim = createSeasonSimulation({ acUnlocked: true })
@@ -24,4 +24,32 @@ test('each room starts with a concrete action, the current attempt advances and 
   assert.match(objective(), /圆门/)
   respawnAtCheckpoint(sim, 'manual')
   assert.match(objective(), /冻住溪水/)
+})
+
+test('auto demo yields to every level-1 control key, including arrow keys and K', () => {
+  for (const code of [
+    'KeyA',
+    'KeyD',
+    'ArrowLeft',
+    'ArrowRight',
+    'KeyW',
+    'KeyS',
+    'ArrowUp',
+    'ArrowDown',
+    'Space',
+    'KeyJ',
+    'ShiftLeft',
+    'ShiftRight',
+    'KeyX',
+    'KeyK',
+    'Digit1',
+    'Digit2',
+    'Digit3',
+    'Digit4',
+  ]) {
+    assert.equal(cancelsAutoDemo(code), true, `${code} must hand control back to the player`)
+  }
+  for (const code of ['KeyE', 'KeyB', 'KeyM', 'Escape', 'KeyP', 'Enter', 'Tab']) {
+    assert.equal(cancelsAutoDemo(code), false, `${code} must not cancel the auto demo`)
+  }
 })

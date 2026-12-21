@@ -3,12 +3,15 @@ import assert from 'node:assert/strict'
 import { solve as solveCh12 } from './season-rooms/solutions-ch12.ts'
 import { SOLVERS as SOLVERS_CH34 } from './season-rooms/solutions-ch34.ts'
 import { solve as solveCh56 } from './season-rooms/solutions-ch56.ts'
+import { ROOM_SPECS } from './season-rooms/index.ts'
 import {
   COURSE_TERMINAL,
   COURSE_STEP,
   COURSE_ROOM_WIDTH,
   COURSE_PORTAL_BODY_OFFSET,
   COURSE_WORLD_END,
+  SEASON_ORDER,
+  SECTION_HINTS,
   courseRoomOriginX,
   createSeasonSimulation,
   cycleSeason,
@@ -308,6 +311,41 @@ test('Portal/terminal gate: a room goal is inert until its required seasons and 
       assert.equal(sim.nearTerminal, false, `${room.id} terminal must stay locked before winter→spring→summer→autumn`)
       assert.notEqual(sim.section, 6)
     }
+  }
+})
+
+test('Ordered-season gate survives stray early presses: later in-order switches still count', () => {
+  for (let index = 0; index < EXPECTED_ROOM_COUNT; index++) {
+    for (const stray of SEASON_ORDER) {
+      const sim = createSeasonSimulation({ acUnlocked: true, room: index })
+      const room = sim.rooms[index]!
+      if (stray !== room.entrySeason) switchSeason(sim, stray)
+      for (const season of room.requiredSeasons) switchSeason(sim, season)
+      sim.roomHitBellIds.push(...room.requiredBellIds)
+      assert.equal(roomRequirementsMet(sim), true, `${room.id}: stray ${stray} must not lock the exit`)
+    }
+  }
+})
+
+test('Ordered-season gate: a second autumn after winter is recorded even if autumn was pressed earlier', () => {
+  const sim = createSeasonSimulation({ acUnlocked: true, room: 4 })
+  const room = sim.rooms[4]!
+  assert.deepEqual(room.requiredSeasons, ['winter', 'autumn'])
+  switchSeason(sim, 'spring')
+  switchSeason(sim, 'autumn')
+  switchSeason(sim, 'winter')
+  assert.equal(roomRequirementsMet(sim), false, 'winter alone does not satisfy winter -> autumn')
+  switchSeason(sim, 'autumn')
+  sim.roomHitBellIds.push(...room.requiredBellIds)
+  assert.equal(roomRequirementsMet(sim), true, 'the autumn after winter must satisfy the gate')
+})
+
+test('Every room ships its own hint and section fallbacks never name removed rooms', () => {
+  for (const room of ROOM_SPECS) {
+    assert.ok(room.hint && room.hint.trim().length > 0, `${room.id} needs its own room hint`)
+  }
+  for (const hint of SECTION_HINTS) {
+    assert.ok(!hint.includes('双影塔') && !hint.includes('落叶钟井'), `stale room name in section hint: ${hint}`)
   }
 })
 

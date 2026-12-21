@@ -117,6 +117,20 @@ const STONE_GRADES: Record<SeasonId, { low: number; mid: number; high: number; s
   winter: { low: 0x444564, mid: 0x9896af, high: 0xfff7f4, strength: 0.79 },
 }
 
+export interface SlabHintBadge {
+  readonly key: string
+  readonly text: string
+  readonly bg: string
+  readonly offsetY: number
+}
+
+/** Diegetic hint badge for mechanically special slabs. Keyed by slab kind, never by slab id. */
+export function slabHintBadge(s: SeasonSlab): SlabHintBadge | null {
+  if (s.kind === 'lotus') return { key: '2', text: '夏 · 荷叶浮台', bg: 'rgba(26, 118, 106, 0.88)', offsetY: 32 }
+  if (s.kind === 'crumbling') return { key: '3', text: '秋 · 落叶脆板', bg: 'rgba(138, 82, 22, 0.88)', offsetY: 30 }
+  return null
+}
+
 interface SkylineTower {
   readonly x: number
   readonly w: number
@@ -1334,8 +1348,9 @@ export class SeasonRenderer2D {
         ctx.ellipse(s.x + s.w * 0.5, s.y + 6, s.w * 0.48, 11, 0, 0, TAU)
         ctx.stroke()
         ctx.setLineDash([])
-        if (s.id === 18 && abs(sim.player.x - (s.x + s.w * 0.5)) < 460) {
-          this.drawDiegeticBadge(s.x + s.w * 0.5, s.y - 32, '2', '夏 · 荷叶浮台', 'rgba(26, 118, 106, 0.88)')
+        const badge = slabHintBadge(s)
+        if (badge && abs(sim.player.x - (s.x + s.w * 0.5)) < 460) {
+          this.drawDiegeticBadge(s.x + s.w * 0.5, s.y - badge.offsetY, badge.key, badge.text, badge.bg)
         }
       }
       ctx.restore()
@@ -1377,8 +1392,9 @@ export class SeasonRenderer2D {
         ctx.roundRect(s.x + 2, s.y, s.w - 4, 24, 8)
         ctx.stroke()
         ctx.setLineDash([])
-        if (s.id === 33 && abs(sim.player.x - (s.x + s.w * 0.5)) < 480) {
-          this.drawDiegeticBadge(s.x + s.w * 0.5, s.y - 30, '3', '秋 · 落叶脆板', 'rgba(138, 82, 22, 0.88)')
+        const badge = slabHintBadge(s)
+        if (badge && abs(sim.player.x - (s.x + s.w * 0.5)) < 480) {
+          this.drawDiegeticBadge(s.x + s.w * 0.5, s.y - badge.offsetY, badge.key, badge.text, badge.bg)
         }
       }
       ctx.restore()

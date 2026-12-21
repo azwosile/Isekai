@@ -246,7 +246,7 @@ export function createSeasonStageController(
       const ok = switchSeason(sim, season)
       if (ok) {
         pendingSeason = null
-        sfx.season(season)
+        // switchSeason already queued a `season` event; handleSimEvents plays its sound once.
         pushProgressToStore()
         onHudTick?.(getRuntimeInfo())
       }
