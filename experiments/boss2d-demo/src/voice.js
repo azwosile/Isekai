@@ -1,6 +1,6 @@
 // The camera challenge runs in a child frame. Keep one player, clock and
 // transcript in the arena so transitions never start a second voice.
-function bossNarration(sim, player, label, onSealed, music) {
+function bossNarration(sim, player, label, onSealed, music, onHeard) {
   const heard = new Map(), cleared = new Set();
   let queue = [], active = '', clock = 0, next = 0, fallback = 0, paused = false;
   let deaths = 0, palmFails = 0, earlyHits = 0, early = false;
@@ -26,6 +26,7 @@ function bossNarration(sim, player, label, onSealed, music) {
   function play(id) {
     stop();
     active = label.dataset.line = id;
+    onHeard?.(id);
     label.textContent = window.bossLines[id];
     // A blocked clip still has a timed caption. Keep the music low until
     // that caption clears, including when playback later becomes available.

@@ -1,4 +1,5 @@
 import { lines, type Line } from './lines.ts'
+import { recordEggHeard } from './egg-codex.ts'
 
 type Aside = Extract<Line, `ax${string}` | `bx${string}`>
 type Cue = { id: Line; valid: () => boolean; aside: boolean }
@@ -111,6 +112,7 @@ export class Narrator {
     if (!cue) return
     this.current = cue.id
     this.speakingAside = cue.aside
+    recordEggHeard(cue.id)
     this.label.dataset.line = cue.id
     this.label.textContent = lines[cue.id]
     const src = this.clips[`./voice/${cue.id}.mp3`]

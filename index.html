@@ -59,13 +59,30 @@
           <button id="startBtn" type="button" aria-keyshortcuts="Enter Space">
             <span>开始游戏</span>
           </button>
-          <button id="settingsBtn" type="button" aria-haspopup="dialog" aria-controls="helpModal">
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
-              <path d="m10 2-.6 2.3-2.1 1.2L5 5 3 8.5l1.7 1.7v3.6L3 15.5 5 19l2.3-.5 2.1 1.2L10 22h4l.6-2.3 2.1-1.2 2.3.5 2-3.5-1.7-1.7v-3.6L21 8.5 19 5l-2.3.5-2.1-1.2L14 2z"/>
-              <circle cx="12" cy="12" r="3.5"/>
-            </svg>
-            设置
-          </button>
+          <div class="title-actions" role="group" aria-label="标题附加入口">
+            <button id="chaptersBtn" type="button" aria-haspopup="dialog" aria-controls="chapterModal">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="16" rx="2"/>
+                <path d="M9 4v16M13 9h5M13 13h5M13 17h3"/>
+              </svg>
+              章节直达
+            </button>
+            <button id="codexBtn" type="button" aria-haspopup="dialog" aria-controls="codexModal">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                <path d="m12 6.5 1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1Z" fill="currentColor" stroke="none"/>
+              </svg>
+              <span id="codexBtnLabel">彩蛋图鉴</span>
+            </button>
+            <button id="settingsBtn" type="button" aria-haspopup="dialog" aria-controls="helpModal">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+                <path d="m10 2-.6 2.3-2.1 1.2L5 5 3 8.5l1.7 1.7v3.6L3 15.5 5 19l2.3-.5 2.1 1.2L10 22h4l.6-2.3 2.1-1.2 2.3.5 2-3.5-1.7-1.7v-3.6L21 8.5 19 5l-2.3.5-2.1-1.2L14 2z"/>
+                <circle cx="12" cy="12" r="3.5"/>
+              </svg>
+              设置
+            </button>
+          </div>
         </div>
       </section>
 
@@ -296,9 +313,110 @@
         <p class="credit-note">音乐版权归各自权利人所有。<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0 许可协议</a>仅适用于上述音乐。</p>
       </form>
     </dialog>
+    <dialog id="chapterModal" class="story-dialog" aria-labelledby="chapterHeading">
+      <div class="dialog-card">
+        <header class="dialog-head">
+          <div>
+            <p class="dialog-eyebrow">CHAPTER SELECT · 02:17 — 02:18</p>
+            <h2 id="chapterHeading">章节直达</h2>
+          </div>
+          <button id="closeChapterBtn" class="dialog-close" type="button" aria-label="关闭章节直达" title="关闭（Esc）">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg>
+          </button>
+        </header>
+        <p class="dialog-lead">可任选任意章节或核心演出节点直接体验，随时按 Esc 或菜单返回标题。</p>
+        <div id="chapterGrid" class="chapter-grid">
+          <article class="chapter-card">
+            <div class="chapter-meta"><span>00 · 序幕</span><b>02:17 午夜公寓</b></div>
+            <h3>自拍故障与相纸跨缝</h3>
+            <p>直达客厅相片桌举起造物相机自拍，经历相纸显影、敲膜与金色接缝入画。</p>
+            <div class="chapter-actions">
+              <button class="chapter-go primary" type="button" data-jump="prologue-selfie">直达自拍跨缝</button>
+              <button class="chapter-go" type="button" data-jump="roam">卧室自由漫游</button>
+            </div>
+          </article>
+          <article class="chapter-card">
+            <div class="chapter-meta"><span>01 · 第一关</span><b>2D 切季平台</b></div>
+            <h3>四季回廊</h3>
+            <p>8 间单屏单解房，单跳、空冲、挥杖击铃与春夏秋冬即时切换（内置自动演示）。</p>
+            <div class="chapter-actions">
+              <button class="chapter-go primary" type="button" data-jump="level1">进入第一关</button>
+            </div>
+          </article>
+          <article class="chapter-card">
+            <div class="chapter-meta"><span>01 → 02 · 名场面</span><b>18.1 cm 试印</b></div>
+            <h3>2D → 3D 蓝光逐层试印</h3>
+            <p>直达 6-2 终端打印瞬间，顺着蓝光云图从绘本里逐层打印成 Q 版手办回到桌面。</p>
+            <div class="chapter-actions">
+              <button class="chapter-go primary" type="button" data-jump="first-print">直达蓝光试印</button>
+            </div>
+          </article>
+          <article class="chapter-card">
+            <div class="chapter-meta"><span>02 · 第二关</span><b>3D ⇄ 2D 跨维解谜</b></div>
+            <h3>风的刻度</h3>
+            <p>在白潮相片桌与墙面《回声钟塔》往返，用四季风场、磁铁、橡皮与手表回溯解谜。</p>
+            <div class="chapter-actions">
+              <button class="chapter-go primary" type="button" data-jump="level2">进入第二关</button>
+            </div>
+          </article>
+          <article class="chapter-card">
+            <div class="chapter-meta"><span>03 · 第三关</span><b>镜像战 · 三掌 · 相机对决</b></div>
+            <h3>底片终局台</h3>
+            <p>迎战暗黑希尔薇娅，闪避桌边三掌，并在桌面双相机对决中合焦反拍定影 NO.03。</p>
+            <div class="chapter-actions">
+              <button class="chapter-go primary" type="button" data-jump="boss-fight">从镜像战开始</button>
+              <button class="chapter-go" type="button" data-jump="boss-palm">直达三掌</button>
+              <button class="chapter-go" type="button" data-jump="boss-duel">直达相机对决</button>
+            </div>
+          </article>
+          <article class="chapter-card">
+            <div class="chapter-meta"><span>04 · 终章</span><b>02:18 回到现实</b></div>
+            <h3>相纸上的名字</h3>
+            <p>从 NO.03 读回缺失立体层，走进房角 1:1 大型打印舱恢复等身，迎来 02:18 结局。</p>
+            <div class="chapter-actions">
+              <button class="chapter-go primary" type="button" data-jump="ending">进入终章演出</button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="codexModal" class="story-dialog codex-dialog" aria-labelledby="codexHeading">
+      <div class="dialog-card codex-card">
+        <header class="dialog-head">
+          <div>
+            <p class="dialog-eyebrow">DARKROOM ARCHIVE · INTERACTIVE VOICE LINES</p>
+            <h2 id="codexHeading">彩蛋图鉴</h2>
+          </div>
+          <div class="codex-progress">
+            <span id="codexCount">已发现 0 / 74</span>
+            <div class="codex-bar-track"><i id="codexBar" style="width: 0%"></i></div>
+          </div>
+          <button id="closeCodexBtn" class="dialog-close" type="button" aria-label="关闭彩蛋图鉴" title="关闭（Esc）">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg>
+          </button>
+        </header>
+        <div class="codex-toolbar">
+          <div id="codexTabs" class="codex-tabs" role="tablist" aria-label="彩蛋章节筛选">
+            <button type="button" role="tab" data-filter="all" aria-selected="true">全部</button>
+            <button type="button" role="tab" data-filter="featured" aria-selected="false">✦ 精选</button>
+            <button type="button" role="tab" data-filter="1" aria-selected="false">第一关</button>
+            <button type="button" role="tab" data-filter="2" aria-selected="false">第二关</button>
+            <button type="button" role="tab" data-filter="3" aria-selected="false">第三关</button>
+          </div>
+          <button id="codexRevealBtn" class="codex-reveal-btn" type="button" aria-pressed="false">显示未解锁：关</button>
+        </div>
+        <p id="codexStatus" class="codex-status" aria-live="polite">全作收录 74 条条件互动与打破第四面墙彩蛋旁白，流程中触发自动收录，开启「显示未解锁」可直接预览与试听全部原声。</p>
+        <div id="codexList" class="codex-list"></div>
+      </div>
+    </dialog>
+
     <section id="storyCurtain" hidden aria-live="polite">
       <h2></h2><p></p>
-      <button type="button" hidden>重试</button>
+      <div class="curtain-actions">
+        <button id="storyRetryBtn" type="button" hidden>重试</button>
+        <button id="storyBackBtn" type="button" hidden>返回标题</button>
+      </div>
     </section>
     <script type="module" src="/src/demos/opening-chapter1/main.ts"></script>
   </body>

@@ -1938,7 +1938,7 @@ const narrator = bossNarration(sim, speech, narrationLabel, () => {
   if (!storyLink || finished) return;
   finished = true;
   storyLink.finish(sfx.muted, sealedPhoto);
-}, music);
+}, music, id => storyLink?.onLine?.(id));
 let lastVoiceTime = performance.now();
 function tickVoice(now) {
   narrator.tick(clamp((now-lastVoiceTime)/1000, 0, .2), document.hidden || guide.open);
@@ -2093,6 +2093,19 @@ function startPractice(phase) {
 if (storyLink) {
   if (storyLink.muted) toggleSound();
   for (const button of document.querySelectorAll('#rage, #btnP3, #practiceDuel')) button.hidden = true;
+  const home = document.querySelector('#returnTitle');
+  if (home && storyLink.exit) {
+    home.hidden = false;
+    home.addEventListener('click', () => {
+      if (finished) return;
+      finished = true;
+      closeDialog(guide);
+      narrator.reset();
+      cancelAnimationFrame(pendingFrame);
+      closeRepoPrintTransitionDemo();
+      storyLink.exit(sfx.muted);
+    });
+  }
 }
 document.querySelector('#pauseBtn').addEventListener('click', pause);
 document.querySelector('#resume').addEventListener('click', resume);
@@ -2438,8 +2451,9 @@ async function startArena() {
   storyLink?.ready();
   requestAnimationFrame(tickVoice);
   const query = new URLSearchParams(location.search);
-  if (query.get('duel') === '1') return openRepoPrintTransitionDemo();
-  else if (query.get('palm') === '1') jumpToPhase(sim, 3);
+  const startAt = storyLink?.startAt;
+  if (startAt === 'duel' || query.get('duel') === '1') return openRepoPrintTransitionDemo();
+  else if (startAt === 'palm' || query.get('palm') === '1') jumpToPhase(sim, 3);
   lastTime = performance.now();
   pendingFrame = requestAnimationFrame(loop);
 }

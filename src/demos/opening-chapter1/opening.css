@@ -385,6 +385,7 @@ body {
   color: var(--gold);
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
   backdrop-filter: blur(8px);
   transform: translate(-50%, -50%);
 }
@@ -698,6 +699,11 @@ body {
   font-size: 13px;
   line-height: 1.7;
   color: var(--ink-soft);
+}
+
+.help-block li {
+  text-wrap: pretty;
+  line-break: strict;
 }
 
 .help-block b {
