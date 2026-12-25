@@ -9,7 +9,7 @@
   - `/`（[index.html](index.html) → [src/demos/opening-chapter1/main.ts](src/demos/opening-chapter1/main.ts)）：完整主线（序幕、第一关《四季回廊》、第二关《风的刻度》、第三关《底片终局台》、终章《相纸上的名字》与结算）。[opening.html](opening.html) 保留兼容跳转。
   - `/sandbox.html`（[sandbox.html](sandbox.html) → [src/main.ts](src/main.ts)）：白潮客厅与四季回廊自由联调页。
   - `/level2.html`、`/demos/boss2d-offline.html`、`/demos/ending.html`、`/boss-preview.html`、`/demos/`：各章节独立调试入口与历史演示画廊，完整列表见 [docs/07-演示入口与可复用模块索引.md](docs/07-演示入口与可复用模块索引.md)。
-- **音频与旁白现状**：完整主线已接入 118 条条件旁白（第一关 41 + 第二关 44 + 第三关 33）、同步字幕、Web Audio 合成音效与 5 首 CC BY 4.0 配乐（`src/shared/audio/` 与 `public/assets/audio/bgm/`）。静音（`M`）或关闭配乐时字幕必须保持正常显示。
+- **音频与旁白现状**：完整主线已接入 118 条条件旁白（第一关 41 + 第二关 44 + 第三关 33）、同步字幕、Web Audio 合成音效与 5 首 CC BY 4.0 配乐（`src/shared/audio/` 与 `public/assets/audio/bgm/`）。静音（`M`）或关闭配乐时字幕必须保持正常显示。标题页提供「章节直达」与全三章 74 条互动旁白的「彩蛋图鉴」（静默写入 `localStorage`、不弹游戏内徽章，支持按需复用已打包原声试听）。
 
 ## 2. 常用命令
 
@@ -20,7 +20,7 @@
 | `npm ci` | 安装根目录依赖 |
 | `npm run dev` | 启动本地开发服 |
 | `npm run typecheck` | 严格 `tsc --noEmit`（禁止放宽 `tsconfig.json` 中的严格选项） |
-| `npm test` | 运行 `src/**/*.test.ts` 与 `experiments/boss2d-demo/*.test.mjs`（当前共 36 个测试文件、243 项单测） |
+| `npm test` | 运行 `src/**/*.test.ts` 与 `experiments/boss2d-demo/*.test.mjs`（当前共 37 个测试文件、246 项单测） |
 | `npm run build` | 执行 Vite 生产构建 |
 | `npm run check` | 依次执行 `typecheck`、`test` 与 `build`（与 CI 一致） |
 | `npm run demo:opening` | 使用现有第三关与终章页面重建完整离线单页并校验 118 条旁白与 5 首音乐 |

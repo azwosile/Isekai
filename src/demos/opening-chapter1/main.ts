@@ -4,7 +4,9 @@ import { createAdaptiveScaleGovernor } from '../../world3d/gpu-ao.ts'
 import { filmWidths, paperViewport, roomPixelRatio } from '../../shared/demo-resolution.ts'
 import '../../shared/audio/narrator.css'
 import { Narrator } from '../../shared/audio/narrator.ts'
+import { EGG_CODEX_ENTRIES, getEggCodexStats, loadUnlockedEggIds } from '../../shared/audio/egg-codex.ts'
 import { createStoryMusic, openingCue } from '../../shared/audio/story-music.ts'
+import { createCodexAudioPlayer } from './codex-audio.ts'
 import { openingNarration } from './narration.ts'
 import { cancelsAutoDemo, courseObjective } from './course-guide.ts'
 import { createNextChapter } from './next-chapter.ts'
@@ -161,7 +163,17 @@ async function main(): Promise<void> {
   const completeOverlay = byId('completeOverlay')
 
   const helpModal = byId<HTMLDialogElement>('helpModal')
+  const chapterModal = byId<HTMLDialogElement>('chapterModal')
+  const codexModal = byId<HTMLDialogElement>('codexModal')
   const credits = byId<HTMLDialogElement>('musicCredits')
+  const codexBtnLabel = byId('codexBtnLabel')
+  const codexCount = byId('codexCount')
+  const codexBar = byId('codexBar')
+  const codexTabs = byId('codexTabs')
+  const codexRevealBtn = byId<HTMLButtonElement>('codexRevealBtn')
+  const codexStatus = byId('codexStatus')
+  const codexList = byId('codexList')
+  const isDialogOpen = () => helpModal.open || chapterModal.open || codexModal.open || credits.open
   const music = createStoryMusic(resolveOpeningAsset, () => credits.showModal())
   const musicVolume = byId<HTMLInputElement>('musicVolume')
   const volumeLabel = byId('musicVolumeLabel')
@@ -275,10 +287,139 @@ async function main(): Promise<void> {
   const tmpProj = new T.Vector3()
 
   let state: OpeningMachineState = createInitialOpeningState()
-  const voice = new Narrator(import.meta.glob<string>('./voice/*.mp3', {
+  const voiceClips = import.meta.glob<string>('./voice/*.mp3', {
     eager: true, query: '?inline', import: 'default',
-  }), byId('narration'))
+  })
+  const voice = new Narrator(voiceClips, byId('narration'))
   let story = openingNarration(voice, () => state.phase)
+  let codexFilter: 'all' | 'featured' | '1' | '2' | '3' = 'all'
+  let codexRevealAll = false
+  const DEFAULT_CODEX_STATUS = '全作收录 74 条条件互动与打破第四面墙彩蛋旁白，流程中触发自动收录，开启「显示未解锁」可直接预览与试听全部原声。'
+  const codexAudio = createCodexAudioPlayer({
+    ch1Clips: voiceClips,
+    isMuted: () => muted,
+    onPlayingChange: (playingId) => {
+      syncCodexPlayingState(playingId)
+    },
+    onError: (_id, msg) => {
+      codexStatus.textContent = msg
+    },
+  })
+  function refreshCodexButtonLabel(): void {
+    const stats = getEggCodexStats(loadUnlockedEggIds())
+    codexBtnLabel.textContent = stats.unlocked > 0 ? `彩蛋图鉴 (${stats.unlocked}/${stats.total})` : '彩蛋图鉴'
+  }
+  function syncCodexPlayingState(playingId: string | null): void {
+    for (const card of codexList.querySelectorAll<HTMLElement>('.egg-item')) {
+      const isPlaying = card.dataset.eggId === playingId
+      card.classList.toggle('playing', isPlaying)
+      const btn = card.querySelector<HTMLButtonElement>('.egg-play')
+      if (btn) btn.textContent = isPlaying ? '■ 停止播放' : '▶ 试听原声'
+    }
+    if (!playingId) {
+      if (codexStatus.textContent?.startsWith('正在试听：') || codexStatus.textContent?.startsWith('当前处于静音状态')) {
+        codexStatus.textContent = DEFAULT_CODEX_STATUS
+      }
+      return
+    }
+    const entry = EGG_CODEX_ENTRIES.find((item) => item.id === playingId)
+    if (entry) {
+      codexStatus.textContent = muted
+        ? `当前处于静音状态（按 M 开启声音） · 正在播放：${entry.title}`
+        : `正在试听：${entry.title}（${entry.section}）`
+    }
+  }
+  function renderCodex(): void {
+    const unlocked = loadUnlockedEggIds()
+    const stats = getEggCodexStats(unlocked)
+    codexCount.textContent = `已发现 ${stats.unlocked} / ${stats.total}`
+    codexBar.style.width = `${stats.total ? Math.round((stats.unlocked / stats.total) * 100) : 0}%`
+    for (const tab of codexTabs.querySelectorAll<HTMLButtonElement>('button[data-filter]')) {
+      const key = tab.dataset.filter
+      tab.setAttribute('aria-selected', String(key === codexFilter))
+      if (key === 'all') tab.textContent = `全部 (${stats.total})`
+      else if (key === 'featured') tab.textContent = `✦ 精选 (${stats.featuredTotal})`
+      else if (key === '1') tab.textContent = `第一关 (${stats.byChapter[1].unlocked}/${stats.byChapter[1].total})`
+      else if (key === '2') tab.textContent = `第二关 (${stats.byChapter[2].unlocked}/${stats.byChapter[2].total})`
+      else if (key === '3') tab.textContent = `第三关 (${stats.byChapter[3].unlocked}/${stats.byChapter[3].total})`
+    }
+    codexRevealBtn.setAttribute('aria-pressed', String(codexRevealAll))
+    codexRevealBtn.textContent = codexRevealAll ? '显示未解锁：开' : '显示未解锁：关'
+
+    const filtered = EGG_CODEX_ENTRIES.filter((entry) => {
+      if (codexFilter === 'featured') return Boolean(entry.featured)
+      if (codexFilter === '1' || codexFilter === '2' || codexFilter === '3') {
+        return String(entry.chapter) === codexFilter
+      }
+      return true
+    })
+
+    const frag = document.createDocumentFragment()
+    for (const entry of filtered) {
+      const isUnlocked = unlocked.has(entry.id)
+      const visible = isUnlocked || codexRevealAll
+      const isPlaying = codexAudio.playingId === entry.id
+
+      const card = document.createElement('article')
+      card.className = 'egg-item'
+      card.dataset.eggId = entry.id
+      if (isUnlocked) card.classList.add('unlocked')
+      if (isPlaying) card.classList.add('playing')
+
+      const top = document.createElement('div')
+      top.className = 'egg-top'
+      const sec = document.createElement('span')
+      sec.className = 'egg-section'
+      sec.textContent = entry.section
+      top.append(sec)
+      if (entry.featured) {
+        const star = document.createElement('span')
+        star.className = 'egg-star'
+        star.textContent = '✦ 精选'
+        top.append(star)
+      }
+      const badge = document.createElement('span')
+      badge.className = 'egg-state'
+      badge.textContent = isUnlocked ? '已发现' : '未发现'
+      top.append(badge)
+
+      const title = document.createElement('h4')
+      title.className = 'egg-title'
+      title.textContent = entry.title
+
+      const trigger = document.createElement('p')
+      trigger.className = 'egg-trigger'
+      trigger.textContent = `触发条件：${entry.trigger}`
+
+      const quote = document.createElement('blockquote')
+      quote.className = visible ? 'egg-quote' : 'egg-quote locked'
+      quote.textContent = visible
+        ? `「${entry.text}」`
+        : '尚未在流程中触发 · 开启上方「显示未解锁」可直接预览与试听'
+
+      const foot = document.createElement('div')
+      foot.className = 'egg-foot'
+      const code = document.createElement('span')
+      code.className = 'egg-id'
+      code.textContent = entry.id
+      foot.append(code)
+
+      if (visible) {
+        const playBtn = document.createElement('button')
+        playBtn.type = 'button'
+        playBtn.className = 'egg-play'
+        playBtn.textContent = isPlaying ? '■ 停止播放' : '▶ 试听原声'
+        playBtn.addEventListener('click', () => {
+          void codexAudio.toggle(entry.chapter, entry.id)
+        })
+        foot.append(playBtn)
+      }
+
+      card.append(top, title, trigger, quote, foot)
+      frag.append(card)
+    }
+    codexList.replaceChildren(frag)
+  }
   function resetStory() {
     voice.reset()
     story = openingNarration(voice, () => state.phase)
@@ -348,6 +489,7 @@ async function main(): Promise<void> {
     music.setMuted(next)
     voice.muted = next
     sfx.muted = next
+    codexAudio.setMuted(next)
     if (audio.muted !== next) {
       audio.mute()
     }
@@ -618,9 +760,10 @@ async function main(): Promise<void> {
     levelToastTimer = 0
     autoCrossSeam = false
     clearInputs()
-    bridge.prepareLevel1Run(fresh)
     state = jumpToPhase(state, 'level1')
     syncPhaseUI()
+    bridge.prepareLevel1Run(fresh)
+    updateLevel1Hud()
   }
 
   function enterPrintReturnPhase(startTime = 0): void {
@@ -692,6 +835,7 @@ async function main(): Promise<void> {
     ep6Actor.setWave(false)
     ep6Actor.resetLocomotion()
     state = createInitialOpeningState()
+    refreshCodexButtonLabel()
     syncPhaseUI()
     renderTitleOrWakeupFrame(0, 0, true)
   }
@@ -919,7 +1063,7 @@ async function main(): Promise<void> {
       }
     }
 
-    if (helpModal.open) return
+    if (isDialogOpen()) return
 
     switch (state.phase) {
       case 'title': {
@@ -1089,15 +1233,15 @@ async function main(): Promise<void> {
     const elapsedSeconds = lastRaf ? Math.max(0, (now - lastRaf) * 0.001) : 0
     const dt = Math.min(0.05, elapsedSeconds)
     lastRaf = now
-    voice.pause(helpModal.open || document.hidden)
+    voice.pause(isDialogOpen() || document.hidden)
     if (!document.hidden) {
-      if (!helpModal.open && quality !== 2 && (state.phase === 'roam' || state.phase === 'title') && roomScale.sample(dt, quality)) {
+      if (!isDialogOpen() && quality !== 2 && (state.phase === 'roam' || state.phase === 'title') && roomScale.sample(dt, quality)) {
         resizeSurfaces()
       }
       stepFrame(dt)
       voice.tick(elapsedSeconds)
       music.setSpeaking(voice.active !== null)
-      if (!renderStats.hidden && !helpModal.open) {
+      if (!renderStats.hidden && !isDialogOpen()) {
         if (!statsStart) statsStart = now
         else statsFrames++
         const elapsed = now - statsStart
@@ -1120,6 +1264,7 @@ async function main(): Promise<void> {
     if (e.ctrlKey || e.metaKey || e.altKey) return
     if (e.code === 'Tab' && state.phase !== 'level1') return
     // Let the dialog handle focus, Escape and the native radio-group keys.
+    if (chapterModal.open || codexModal.open) return
     if (helpModal.open) {
       if (e.code === 'Slash' && !e.repeat) helpModal.close()
       return
@@ -1244,7 +1389,7 @@ async function main(): Promise<void> {
     music.setHidden(document.hidden)
     lastRaf = 0
     statsStart = statsFrames = 0
-    voice.pause(helpModal.open || document.hidden)
+    voice.pause(isDialogOpen() || document.hidden)
   })
   window.addEventListener('blur', clearInputs)
   window.addEventListener('resize', resizeSurfaces)
@@ -1380,13 +1525,101 @@ async function main(): Promise<void> {
     const activeTab = settings ? settingsTab : controlsTab
     activeTab.focus()
   }
+  function openChapterModal() {
+    clearInputs()
+    chapterModal.showModal()
+    music.setPaused(true)
+    chapterModal.querySelector<HTMLButtonElement>('.chapter-go.primary')?.focus()
+  }
+  function openCodexModal() {
+    clearInputs()
+    codexStatus.textContent = DEFAULT_CODEX_STATUS
+    renderCodex()
+    codexModal.showModal()
+    music.setPaused(true)
+    byId('closeCodexBtn').focus()
+  }
+  function jumpFromChapterModal(target: string) {
+    chapterModal.close()
+    music.unlock()
+    if (!muted) audio.enable()
+    switch (target) {
+      case 'roam':
+        handleJumpToPhase('roam')
+        return
+      case 'prologue-selfie':
+        handleJumpToPhase('approach')
+        return
+      case 'level1':
+        playCourse(false)
+        return
+      case 'first-print':
+        handleJumpToPhase('print-return', 0)
+        return
+      case 'level2':
+        nextChapter.openDirect('level2', stage.game.view.art)
+        return
+      case 'boss-fight':
+        nextChapter.openDirect('boss', stage.game.view.art, 'fight')
+        return
+      case 'boss-palm':
+        nextChapter.openDirect('boss', stage.game.view.art, 'palm')
+        return
+      case 'boss-duel':
+        nextChapter.openDirect('boss', stage.game.view.art, 'duel')
+        return
+      case 'ending':
+        nextChapter.openDirect('ending', stage.game.view.art)
+        return
+    }
+  }
+  byId('chaptersBtn').addEventListener('click', openChapterModal)
+  byId('closeChapterBtn').addEventListener('click', () => chapterModal.close())
+  chapterModal.addEventListener('close', () => {
+    if (!isDialogOpen()) music.setPaused(false)
+  })
+  chapterModal.addEventListener('click', (e) => {
+    if (e.target === chapterModal) chapterModal.close()
+  })
+  for (const btn of chapterModal.querySelectorAll<HTMLButtonElement>('button[data-jump]')) {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.jump
+      if (target) jumpFromChapterModal(target)
+    })
+  }
+  byId('codexBtn').addEventListener('click', openCodexModal)
+  byId('closeCodexBtn').addEventListener('click', () => codexModal.close())
+  codexModal.addEventListener('close', () => {
+    codexAudio.stop()
+    refreshCodexButtonLabel()
+    if (!isDialogOpen()) music.setPaused(false)
+  })
+  codexModal.addEventListener('click', (e) => {
+    if (e.target === codexModal) codexModal.close()
+  })
+  for (const tab of codexTabs.querySelectorAll<HTMLButtonElement>('button[data-filter]')) {
+    tab.addEventListener('click', () => {
+      const next = tab.dataset.filter
+      if (next === 'all' || next === 'featured' || next === '1' || next === '2' || next === '3') {
+        codexFilter = next
+        renderCodex()
+      }
+    })
+  }
+  codexRevealBtn.addEventListener('click', () => {
+    codexRevealAll = !codexRevealAll
+    renderCodex()
+  })
+
   statsBtn.addEventListener('click', toggleStats)
   settingsTab.addEventListener('click', () => showPreferences(true))
   controlsTab.addEventListener('click', () => showPreferences(false))
   byId('settingsBtn').addEventListener('click', () => openHelp(true))
   byId('helpBtn').addEventListener('click', () => openHelp())
   byId('closeHelpBtn').addEventListener('click', () => helpModal.close())
-  helpModal.addEventListener('close', () => music.setPaused(false))
+  helpModal.addEventListener('close', () => {
+    if (!isDialogOpen()) music.setPaused(false)
+  })
   helpModal.addEventListener('click', (e) => {
     if (e.target === helpModal) helpModal.close()
   })
@@ -1493,6 +1726,7 @@ async function main(): Promise<void> {
   applyPalette(2)
   applyQuality(quality)
   applyMuted(false)
+  refreshCodexButtonLabel()
   bridge.enterIdleRoomState(0)
   syncPhaseUI()
   renderTitleOrWakeupFrame(0, 0, true)

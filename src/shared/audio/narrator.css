@@ -35,6 +35,6 @@
 #narration::after {right: .9em}
 #narration:empty, #app[data-phase="wakeup"]:has(#narration:not(:empty)) #wakeupCaption {display:none}
 #app[data-phase="seam"] #narration {bottom: 27vh}
-#app[data-phase="level1"] #narration {bottom: clamp(58px, 9vh, 105px)}
+#app[data-phase="level1"] #narration {bottom: calc(max(0px, (100vh - 56.25vw) / 2) + clamp(64px, 8.2vh, 96px))}
 #app[data-phase="print-return"] #narration {bottom: 8vh}
 @media(max-height:500px) { #narration {font-size:13px; bottom:20vh} }

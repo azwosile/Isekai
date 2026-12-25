@@ -449,6 +449,7 @@ kbd {
           <button type="button" id="rage">练习狂暴阶段</button>
           <button type="button" id="btnP3">练习拍掌</button>
           <button type="button" id="practiceDuel">练习拍照</button>
+          <button type="button" id="returnTitle" hidden>返回标题</button>
           <button type="button" id="resume" autofocus>继续战斗</button>
         </div>
       </dialog>
@@ -525,7 +526,7 @@ kbd {
 'use strict';
 // The camera challenge runs in a child frame. Keep one player, clock and
 // transcript in the arena so transitions never start a second voice.
-function bossNarration(sim, player, label, onSealed, music) {
+function bossNarration(sim, player, label, onSealed, music, onHeard) {
   const heard = new Map(), cleared = new Set();
   let queue = [], active = '', clock = 0, next = 0, fallback = 0, paused = false;
   let deaths = 0, palmFails = 0, earlyHits = 0, early = false;
@@ -551,6 +552,7 @@ function bossNarration(sim, player, label, onSealed, music) {
   function play(id) {
     stop();
     active = label.dataset.line = id;
+    onHeard?.(id);
     label.textContent = window.bossLines[id];
     // A blocked clip still has a timed caption. Keep the music low until
     // that caption clears, including when playback later becomes available.
@@ -3769,7 +3771,7 @@ const narrator = bossNarration(sim, speech, narrationLabel, () => {
   if (!storyLink || finished) return;
   finished = true;
   storyLink.finish(sfx.muted, sealedPhoto);
-}, music);
+}, music, id => storyLink?.onLine?.(id));
 let lastVoiceTime = performance.now();
 function tickVoice(now) {
   narrator.tick(clamp((now-lastVoiceTime)/1000, 0, .2), document.hidden || guide.open);
@@ -3924,6 +3926,19 @@ function startPractice(phase) {
 if (storyLink) {
   if (storyLink.muted) toggleSound();
   for (const button of document.querySelectorAll('#rage, #btnP3, #practiceDuel')) button.hidden = true;
+  const home = document.querySelector('#returnTitle');
+  if (home && storyLink.exit) {
+    home.hidden = false;
+    home.addEventListener('click', () => {
+      if (finished) return;
+      finished = true;
+      closeDialog(guide);
+      narrator.reset();
+      cancelAnimationFrame(pendingFrame);
+      closeRepoPrintTransitionDemo();
+      storyLink.exit(sfx.muted);
+    });
+  }
 }
 document.querySelector('#pauseBtn').addEventListener('click', pause);
 document.querySelector('#resume').addEventListener('click', resume);
@@ -4269,8 +4284,9 @@ async function startArena() {
   storyLink?.ready();
   requestAnimationFrame(tickVoice);
   const query = new URLSearchParams(location.search);
-  if (query.get('duel') === '1') return openRepoPrintTransitionDemo();
-  else if (query.get('palm') === '1') jumpToPhase(sim, 3);
+  const startAt = storyLink?.startAt;
+  if (startAt === 'duel' || query.get('duel') === '1') return openRepoPrintTransitionDemo();
+  else if (startAt === 'palm' || query.get('palm') === '1') jumpToPhase(sim, 3);
   lastTime = performance.now();
   pendingFrame = requestAnimationFrame(loop);
 }
